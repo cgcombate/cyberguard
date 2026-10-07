@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 activity_log.csv
 test folder/
+test_artifacts/
