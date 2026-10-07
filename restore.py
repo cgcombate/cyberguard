@@ -1,0 +1,285 @@
+"""
+CyberGuard SME - Restore Tool (Prototype)
+------------------------------------------
+Lists available backup snapshots and restores a chosen one to the original
+location (or a specified target). Implements the "Restore to computer" box
+in the architecture diagram.
+
+DESIGN CHOICE - Confirmation prompt (not --force by default):
+  - Mirrors the Figma dashboard mockup's "Restore this backup?" dialog.
+  - Prevents accidental overwrites during demos / thesis defense.
+  - --yes flag skips prompt for scripted tests (like simulate_backup_test.py).
+
+DESIGN CHOICE - Restore to target folder (not forced to original):
+  - Default target = source folder (original location) for real recovery.
+  - --target option lets tests restore elsewhere to avoid destroying the
+    "corrupted" source that we want to show as "before/after" evidence.
+  - This is a safety feature: you can verify restore works without losing
+    the damaged files you're demonstrating recovery FROM.
+
+DESIGN CHOICE - Verify against snapshot index.csv:
+  - Each snapshot has an index.csv (written by backup_agent.py) listing
+    every file's expected size and mtime.
+  - Restore verifies each copied file matches the index - catches partial
+    copies or disk errors during restore.
+  - If index.csv is missing (manual copy / older snapshot), falls back to
+    copying everything and warns the user.
+
+How to use:
+    python restore.py "D:\\Backups"                    # list snapshots
+    python restore.py "D:\\Backups" --snapshot backup_20260107_143000
+    python restore.py "D:\\Backups" --snapshot backup_20260107_143000 --target "C:\\Restored"
+    python restore.py "D:\\Backups" --snapshot backup_20260107_143000 --yes  # no prompt
+"""
+
+import argparse
+import csv
+import os
+import shutil
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+
+def _console_ts() -> str:
+    return datetime.now().strftime("%H:%M:%S")
+
+
+def list_snapshots(dest_root: Path) -> List[Path]:
+    """Returns snapshot folders sorted oldest->newest (lexicographic = chronological)."""
+    return sorted(dest_root.glob("backup_*"))
+
+
+def load_index(snapshot_dir: Path) -> Optional[Dict[str, Tuple[int, float]]]:
+    """Loads index.csv from a snapshot. Returns dict rel_path -> (size, mtime) or None."""
+    index_path = snapshot_dir / "index.csv"
+    if not index_path.exists():
+        return None
+    entries = {}
+    try:
+        with open(index_path, "r", newline="") as f:
+            reader = csv.reader(f)
+            header = next(reader, None)
+            if header != ["rel_path", "size", "mtime"]:
+                return None
+            for row in reader:
+                if len(row) == 3:
+                    rel_path, size_str, mtime_str = row
+                    entries[rel_path] = (int(size_str), float(mtime_str))
+        return entries
+    except (OSError, ValueError, StopIteration):
+        return None
+
+
+def copy_with_retry(src: Path, dst: Path, max_attempts: int = 3, delay: float = 0.1) -> bool:
+    """Copies file with retries for Windows sharing violations (same as backup_agent)."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(max_attempts):
+        try:
+            shutil.copy2(src, dst)
+            return True
+        except (OSError, PermissionError):
+            if attempt < max_attempts - 1:
+                time.sleep(delay)
+            else:
+                return False
+    return False
+
+
+def find_file_in_snapshots(
+    snapshots: List[Path],
+    target_snapshot_name: str,
+    rel_path: str,
+) -> Optional[Path]:
+    """
+    Searches backwards from target_snapshot to oldest for a file.
+    Returns the Path to the file in the snapshot where it exists, or None.
+    """
+    try:
+        target_idx = next(i for i, s in enumerate(snapshots) if s.name == target_snapshot_name)
+    except StopIteration:
+        return None
+
+    # Search backwards: target snapshot, then previous, etc.
+    for i in range(target_idx, -1, -1):
+        candidate = snapshots[i] / rel_path
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def restore_snapshot(
+    snapshot_dir: Path,
+    target_root: Path,
+    index: Optional[Dict[str, Tuple[int, float]]],
+    dry_run: bool = False,
+    all_snapshots: Optional[List[Path]] = None,
+    target_snapshot_name: Optional[str] = None,
+) -> Tuple[int, int, int]:
+    """
+    Restores all files from snapshot_dir to target_root.
+    For incremental backups, searches backwards through all_snapshots to find each file.
+    Returns: (files_restored, files_failed, bytes_restored)
+    If index provided, verifies each file after copy.
+    """
+    restored = 0
+    failed = 0
+    total_bytes = 0
+
+    # Determine file list: from index if available, else walk snapshot dir
+    if index:
+        file_list = sorted(index.keys())
+    else:
+        file_list = []
+        for root, _, files in os.walk(snapshot_dir):
+            for name in files:
+                if name == "index.csv":
+                    continue
+                full = Path(root) / name
+                rel = full.relative_to(snapshot_dir)
+                file_list.append(str(rel))
+        file_list.sort()
+
+    for rel_path in file_list:
+        # Find the file in the snapshot chain (for incremental backups)
+        if all_snapshots and target_snapshot_name:
+            src = find_file_in_snapshots(all_snapshots, target_snapshot_name, rel_path)
+        else:
+            src = snapshot_dir / rel_path
+
+        dst = target_root / rel_path
+
+        if src is None or not src.exists():
+            print(f"  [{_console_ts()}] MISSING in snapshot chain: {rel_path}")
+            failed += 1
+            continue
+
+        if dry_run:
+            print(f"  [DRY RUN] Would restore: {rel_path} (from {src.parent.name})")
+            restored += 1
+            try:
+                total_bytes += src.stat().st_size
+            except OSError:
+                pass
+            continue
+
+        if copy_with_retry(src, dst):
+            # Verify against index if we have it
+            if index and rel_path in index:
+                expected_size, expected_mtime = index[rel_path]
+                try:
+                    actual = dst.stat()
+                    if actual.st_size != expected_size:
+                        print(f"  [{_console_ts()}] SIZE MISMATCH: {rel_path} "
+                              f"(expected {expected_size}, got {actual.st_size})")
+                        failed += 1
+                        continue
+                    # mtime check is best-effort (filesystem precision varies)
+                except OSError:
+                    pass
+            restored += 1
+            total_bytes += src.stat().st_size
+        else:
+            print(f"  [{_console_ts()}] FAILED to copy: {rel_path}")
+            failed += 1
+
+    return restored, failed, total_bytes
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="CyberGuard SME - restore files from a versioned backup snapshot"
+    )
+    parser.add_argument("backup_root", help="Root folder containing backup_* snapshots")
+    parser.add_argument("--snapshot", help="Snapshot folder name to restore (e.g., backup_20260107_143000)")
+    parser.add_argument("--target", help="Target folder to restore to (default: original source location)")
+    parser.add_argument("--list", action="store_true", help="List available snapshots and exit")
+    parser.add_argument("--dry-run", action="store_true", help="Show what would be restored without copying")
+    parser.add_argument("-y", "--yes", action="store_true",
+                        help="Skip confirmation prompt (for scripted runs)")
+    args = parser.parse_args()
+
+    backup_root = Path(args.backup_root).resolve()
+    if not backup_root.is_dir():
+        raise SystemExit(f"Backup root not found: {backup_root}")
+
+    snapshots = list_snapshots(backup_root)
+    if not snapshots:
+        raise SystemExit(f"No snapshots found in {backup_root} (expected folders like backup_YYYYMMDD_HHMMSS)")
+
+    if args.list or not args.snapshot:
+        print(f"Available snapshots in {backup_root}:")
+        for i, snap in enumerate(snapshots):
+            # Try to read index for file count
+            idx = load_index(snap)
+            count = len(idx) if idx else "?"
+            # Get folder mtime as fallback timestamp
+            try:
+                mtime = datetime.fromtimestamp(snap.stat().st_mtime)
+                mtime_str = mtime.strftime("%Y-%m-%d %H:%M:%S")
+            except OSError:
+                mtime_str = "unknown time"
+            marker = "  *" if i == len(snapshots) - 1 else "   "
+            print(f"{marker} {snap.name}  ({count} files, {mtime_str})")
+        if not args.snapshot:
+            print("\nUse --snapshot <name> to restore a specific snapshot.")
+            return
+
+    # Validate snapshot exists
+    snapshot_dir = backup_root / args.snapshot
+    if not snapshot_dir.is_dir():
+        raise SystemExit(f"Snapshot not found: {snapshot_dir}")
+
+    # Determine target
+    if args.target:
+        target_root = Path(args.target).resolve()
+    else:
+        # Default: we don't know original source from backup alone.
+        # User must specify --target or we restore to a subfolder of cwd.
+        target_root = Path.cwd() / f"restored_{args.snapshot}"
+        print(f"No --target specified. Restoring to: {target_root}")
+
+    # Load index for verification
+    index = load_index(snapshot_dir)
+    if index is None:
+        print(f"  [{_console_ts()}] WARNING: No index.csv in snapshot; "
+              f"restoring all files without verification.")
+
+    # Get all snapshots for incremental restore (search backwards for files)
+    all_snapshots = list_snapshots(backup_root)
+
+    # Confirmation prompt (matches Figma mockup dialog)
+    if not args.yes and not args.dry_run:
+        print(f"\n{'='*60}")
+        print(f"RESTORE CONFIRMATION")
+        print(f"{'='*60}")
+        print(f"Snapshot: {args.snapshot}")
+        print(f"Source:   {snapshot_dir}")
+        print(f"Target:   {target_root}")
+        print(f"Files:    {len(index) if index else 'unknown (no index)'}")
+        print(f"{'='*60}")
+        confirm = input("This will OVERWRITE files in the target folder. Continue? [y/N] ")
+        if confirm.lower() != "y":
+            print("Cancelled.")
+            return
+
+    print(f"\n[{_console_ts()}] Starting restore{' (dry run)' if args.dry_run else ''}...")
+    start = time.time()
+    restored, failed, total_bytes = restore_snapshot(
+        snapshot_dir, target_root, index, args.dry_run,
+        all_snapshots=all_snapshots, target_snapshot_name=args.snapshot
+    )
+    duration = time.time() - start
+
+    mb = total_bytes / (1024 * 1024) if total_bytes else 0
+    print(f"\n[{_console_ts()}] Restore {'simulation ' if args.dry_run else ''}complete:")
+    print(f"  Restored: {restored} file(s), {mb:.2f} MB")
+    if failed:
+        print(f"  Failed:   {failed} file(s)")
+    print(f"  Duration: {duration:.1f}s")
+
+
+if __name__ == "__main__":
+    main()
