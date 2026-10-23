@@ -42,6 +42,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+# Optional shared state store. Imported lazily in main() only when --db is
+# given, so importing this module (e.g. from the test harnesses) pulls in no
+# new dependencies and behaves exactly as before.
+state_store = None
+
 
 def _console_ts() -> str:
     """HH:MM:SS prefix for console lines - backup times readable in screenshots."""
@@ -214,6 +219,7 @@ def run_backup_cycle(
     prev_index: Optional[FileIndex],
     logger: BackupLogger,
     run_number: int,
+    db_path: str = None,  # optional shared state store (additive)
 ) -> Tuple[FileIndex, int, int, float]:
     """
     Performs one incremental backup cycle.
@@ -268,6 +274,27 @@ def run_backup_cycle(
     duration = time.time() - start
     logger.log(snapshot_name, files_copied, total_bytes, duration)
 
+    # Optional: register this snapshot in the shared state store so the
+    # dashboard and command worker can see it.  Never skip the backup
+    # itself because of an alert - instead we flag the snapshot suspect=1.
+    if db_path:
+        try:
+            import state_store  # noqa: WPS433 (optional, only used with --db)
+            suspect = 1 if state_store.count_active_alerts(db_path) > 0 else 0
+            state_store.insert_snapshot(
+                db_path,
+                name=snapshot_name,
+                files_copied=files_copied,
+                total_bytes=total_bytes,
+                duration_sec=duration,
+                suspect=suspect,
+                source_folder=str(source_root),
+                backup_root=str(dest_root),
+            )
+        except Exception as exc:
+            # A database problem must never abort a backup.
+            print(f"  [!] Failed to register snapshot in state store: {exc}")
+
     return new_index, files_copied, total_bytes, duration
 
 
@@ -283,7 +310,17 @@ def main():
                         help="Number of backup runs to perform (0 = run forever)")
     parser.add_argument("--log", default="backup_log.csv",
                         help="CSV file to write backup run logs to")
+    parser.add_argument("--db", default=None,
+                        help="Optional SQLite state store path. When given, "
+                             "each snapshot is registered in the snapshots "
+                             "table and a heartbeat is sent. Existing CSV "
+                             "logs and folder structure are unchanged.")
     args = parser.parse_args()
+
+    if args.db:
+        import state_store  # noqa: WPS433 (optional, only used with --db)
+        state_store.init_db(args.db)
+        state_store.heartbeat(args.db, "backup_agent", "idle")
 
     source_root = Path(args.source).resolve()
     dest_root = Path(args.dest).resolve()
@@ -321,9 +358,12 @@ def main():
     try:
         while True:
             run_count += 1
+            if args.db and state_store is not None:
+                state_store.heartbeat(args.db, "backup_agent", "running")
             print(f"[{_console_ts()}] Starting backup run #{run_count}...")
             prev_index, copied, bytes_copied, duration = run_backup_cycle(
-                source_root, dest_root, prev_index, logger, run_count
+                source_root, dest_root, prev_index, logger, run_count,
+                db_path=args.db,
             )
             if copied:
                 mb = bytes_copied / (1024 * 1024)
@@ -343,6 +383,11 @@ def main():
     except KeyboardInterrupt:
         print("\nStopping backup agent...")
     finally:
+        if args.db and state_store is not None:
+            try:
+                state_store.heartbeat(args.db, "backup_agent", "stopped")
+            except Exception:
+                pass
         logger.close()
 
 

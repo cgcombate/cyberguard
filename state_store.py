@@ -1,0 +1,372 @@
+"""
+Shared SQLite state store for the CyberGuard SME integration layer.
+
+A single SQLite file (cyberguard.db by default) that the monitor, backup
+agent, command worker and Flask API all read/write. This module is the
+ONLY place that contains sqlite3 code - every other module calls these
+functions, so locking/WAL/retry policy lives in exactly one place.
+
+Concurrency model
+-----------------
+- WAL journal mode (PRAGMA journal_mode=WAL) so readers never block
+  writers and a single writer never blocks readers. Multiple processes
+  can read at the same time; writes are serialized by SQLite one at a time.
+- Every public function opens its OWN connection, does one short
+  transaction, commits and closes. SQLite connections are deliberately
+  NOT shared across threads/processes, so there is no shared in-memory
+  state to corrupt.
+- busy_timeout=30s: instead of immediately failing with "database is
+  locked", SQLite waits up to 30s for the write lock. On top of that we
+  retry a few times with a short backoff (defence in depth for edge cases
+  busy_timeout doesn't cover, e.g. a checkpoint in progress).
+- If the lock still cannot be obtained after retries we raise
+  DatabaseLockedError so the caller can decide (the command worker treats
+  it as "try again next poll").
+
+"database is locked" handling
+-----------------------------
+It is expected and normal under concurrent writers. We handle it by
+(waiting via busy_timeout) + (retrying) rather than failing fast. The
+command worker also sweeps stale 'running' commands on startup in case a
+previous worker crashed mid-command, so no command is ever lost.
+
+Retry observation
+-----------------
+Retry counts are returned through an optional `retries_out` list passed to
+the write helpers (insert_alert / insert_snapshot return (lastrowid,
+retries)).
+"""
+
+import json
+import os
+import sqlite3
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+DEFAULT_DB = "cyberguard.db"
+DEFAULT_BUSY_TIMEOUT_MS = 30000
+DEFAULT_LOCKED_RETRIES = 5
+DEFAULT_LOCKED_RETRY_DELAY = 0.25  # seconds, multiplied by attempt number
+
+# Serialises init_db across threads in this process. Cross-process
+# coordination is handled by SQLite itself (WAL + busy_timeout).
+_init_lock = threading.Lock()
+
+
+class DatabaseLockedError(RuntimeError):
+    """Raised when the write lock cannot be obtained after retries."""
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS alerts (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    detected_at       TEXT NOT NULL,
+    folder            TEXT NOT NULL,
+    event_count       INTEGER NOT NULL,
+    window_seconds    INTEGER NOT NULL,
+    distinct_extensions INTEGER NOT NULL,
+    avg_entropy       REAL NOT NULL,
+    status            TEXT NOT NULL DEFAULT 'active',
+    resolved_at       TEXT
+);
+CREATE TABLE IF NOT EXISTS snapshots (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    files_copied   INTEGER NOT NULL,
+    total_bytes    INTEGER NOT NULL,
+    duration_sec   REAL NOT NULL,
+    suspect        INTEGER NOT NULL DEFAULT 0,
+    source_folder  TEXT NOT NULL,
+    backup_root    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS commands (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    type           TEXT NOT NULL,
+    payload        TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'pending',
+    created_at     TEXT NOT NULL,
+    completed_at   TEXT,
+    result_message TEXT
+);
+CREATE TABLE IF NOT EXISTS component_status (
+    component TEXT PRIMARY KEY,
+    last_seen TEXT NOT NULL,
+    state     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status);
+CREATE INDEX IF NOT EXISTS idx_alerts_detected_at ON alerts(detected_at);
+CREATE INDEX IF NOT EXISTS idx_snapshots_name ON snapshots(name);
+CREATE INDEX IF NOT EXISTS idx_commands_status ON commands(status);
+CREATE INDEX IF NOT EXISTS idx_commands_created_at ON commands(created_at);
+"""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def connect(db_path: str = DEFAULT_DB) -> sqlite3.Connection:
+    """Open one connection to the shared store with WAL + busy timeout.
+
+    Each caller gets its own connection; we never share a connection
+    across threads or processes, which is what makes multi-process access
+    safe.
+    """
+    db_path = str(db_path)
+    parent = os.path.dirname(db_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    conn = sqlite3.connect(
+        db_path,
+        timeout=DEFAULT_BUSY_TIMEOUT_MS / 1000.0,
+        check_same_thread=False,
+    )
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute(f"PRAGMA busy_timeout={DEFAULT_BUSY_TIMEOUT_MS}")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def init_db(db_path: str = DEFAULT_DB) -> None:
+    """Create tables if missing. Idempotent and safe to call repeatedly."""
+    with _init_lock:
+        conn = connect(db_path)
+        try:
+            conn.executescript(SCHEMA)
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def _is_locked_error(exc: sqlite3.OperationalError) -> bool:
+    msg = str(exc).lower()
+    return ("locked" in msg) or ("database is locked" in msg)
+
+
+def _execute(db_path, fn, retries_out=None):
+    """Run `fn(conn)` inside a retried write transaction.
+
+    This avoids the `@contextmanager`-yield retry anti-pattern (which can
+    raise "generator didn't stop after throw()") by running the operation
+    as a regular function call inside a retry loop.
+    """
+    last_err = None
+    total_retries = 0
+    for attempt in range(DEFAULT_LOCKED_RETRIES + 1):
+        conn = connect(db_path)
+        try:
+            result = fn(conn)
+            conn.commit()
+            if retries_out is not None:
+                retries_out.append(total_retries)
+            return result
+        except sqlite3.OperationalError as exc:
+            last_err = exc
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            if not _is_locked_error(exc):
+                raise  # genuine SQL error: don't wrap in DatabaseLockedError
+            if attempt < DEFAULT_LOCKED_RETRIES:
+                total_retries = attempt + 1
+                time.sleep(DEFAULT_LOCKED_RETRY_DELAY * (attempt + 1))
+                continue
+            # locked error with no retries left -> fall through to DatabaseLockedError
+            break
+        finally:
+            conn.close()
+    raise DatabaseLockedError(
+        f"Could not obtain write lock on {db_path} after "
+        f"{DEFAULT_LOCKED_RETRIES} retries"
+    ) from last_err
+
+
+# ---------------------------------------------------------------------------
+# Alerts
+# ---------------------------------------------------------------------------
+
+def insert_alert(db_path, folder, event_count, window_seconds,
+                 distinct_extensions, avg_entropy):
+    """Insert a new active alert. Returns (row_id, retries)."""
+    retries_out = []
+    row_id = _execute(db_path, lambda conn: conn.execute(
+        """INSERT INTO alerts
+           (detected_at, folder, event_count, window_seconds,
+            distinct_extensions, avg_entropy, status)
+           VALUES (?, ?, ?, ?, ?, ?, 'active')""",
+        (_now(), folder, int(event_count), int(window_seconds),
+         int(distinct_extensions), float(avg_entropy)),
+    ).lastrowid, retries_out=retries_out)
+    return row_id, (retries_out[0] if retries_out else 0)
+
+
+def set_alert_status(db_path, alert_id, status):
+    """Set an alert's status (active/dismissed/resolved). Returns rowcount."""
+    if status not in ("active", "dismissed", "resolved"):
+        raise ValueError(f"invalid alert status: {status!r}")
+    resolved_at = None if status == "active" else _now()
+    return _execute(db_path, lambda conn: conn.execute(
+        "UPDATE alerts SET status=?, resolved_at=? WHERE id=?",
+        (status, resolved_at, int(alert_id)),
+    ).rowcount)
+
+
+def get_alerts(db_path, limit=100):
+    """Return alerts newest first as a list of dicts."""
+    return [dict(r) for r in _execute(db_path, lambda conn: conn.execute(
+        "SELECT * FROM alerts ORDER BY detected_at DESC LIMIT ?",
+        (int(limit),),
+    ).fetchall())]
+
+
+def count_active_alerts(db_path):
+    """Return the number of alerts with status='active'."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT COUNT(*) AS n FROM alerts WHERE status='active'"
+    ).fetchone())
+    return int(row["n"])
+
+
+# ---------------------------------------------------------------------------
+# Snapshots
+# ---------------------------------------------------------------------------
+
+def insert_snapshot(db_path, name, files_copied, total_bytes, duration_sec,
+                    suspect, source_folder, backup_root):
+    """Register a snapshot. Returns (row_id, retries)."""
+    retries_out = []
+    row_id = _execute(db_path, lambda conn: conn.execute(
+        """INSERT INTO snapshots
+           (name, created_at, files_copied, total_bytes, duration_sec,
+            suspect, source_folder, backup_root)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (name, _now(), int(files_copied), int(total_bytes),
+         float(duration_sec), int(suspect), str(source_folder),
+         str(backup_root)),
+    ).lastrowid, retries_out=retries_out)
+    return row_id, (retries_out[0] if retries_out else 0)
+
+
+def get_snapshots(db_path, limit=100):
+    """Return snapshots newest first as a list of dicts."""
+    return [dict(r) for r in _execute(db_path, lambda conn: conn.execute(
+        "SELECT * FROM snapshots ORDER BY created_at DESC LIMIT ?",
+        (int(limit),),
+    ).fetchall())]
+
+
+def get_last_backup_time(db_path):
+    """Return the created_at of the most recent snapshot, or None."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT MAX(created_at) AS t FROM snapshots"
+    ).fetchone())
+    return row["t"] if row and row["t"] else None
+
+
+def count_snapshots(db_path):
+    """Return the total number of snapshots."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT COUNT(*) AS n FROM snapshots"
+    ).fetchone())
+    return int(row["n"])
+
+
+def get_snapshot_by_name(db_path, name):
+    """Return the most recent snapshot row matching name, or None."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT * FROM snapshots WHERE name=? ORDER BY created_at DESC LIMIT 1",
+        (name,),
+    ).fetchone())
+    return dict(row) if row else None
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+def insert_command(db_path, type_, payload):
+    """Create a pending command. Returns the new row id."""
+    return _execute(db_path, lambda conn: conn.execute(
+        "INSERT INTO commands (type, payload, status, created_at) "
+        "VALUES (?, ?, 'pending', ?)",
+        (type_, json.dumps(payload, default=str), _now()),
+    ).lastrowid)
+
+
+def get_command(db_path, cmd_id):
+    """Return a command row as a dict, or None."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT * FROM commands WHERE id=?", (int(cmd_id),)
+    ).fetchone())
+    return dict(row) if row else None
+
+
+def list_pending_commands(db_path, limit=50):
+    """Return pending commands oldest first."""
+    return [dict(r) for r in _execute(db_path, lambda conn: conn.execute(
+        "SELECT * FROM commands WHERE status='pending' "
+        "ORDER BY created_at ASC LIMIT ?",
+        (int(limit),),
+    ).fetchall())]
+
+
+def claim_command(db_path, cmd_id):
+    """Atomically mark a pending command running. Returns True if claimed."""
+    return _execute(db_path, lambda conn: conn.execute(
+        "UPDATE commands SET status='running' WHERE id=? AND status='pending'",
+        (int(cmd_id),),
+    ).rowcount == 1)
+
+
+def update_command(db_path, cmd_id, status, result_message=None):
+    """Mark a command done/failed with a result message. Returns rowcount."""
+    return _execute(db_path, lambda conn: conn.execute(
+        "UPDATE commands SET status=?, completed_at=?, result_message=? "
+        "WHERE id=?",
+        (status, _now(), result_message, int(cmd_id)),
+    ).rowcount)
+
+
+# ---------------------------------------------------------------------------
+# Component heartbeats
+# ---------------------------------------------------------------------------
+
+def heartbeat(db_path, component, state):
+    """Upsert a component's last_seen and state."""
+    _execute(db_path, lambda conn: conn.execute(
+        """INSERT INTO component_status (component, last_seen, state)
+           VALUES (?, ?, ?)
+           ON CONFLICT(component) DO UPDATE SET
+             last_seen=excluded.last_seen,
+             state=excluded.state""",
+        (component, _now(), state),
+    ))
+
+
+def get_component_statuses(db_path):
+    """Return all component heartbeats as a list of dicts."""
+    return [dict(r) for r in _execute(db_path, lambda conn: conn.execute(
+        "SELECT component, last_seen, state FROM component_status "
+        "ORDER BY component"
+    ).fetchall())]
+
+
+def reap_stale_commands(db_path, stale_seconds=300):
+    """Mark 'running' commands abandoned (worker crash mid-command) as failed.
+
+    Called by the command worker on startup so a crash does not leave a
+    command stuck as 'running' forever.
+    """
+    cutoff = (datetime.now(timezone.utc) -
+              timedelta(seconds=stale_seconds)).isoformat(timespec="milliseconds")
+    msg = ("RESET: worker likely crashed mid-command; status set to failed.")
+    return _execute(db_path, lambda conn: conn.execute(
+        "UPDATE commands SET status='failed', completed_at=?, "
+        "result_message=? WHERE status='running' AND completed_at IS NULL "
+        "AND created_at < ?",
+        (_now(), msg, cutoff),
+    ).rowcount)

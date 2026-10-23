@@ -21,12 +21,59 @@ import argparse
 import csv
 import math
 import os
+import queue
+import threading
 import time
 from collections import deque
 from datetime import datetime
 
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
+
+# Optional shared state store. Imported lazily in main() only when --db is
+# given, so running without --db imports nothing new and behaves exactly as
+# before.
+state_store = None
+
+
+class _AlertWriter:
+    """Writes alert rows to the shared store on a background thread.
+
+    Event processing (the watchdog thread) only enqueues; it never blocks
+    on SQLite.  This keeps the detection hot path stall-free even when the
+    database is temporarily locked by another writer.
+    """
+
+    def __init__(self, db_path: str):
+        self.db_path = db_path
+        self._q: "queue.Queue[tuple] | None" = queue.Queue()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def enqueue(self, folder, event_count, window_seconds,
+                distinct_extensions, avg_entropy):
+        if self._q is not None:
+            self._q.put((folder, event_count, window_seconds,
+                         distinct_extensions, avg_entropy))
+
+    def _run(self):
+        while True:
+            item = self._q.get()
+            try:
+                if item is None:  # sentinel -> shutdown
+                    return
+                state_store.insert_alert(self.db_path, *item)
+            except Exception as exc:
+                # Never crash the detector because of a database problem.
+                print(f"  [!] Failed to write alert to state store: {exc}")
+            finally:
+                self._q.task_done()
+
+    def close(self):
+        if self._q is not None:
+            self._q.put(None)
+            self._thread.join(timeout=5)
+            self._q = None
 
 
 def _console_ts() -> str:
@@ -176,9 +223,17 @@ class SuspicionTracker:
 
 
 class WatchedFolderHandler(FileSystemEventHandler):
-    def __init__(self, logger: ActivityLogger, tracker: SuspicionTracker):
+    def __init__(self, logger: ActivityLogger, tracker: SuspicionTracker,
+                 folder: str = "", db_path: str = None,
+                 alert_cooldown: float = 0.0,
+                 alert_writer: _AlertWriter = None):
         self.logger = logger
         self.tracker = tracker
+        self.folder = os.path.abspath(folder) if folder else ""
+        self.db_path = db_path
+        self.alert_cooldown = alert_cooldown
+        self._last_alert_ts = None  # epoch seconds of last alert we emitted
+        self.alert_writer = alert_writer
 
     def on_created(self, event):
         if event.is_directory:
@@ -239,6 +294,13 @@ class WatchedFolderHandler(FileSystemEventHandler):
     def _maybe_alert(self, alert):
         if not alert:
             return
+        now = time.time()
+        if (self.alert_cooldown and self._last_alert_ts is not None
+                and now - self._last_alert_ts < self.alert_cooldown):
+            # Cooldown after a recent alert: one alert per burst is enough.
+            # Suppress the duplicate banner and (with --db) the duplicate DB row.
+            return
+        self._last_alert_ts = now
         print("\n" + "=" * 60)
         print(f"[{datetime.now().isoformat(timespec='seconds')}] "
               f"POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED")
@@ -248,6 +310,13 @@ class WatchedFolderHandler(FileSystemEventHandler):
               f"distinct file type(s)")
         print(f"  average write entropy: {alert['avg_entropy']}")
         print("=" * 60 + "\n")
+        if self.db_path and self.alert_writer is not None:
+            # Non-blocking: enqueue; a background thread writes to SQLite.
+            self.alert_writer.enqueue(
+                self.folder,
+                alert["event_count"], alert["window_seconds"],
+                alert["distinct_extensions"], alert["avg_entropy"],
+            )
         # This is the hook point for Objective 3 (alert & isolation):
         # call your alert/notification code and network-isolation
         # code from right here once those pieces exist.
@@ -269,10 +338,35 @@ def main():
     parser.add_argument("--max-extensions", type=int, default=3,
                         help="Alert only if this many or fewer distinct file "
                              "types were touched in the window")
+    parser.add_argument("--db", default=None,
+                        help="Optional SQLite state store path. When given, "
+                             "each alert is written to the alerts table and "
+                             "a heartbeat is sent. When omitted, behavior is "
+                             "identical to running without this flag.")
+    parser.add_argument("--alert-cooldown", type=float, default=None,
+                        help="Seconds to wait before emitting another alert "
+                             "after one has fired (one alert per burst is "
+                             "already enforced by the detection latch). "
+                             "Default 30s when --db is given, 0s otherwise.")
     args = parser.parse_args()
 
     if not os.path.isdir(args.folder):
         raise SystemExit(f"Folder not found: {args.folder}")
+
+    # Optional state store. Imported here (not at module top) so that
+    # running without --db behaves exactly as before.  Declared global so
+    # _maybe_alert (a different scope) can write alerts / heartbeats.
+    global state_store
+    alert_writer = None
+    if args.db:
+        import state_store  # noqa: WPS433 (optional, only used with --db)
+        state_store.init_db(args.db)
+        alert_writer = _AlertWriter(args.db)
+
+    if args.alert_cooldown is None:
+        alert_cooldown = 30.0 if args.db else 0.0
+    else:
+        alert_cooldown = args.alert_cooldown
 
     logger = ActivityLogger(args.log)
     tracker = SuspicionTracker(
@@ -281,7 +375,13 @@ def main():
         entropy_threshold=args.entropy_threshold,
         max_extensions=args.max_extensions,
     )
-    handler = WatchedFolderHandler(logger, tracker)
+    handler = WatchedFolderHandler(
+        logger, tracker,
+        folder=args.folder,
+        db_path=args.db,
+        alert_cooldown=alert_cooldown,
+        alert_writer=alert_writer,
+    )
 
     observer = Observer()
     observer.schedule(handler, args.folder, recursive=True)
@@ -291,12 +391,29 @@ def main():
     print(f"Logging to: {args.log}")
     print("Press Ctrl+C to stop.\n")
 
+    last_heartbeat = 0.0
+    heartbeat_interval = 5.0  # seconds
     try:
         while True:
             time.sleep(1)
+            if args.db and state_store is not None:
+                now_ts = time.time()
+                if now_ts - last_heartbeat >= heartbeat_interval:
+                    state_store.heartbeat(args.db, "file_monitor", "monitoring")
+                    last_heartbeat = now_ts
     except KeyboardInterrupt:
         print("\nStopping monitor...")
     finally:
+        if alert_writer is not None:
+            try:
+                alert_writer.close()
+            except Exception:
+                pass
+        if args.db and state_store is not None:
+            try:
+                state_store.heartbeat(args.db, "file_monitor", "stopped")
+            except Exception:
+                pass
         observer.stop()
         observer.join()
         logger.close()
