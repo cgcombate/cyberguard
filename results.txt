@@ -3,7 +3,7 @@ CYBERGUARD SME - INTEGRATION STATUS UPDATE
 ================================================================================
 Date: 2026-10-23
 Project: Ransomware detection + automated backup-recovery for SMEs (Windows)
-Status: INTEGRATION COMPLETE - ALL TESTS PASSED
+Status: Integration layer built and tested. UI pending.
 
 ================================================================================
 1. SUMMARY
