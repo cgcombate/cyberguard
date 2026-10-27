@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberGuard SME — Owner Dashboard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header" id="app-header">
+  <div class="header-top">
+    <div class="logo"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#1d5a4b" stroke="#2c7a66"/><circle cx="14" cy="14" r="6.5" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="14" cy="14" r="2.2" fill="#fff"/></svg><span>CyberGuard SME</span></div>
+    <div class="biz"><strong>Mercado General Store</strong><span>Owner view</span></div>
+  </div>
+  <nav aria-label="Main"><ul>
+    <li><a href="#home" data-view="home">Home</a></li>
+    <li><a href="#alerts" data-view="alerts">Alerts</a></li>
+    <li><a href="#backups" data-view="backups">Backups</a></li>
+    <li><a href="#notifications" data-view="notifications">Notifications</a></li>
+  </ul></nav>
+</header>
+
+<main id="app-main">
+<section id="view-home" class="view">
+  <h1>Good afternoon, Mercado General Store</h1>
+  <p class="lead">Here's how things stand right now across your store's computers and files.</p>
+  <div class="card status-card">
+    <svg class="status-ring" viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="47" fill="none" stroke="#2e9460" stroke-width="12"/><path d="M33 56l16 16 29-30" fill="none" stroke="#2e9460" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><div class="label green">PROTECTED</div><h2>Your store is protected</h2>
+    <p class="muted-text">No unusual activity found. We checked 3 computers and 12,480 files a moment ago, and everything looks normal.</p></div>
+  </div>
+  <div class="stats">
+    <div class="card stat"><div class="val">3</div><div class="cap">Devices being watched</div></div>
+    <div class="card stat"><div class="val">Today, 3:14 AM</div><div class="cap">Last backup completed</div></div>
+    <div class="card stat"><div class="val">12,480</div><div class="cap">Files covered</div></div>
+  </div>
+  <div class="banner">We watch your computers in the background at all times. If anything looks wrong — like a lot of files suddenly changing — you'll get an alert right away, and your files stay backed up every day just in case.</div>
+  <p class="demo-link"><button class="link-btn" data-go="notifications">Prototype demo: preview notifications and dialogs</button></p>
+</section>
+
+<section id="view-alerts" class="view" hidden>
+  <h1>Alerts</h1>
+  <p class="lead">If something looks like a ransomware attack, it will show up here first — in plain language, with a clear next step.</p>
+  <article class="card alert-card" id="active-alert">
+    <div class="alert-head"><span class="icon-box red big"><b>!</b></span><div><h2>Unusual file activity on Front Desk PC</h2><div class="time">Just now</div></div></div>
+    <p>A large number of files in your Sales Records folder started changing very quickly, one after another. This can be a sign of a ransomware attack, where files are locked and held for ransom.</p>
+    <dl class="meta">
+      <div><dt>COMPUTER</dt><dd>Front Desk PC</dd></div>
+      <div><dt>FILES AFFECTED</dt><dd>142 files</dd></div>
+      <div><dt>FOLDER</dt><dd>Sales Records</dd></div>
+      <div><dt>FIRST NOTICED</dt><dd>2:41 PM</dd></div>
+    </dl>
+    <div class="btn-row"><button class="btn danger" id="btn-disconnect">Disconnect this computer from the network</button><button class="btn secondary" id="btn-dismiss">This was expected — dismiss</button></div>
+  </article>
+  <p class="empty" id="no-alerts" hidden>No active alerts. Dismissed alerts move to recent activity.</p>
+  <h3 class="section-label">RECENT ACTIVITY</h3>
+  <ul class="activity" id="activity">
+    <li><span>Backup completed normally — Front Desk PC, Back Office PC, Stockroom PC</span><span class="when">Today, 3:14 AM</span></li>
+    <li><span>Unusual login time flagged on Back Office PC — reviewed, no issue found</span><span class="when">Tue, 11:58 PM <em class="badge green">Resolved</em></span></li>
+    <li><span>Large file export noticed on Stockroom PC — marked as expected by owner</span><span class="when">Mon, 4:02 PM <em class="badge gray">Dismissed</em></span></li>
+  </ul>
+</section>
+
+<section id="view-backups" class="view" hidden>
+  <h1>Backups</h1>
+  <p class="lead narrow">We automatically save a safe copy of your files every day. If something ever goes wrong, you can bring your files back to how they were before.</p>
+  <div class="card storage" id="storage-usage"><div class="storage-row"><strong class="serif">6.1 GB used</strong><span class="muted-text">of 20 GB included</span></div>
+    <div class="bar" role="progressbar" aria-valuenow="6.1" aria-valuemin="0" aria-valuemax="20" aria-label="Backup storage used"><i style="width:30.5%"></i></div></div>
+  <h3 class="section-label">SAVED COPIES OF YOUR FILES</h3>
+  <ul class="backups" id="backup-list"></ul>
+</section>
+
+<section id="view-notifications" class="view" hidden>
+  <h1>Notifications</h1>
+  <p class="lead">Warnings that need your attention, and a history of what we've told you. Everything here is a prototype demonstration.</p>
+  <h3 class="section-label">ACTIVE WARNINGS</h3>
+  <div class="toast-grid" id="active-warnings"></div>
+  <h3 class="section-label">NOTIFICATION STYLES</h3>
+  <div class="toast-grid" id="toast-examples"></div>
+  <h3 class="section-label">TRY THE DIALOGS</h3>
+  <div class="card demo-actions">
+    <button class="btn secondary" data-demo="permission">Show backup access dialog</button>
+    <button class="btn secondary" data-demo="restore">Show restore confirmation</button>
+    <button class="btn secondary" data-demo="disconnect">Show disconnect confirmation</button>
+    <button class="btn secondary" data-demo="backup-toast">Simulate backup completed</button>
+    <button class="btn secondary" data-demo="info-toast">Show informational toast</button>
+  </div>
+  <h3 class="section-label">HISTORY</h3>
+  <ul class="activity" id="notif-history">
+    <li><span>Backup completed — All 3 computers, 12,480 files</span><span class="when">Today, 3:14 AM <em class="badge green">Success</em></span></li>
+    <li><span>Unusual activity on Front Desk PC — 142 files started changing very fast</span><span class="when">Just now <em class="badge red">Warning</em></span></li>
+    <li><span>Backup storage almost full — 18 of 20 GB included (example)</span><span class="when">Example <em class="badge orange">Storage</em></span></li>
+  </ul>
+</section>
+</main>
+
+<div class="toast-region" id="toasts" role="region" aria-label="Notifications"></div>
+<div class="backdrop" id="modal-root" hidden></div>
+<script src="script.js"></script>
+</body>
+</html>
