@@ -155,7 +155,8 @@ def start_api_and_worker(db, api_port, backups_root):
     )
     worker = subprocess.Popen(
         [PY, os.path.join(FINAL, "command_worker.py"), "--db", str(db),
-         "--poll-interval", "1", "--backups-root", str(backups_root)],
+         "--poll-interval", "1", "--backups-root", str(backups_root),
+         "--restore-root", str(backups_root.parent)],
         cwd=FINAL,
     )
 
@@ -308,6 +309,7 @@ def restore_command(db, api_port, backups, snapshot_name, restore_target):
     note(f"restore verification: {'PASS - all files match snapshot' if ok else 'FAIL: ' + '; '.join(details)}")
     assert ok, f"restored files do not match snapshot: {details}"
     return True
+
 
 
 def disconnect_command(api_port):
