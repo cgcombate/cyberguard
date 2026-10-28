@@ -19,3 +19,4 @@ backup_log.csv
 activity_ground_truth.csv
 adapters.json
 test_artifacts/
+restored/

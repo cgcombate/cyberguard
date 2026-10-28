@@ -73,3 +73,36 @@ dt{font-size:11px;letter-spacing:.05em;color:var(--muted)}dd{font-weight:700;fon
 .header-top{height:auto;padding-top:10px;padding-bottom:6px;gap:10px}.site-header{height:auto}.logo{font-size:17px}nav ul{gap:16px;overflow-x:auto}
 .backup{flex-wrap:wrap}.backup .btn{width:100%}.btn-row .btn{width:100%}.toast-region{right:16px;left:16px;width:auto;bottom:12px}.meta{gap:14px 28px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+/* ===== Live-dashboard additions: append to the END of UI/style.css ===== */
+.status-card{height:auto;min-height:200px}
+.status-warns{list-style:none;margin-top:8px;color:#b96f0c;font-size:13px}
+.status-warns:empty{display:none}
+
+/* Backups stat tiles: one row, 16px gap */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0 0 8px}
+.tiles .stat{box-shadow:none}
+.tiles .cap{font-size:11px;letter-spacing:.06em;font-weight:700;color:var(--muted);margin-bottom:4px}
+
+/* Status pills: rounded rectangle, not an oval */
+.pill{font-style:normal;font-size:11px;font-weight:700;padding:3px 10px;border-radius:6px}
+.pill.green{background:#dff3e8;color:var(--green)}.pill.gray{background:var(--pale);color:var(--text2)}
+.pill.red{background:var(--red-bg);color:var(--red)}.pill.orange{background:var(--orange-bg);color:#b96f0c}
+
+/* Modal: header + scrolling body + footer that always shows Cancel and the confirm button */
+.modal{width:440px;display:flex;flex-direction:column;max-height:90vh;overflow:hidden}
+.modal-body{overflow-y:auto;min-height:0}
+.modal-body label{display:block;font-size:12px;font-weight:700;color:var(--text2);margin:8px 0 6px}
+.modal-body select{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font:inherit;background:#fff}
+.modal-foot{display:flex;gap:10px;margin-top:18px;flex:none}
+.modal-foot .btn{flex:1;width:auto;margin:0}
+.warn-text{color:var(--red)!important}
+
+/* Toasts */
+.toast{align-items:flex-start;border-left:4px solid var(--border)}
+.toast.t-bad{border-left-color:var(--red)}.toast.t-ok{border-left-color:var(--green)}
+.toast.t-warn{border-left-color:var(--orange)}.toast.t-info{border-left-color:#3f7fc8}
+
+/* One click = one command: block clicks on action buttons while a command runs */
+body.busy [data-act]{pointer-events:none;opacity:.55}
+
+@media(max-width:600px){.tiles{grid-template-columns:1fr}.modal-foot{flex-direction:column-reverse}}
