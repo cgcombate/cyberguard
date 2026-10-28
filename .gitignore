@@ -1,6 +1,21 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
-activity_log.csv
+.env
+
+# Generated every run
+*.db
+*.db-shm
+*.db-wal
+*.log
+backups/
+demo_backups/
+restored_*/
 test folder/
+test_workspace*/
+activity_log.csv
+backup_log.csv
+activity_ground_truth.csv
+adapters.json
 test_artifacts/

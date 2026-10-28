@@ -314,6 +314,14 @@ def list_pending_commands(db_path, limit=50):
     ).fetchall())]
 
 
+def list_commands(db_path, limit=50):
+    """Return all commands newest first (for the dashboard activity feed)."""
+    return [dict(r) for r in _execute(db_path, lambda conn: conn.execute(
+        "SELECT * FROM commands ORDER BY created_at DESC LIMIT ?",
+        (int(limit),),
+    ).fetchall())]
+
+
 def claim_command(db_path, cmd_id):
     """Atomically mark a pending command running. Returns True if claimed."""
     return _execute(db_path, lambda conn: conn.execute(

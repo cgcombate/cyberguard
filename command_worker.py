@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -32,6 +33,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state_store  # noqa: E402
 import restore      # noqa: E402
 
+# Import shared config for default paths.
+from config import WATCHED_FOLDER, BACKUP_DESTINATION, DATABASE_PATH, RESTORE_TARGET  # noqa: E402
+
+ADAPTERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adapters.json")
+
 
 def _now_ts() -> str:
     from datetime import datetime, timezone
@@ -40,6 +46,47 @@ def _now_ts() -> str:
 
 def _log(msg: str) -> None:
     print(f"[{_now_ts()}] [worker] {msg}", flush=True)
+
+
+def _detect_adapters() -> list:
+    """Detect network adapters using netsh (Windows). Returns list of dicts
+    with keys: name, status, active."""
+    adapters = []
+    try:
+        result = subprocess.run(
+            ["netsh", "interface", "show", "interface"],
+            check=False, capture_output=True, text=True, timeout=15,
+        )
+        lines = result.stdout.splitlines()
+        for line in lines:
+            line = line.strip()
+            # Skip header lines
+            if not line or line.startswith("Admin") or line.startswith("----"):
+                continue
+            # Format: Admin State    State          Type             Interface Name
+            # Example:  Enabled      Connected      Dedicated        Ethernet
+            parts = line.split(None, 3)
+            if len(parts) >= 4:
+                admin_state, conn_state, _, name = parts
+                adapters.append({
+                    "name": name,
+                    "admin_state": admin_state.lower(),
+                    "connection_state": conn_state.lower(),
+                    "active": conn_state.lower() == "connected",
+                })
+    except Exception as exc:
+        _log(f"Failed to detect adapters: {exc}")
+    return adapters
+
+
+def _publish_adapters() -> None:
+    """Write detected adapters to a JSON file for the API to serve."""
+    adapters = _detect_adapters()
+    try:
+        with open(ADAPTERS_FILE, "w") as f:
+            json.dump(adapters, f)
+    except Exception as exc:
+        _log(f"Failed to publish adapters: {exc}")
 
 
 def _real_disconnect(payload: dict, allow_real: bool) -> str:
@@ -67,6 +114,13 @@ def _real_disconnect(payload: dict, allow_real: bool) -> str:
         return ("REAL disconnection refused: --allow-real-disconnect is set but "
                 "no 'interface' was supplied in the payload")
 
+    # Verify interface exists
+    adapters = _detect_adapters()
+    matching = [a for a in adapters if a["name"] == iface]
+    if not matching:
+        _log(f"REAL disconnect: interface '{iface}' not found")
+        return f"REAL disconnect failed: interface '{iface}' not found"
+
     import subprocess
     try:
         _log(f"REALLY disabling interface '{iface}' (opt-in, dangerous)")
@@ -74,6 +128,13 @@ def _real_disconnect(payload: dict, allow_real: bool) -> str:
             ["netsh", "interface", "set", "interface", f"name={iface}", "admin=disabled"],
             check=False, capture_output=True, text=True, timeout=15,
         )
+        # Verify the interface is now disabled
+        adapters_after = _detect_adapters()
+        still_enabled = any(a["name"] == iface and a["connection_state"] == "connected"
+                           for a in adapters_after)
+        if still_enabled:
+            _log(f"REAL disconnect: interface '{iface}' still connected after disable")
+            return f"REAL: interface '{iface}' disable requested but still connected"
         return f"REAL: interface '{iface}' disabled (opt-in)"
     except Exception as exc:
         _log(f"REAL disconnect failed: {exc}")
@@ -183,6 +244,57 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                                        result_message=result)
             _log(result)
 
+        elif ctype == "resolve_alert":
+            alert_id = int(payload["alert_id"])
+            rows = state_store.set_alert_status(db_path, alert_id, "resolved")
+            if rows == 0:
+                result = f"Alert {alert_id} not found."
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+            else:
+                result = f"Alert {alert_id} resolved (false alarm)."
+                state_store.update_command(db_path, cmd_id, "done",
+                                           result_message=result)
+            _log(result)
+
+        elif ctype == "reconnect_computer":
+            iface = payload.get("interface")
+            if not allow_real_disconnect:
+                result = f"SIMULATED: would reconnect ({iface or 'default interface'}); no network change made"
+                state_store.update_command(db_path, cmd_id, "done",
+                                           result_message=result)
+                _log(result)
+                return
+            if not iface:
+                result = "REAL reconnect refused: --allow-real-disconnect is set but no 'interface' was supplied"
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            try:
+                _log(f"REALLY enabling interface '{iface}' (opt-in)")
+                subprocess.run(
+                    ["netsh", "interface", "set", "interface", f"name={iface}", "admin=enabled"],
+                    check=False, capture_output=True, text=True, timeout=15,
+                )
+                adapters_after = _detect_adapters()
+                now_connected = any(a["name"] == iface and a["connection_state"] == "connected"
+                                   for a in adapters_after)
+                if now_connected:
+                    result = f"REAL: interface '{iface}' reconnected (opt-in)"
+                    state_store.update_command(db_path, cmd_id, "done",
+                                               result_message=result)
+                else:
+                    result = f"REAL: interface '{iface}' reconnect requested but not yet connected"
+                    state_store.update_command(db_path, cmd_id, "failed",
+                                               result_message=result)
+                _log(result)
+            except Exception as exc:
+                result = f"REAL reconnect failed: {exc}"
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+
         else:
             result = f"Unknown command type: {ctype}"
             state_store.update_command(db_path, cmd_id, "failed",
@@ -200,25 +312,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - command worker (polls the commands table)"
     )
-    parser.add_argument("--db", default=state_store.DEFAULT_DB,
-                        help="Path to the shared SQLite state store")
+    parser.add_argument("--db", default=str(DATABASE_PATH),
+                        help=f"Path to the shared SQLite state store (default: {DATABASE_PATH})")
     parser.add_argument("--poll-interval", type=float, default=2.0,
                         help="Seconds between polls for pending commands")
-    parser.add_argument("--backups-root", default="backups",
-                        help="Default backup root used to locate snapshots")
+    parser.add_argument("--backups-root", default=str(BACKUP_DESTINATION),
+                        help=f"Default backup root used to locate snapshots (default: {BACKUP_DESTINATION})")
     parser.add_argument("--allow-real-disconnect", action="store_true",
                         help="DANGEROUS: permit real network disconnection "
                              "(default: simulated only)")
     parser.add_argument("--stale-seconds", type=int, default=300,
                         help="Age (seconds) at which a 'running' command is "
                              "treated as abandoned on startup")
-    parser.add_argument("--restore-root", default=None,
-                        help="If set, restore_snapshot target_folder must "
-                             "resolve to a path inside this root; commands "
-                             "targeting paths outside are rejected.")
+    parser.add_argument("--restore-root", default=str(RESTORE_TARGET),
+                        help=f"If set, restore_snapshot target_folder must "
+                             f"resolve to a path inside this root; commands "
+                             f"targeting paths outside are rejected. (default: {RESTORE_TARGET})")
     args = parser.parse_args()
 
     state_store.init_db(args.db)
+
+    # Publish network adapters for the dashboard dropdown
+    _publish_adapters()
 
     # Crash recovery: sweep stale 'running' commands left by a previous
     # worker that died mid-command. Nothing is ever lost.

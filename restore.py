@@ -42,6 +42,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+# Import shared config for default paths.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from config import BACKUP_DESTINATION, RESTORE_TARGET  # noqa: E402
+
 
 def _console_ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
@@ -192,9 +196,11 @@ def main():
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - restore files from a versioned backup snapshot"
     )
-    parser.add_argument("backup_root", help="Root folder containing backup_* snapshots")
+    parser.add_argument("backup_root", nargs="?", default=str(BACKUP_DESTINATION),
+                        help=f"Root folder containing backup_* snapshots (default: {BACKUP_DESTINATION})")
     parser.add_argument("--snapshot", help="Snapshot folder name to restore (e.g., backup_20260107_143000)")
-    parser.add_argument("--target", help="Target folder to restore to (default: original source location)")
+    parser.add_argument("--target", default=str(RESTORE_TARGET),
+                        help=f"Target folder to restore to (default: {RESTORE_TARGET})")
     parser.add_argument("--list", action="store_true", help="List available snapshots and exit")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be restored without copying")
     parser.add_argument("-y", "--yes", action="store_true",

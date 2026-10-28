@@ -1,0 +1,8 @@
+<svg width="100%" height="100%" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <!-- Warning triangle -->
+  <path d="M12 2 L2 22 L22 22 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Exclamation mark: vertical bar -->
+  <path d="M12 9 V15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  <!-- Exclamation mark: dot -->
+  <path d="M12 17 L12 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+</svg>
