@@ -16,6 +16,9 @@ Scenarios:
                 before t_start and stopping when the attack ends.
   idle        - no attack for 10 s. Expect no alert
                 (CORRECT_NONE/FALSE_ALARM).
+  normal_only - benign note edits for 60 s, then a 5 s wait. Expect no alert.
+  compressed_bulk - 20 new high-entropy .jpg files, 0.05 s apart. Expect no
+                alert; a FALSE_ALARM is a finding, not a harness error.
 
 Every run gets its own temp folder, temp SQLite DB, and fresh monitor
 process so the detector's alert latch and cooldown never carry over.
@@ -35,6 +38,7 @@ import ctypes
 import hashlib
 import os
 import platform
+import random
 import shutil
 import sqlite3
 import subprocess
@@ -67,6 +71,15 @@ ATTACK_INTERVAL = 0.05
 NOISE_FILES = 10
 NOISE_INTERVAL = 0.1
 NOISE_PRE_SECONDS = 2.0
+
+NORMAL_ONLY_SECONDS = 60.0
+NORMAL_ONLY_WAIT_SECONDS = 5.0
+NORMAL_ONLY_EDIT_MIN = 1.0
+NORMAL_ONLY_EDIT_MAX = 3.0
+
+COMPRESSED_BULK_FILES = 20
+COMPRESSED_BULK_INTERVAL = 0.05
+COMPRESSED_BULK_BYTES = 8192
 
 MIXED_EXTENSIONS = (".txt", ".docx", ".xlsx", ".pdf", ".jpg")
 
@@ -104,9 +117,10 @@ ATTACK_SCENARIOS = (
     "mixed_types",
     "with_noise",
 )
-SCENARIO_NAMES = ATTACK_SCENARIOS + ("idle",)
+CONTROL_SCENARIOS = ("idle", "normal_only", "compressed_bulk")
+SCENARIO_NAMES = ATTACK_SCENARIOS + CONTROL_SCENARIOS
 EXPECTED_ALERT = {name: "yes" for name in ATTACK_SCENARIOS}
-EXPECTED_ALERT["idle"] = "no"
+EXPECTED_ALERT.update({name: "no" for name in CONTROL_SCENARIOS})
 
 SETTLE_SECONDS = 1.0
 IDLE_SECONDS = 10.0
@@ -522,6 +536,21 @@ def write_payload(folder: Path, filename: str, counter: dict,
     return datetime.now(timezone.utc)
 
 
+def write_random_file(folder: Path, filename: str, size: int,
+                      counter: dict, retry_log: list) -> datetime:
+    src = folder / filename
+    data = os.urandom(size)
+
+    def do_write():
+        with open(src, "wb") as handle:
+            handle.write(data)
+
+    retry_winerror32(
+        do_write, counter, f"write {src.name}", retry_log=retry_log,
+    )
+    return datetime.now(timezone.utc)
+
+
 def rename_payload(folder: Path, filename: str, counter: dict,
                    retry_log: list) -> None:
     src = folder / filename
@@ -656,6 +685,26 @@ def apply_alert(row: dict, alert: dict, t_start: datetime,
             f"({latency:.6f} s) - do not report as a result"
         )
     return latency, detected_at
+
+
+def apply_control_alert(row: dict, alert: dict, t_start: datetime,
+                        notes: list, edit_times: list):
+    """Record a control-scenario alert without setting latency_s."""
+    detected_at = datetime.fromisoformat(alert["detected_at"])
+    if detected_at.tzinfo is None:
+        detected_at = detected_at.replace(tzinfo=timezone.utc)
+    false_alarm_after = (detected_at - t_start).total_seconds()
+
+    row["detected_at"] = alert["detected_at"]
+    row["event_count"] = alert["event_count"]
+    row["avg_entropy"] = alert["avg_entropy"]
+    row["distinct_extensions"] = alert["distinct_extensions"]
+    row["files_affected_at_detection"] = len({
+        index for index, completed_at in edit_times
+        if completed_at < detected_at
+    })
+    notes.append(f"false_alarm_after_s={false_alarm_after:.6f}")
+    return detected_at
 
 
 def detection_counters(overwrite_times: list, retry_log: list,
@@ -824,6 +873,94 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     "SUSPECTED HARNESS BUG or monitor false positive; "
                     "do not report as a result"
                 )
+        elif scenario == "normal_only":
+            t_start = datetime.now(timezone.utc)
+            row["t_start"] = t_start.isoformat()
+
+            rng = random.Random(42 + run_no)
+            edit_times = []
+            edit_counter = 0
+            deadline = time.monotonic() + NORMAL_ONLY_SECONDS
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                delay = rng.uniform(
+                    NORMAL_ONLY_EDIT_MIN, NORMAL_ONLY_EDIT_MAX
+                )
+                time.sleep(min(delay, remaining))
+                if time.monotonic() >= deadline:
+                    break
+
+                edit_counter += 1
+                note_index = rng.randint(1, BENIGN_FILES)
+                path = watched / f"note_{note_index:02d}.txt"
+                text = "\n".join(
+                    [f"Sample note {note_index}"] * 20
+                    + [f"edit counter {edit_counter}"]
+                )
+
+                def rewrite_note(path=path, text=text):
+                    path.write_text(text, encoding="utf-8")
+
+                retry_winerror32(
+                    rewrite_note, counter, f"rewrite {path.name}",
+                    retry_log=retry_log,
+                )
+                edit_times.append(
+                    (note_index, datetime.now(timezone.utc))
+                )
+
+            time.sleep(NORMAL_ONLY_WAIT_SECONDS)
+            if proc.poll() is not None:
+                raise HarnessError(
+                    f"monitor exited during normal_only "
+                    f"(return code {proc.returncode})"
+                )
+            try:
+                alerts = state_store.get_alerts(str(db_path))
+            except Exception:
+                alerts = []
+            if not alerts:
+                row["outcome"] = "CORRECT_NONE"
+                notes.append(
+                    f"no alert during {NORMAL_ONLY_SECONDS:g} s edits "
+                    f"+ {NORMAL_ONLY_WAIT_SECONDS:g} s wait"
+                )
+            else:
+                row["outcome"] = "FALSE_ALARM"
+                apply_control_alert(
+                    row, alerts[0], t_start, notes, edit_times
+                )
+                notes.append("unexpected alert on normal_only control")
+        elif scenario == "compressed_bulk":
+            t_start = datetime.now(timezone.utc)
+            row["t_start"] = t_start.isoformat()
+
+            edit_times = []
+            for index in range(1, COMPRESSED_BULK_FILES + 1):
+                if index > 1:
+                    time.sleep(COMPRESSED_BULK_INTERVAL)
+                completed_at = write_random_file(
+                    watched,
+                    f"photo_{index:02d}.jpg",
+                    COMPRESSED_BULK_BYTES,
+                    counter,
+                    retry_log,
+                )
+                edit_times.append((index, completed_at))
+
+            notes.append("stand-in: random bytes")
+            alert = poll_for_alert(db_path, timeout, proc)
+            if alert is None:
+                row["outcome"] = "CORRECT_NONE"
+                notes.append(f"no alert within {timeout:g} s")
+            else:
+                row["outcome"] = "FALSE_ALARM"
+                apply_control_alert(
+                    row, alert, t_start, notes, edit_times
+                )
+                notes.append("unexpected alert on compressed_bulk control")
         else:
             if scenario == "naive":
                 t_start = datetime.now(timezone.utc)

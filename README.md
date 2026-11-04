@@ -312,7 +312,7 @@ Repeat each measurement about 10 times and report the **median and range**, not 
 
 | Measurement | How | Where the numbers come from |
 |---|---|---|
-| Detection time | Run a simulated attack with `--db`, from a clean folder, with the monitor running | Attack start time vs. `detected_at` in `GET /api/alerts`; also `activity_log.csv` and `analyze_log.py` |
+| Detection time | Run a simulated attack with `--db`, from a clean folder, with the monitor running; or use `measure_detection.py` (section 7.4) | Attack start time vs. `detected_at` in `GET /api/alerts`; also `activity_log.csv` and `analyze_log.py` |
 | False-positive rate | Run `normal_activity.py` (try `--benign-heavy`) with no attack, then repeat with an attack running | Ground-truth CSV from `normal_activity.py` vs. the alerts table |
 | Recovery time | Restore snapshots of different data sizes | `Restored N file(s) ... MB` line from the worker, plus measured wall-clock time |
 | Backup time | Snapshots of different data sizes | `duration_sec` on each snapshot (`GET /api/snapshots`) |
@@ -325,11 +325,78 @@ Results table to fill in:
 
 **Known weak spots to test honestly:**
 - The earlier 0.2s detection latency was measured on a naive attack *before* `--db` existed. Re-measure with `--db` and harder attacks (slower rewrites, mixed file types).
-- Entropy can flag legitimately compressed files (zip, jpg, xlsx, pdf).
+- Entropy can flag legitimately compressed files (zip, jpg, xlsx, pdf); the `compressed_bulk` control measures this.
 - A 30-second alert cooldown can suppress a second attack soon after the first.
 - A 2-second window worked; 5 seconds diluted the signal and missed the attack.
 
-### 7.4 Other test tools
+### 7.4 Detection-latency harness (`measure_detection.py`)
+
+`measure_detection.py` runs `file_monitor.py` against a fresh temporary watched folder, temporary database, and fresh monitor process for each run, so the alert latch and cooldown do not carry over. It does not touch the repository's `test folder` or `cyberguard_demo.db`. It writes `results/detection_smoke_<timestamp>.csv` and a matching `.md` file.
+
+The default tuned configuration is `--window 2 --event-threshold 10 --entropy-threshold 7.5 --max-extensions 3`. `--launcher-defaults` omits those four detection flags so `file_monitor.py` uses its own argparse defaults (`window=10`, `event_threshold=15`, `entropy_threshold=7.5`, `max_extensions=3`), matching `start_system.py`; the harness still adds a temporary `--log` path so the repository's `activity_log.csv` is not written.
+
+Attack scenarios (`expected_alert=yes`; outcome `HIT` or `MISS`):
+
+| Scenario | What it does |
+|---|---|
+| `naive` | 20 files, 0.05 s apart, overwritten with `os.urandom(4096)`, then renamed to `<name>.locked`. |
+| `slow_250ms` / `slow_500ms` / `slow_1000ms` | Same attack with 0.25 s / 0.5 s / 1.0 s between files. |
+| `few_files` | Only 4 files, 0.05 s apart. |
+| `no_rename` | 20 files, 0.05 s apart, overwritten in place with no rename. |
+| `mixed_types` | 20 files whose extensions cycle `.txt`, `.docx`, `.xlsx`, `.pdf`, `.jpg`; then renamed to `.locked`. |
+| `with_noise` | `naive` attack while a background thread edits 10 separate noise files every 0.1 s with low-entropy data, starting 2 s before `t_start` and stopping when the attack ends. |
+
+Control scenarios (`expected_alert=no`; outcome `CORRECT_NONE` or `FALSE_ALARM`):
+
+| Scenario | What it does |
+|---|---|
+| `idle` | No activity for 10 s. |
+| `normal_only` | 60 s of benign edits: one of the 10 benign notes is rewritten every 1.0–3.0 s with low-entropy text, using `random.Random(42 + run_no)`, then a 5 s wait. |
+| `compressed_bulk` | After the precreate wait, creates 20 new `photo_01.jpg` … `photo_20.jpg` files, 0.05 s apart, each filled with `os.urandom(8192)` and written directly with no rename. This is a stand-in for already-compressed data; the note says `stand-in: random bytes`. |
+
+Outcome meanings:
+
+| Outcome | Meaning |
+|---|---|
+| `HIT` | An attack scenario produced an alert. |
+| `MISS` | An attack scenario did not produce an alert. |
+| `CORRECT_NONE` | A control scenario produced no alert. |
+| `FALSE_ALARM` | A control scenario produced an alert. This is a finding, not a harness error. |
+| `HARNESS_ERROR` | The harness or monitor failed to run correctly; do not report it as a detector result. |
+
+For attack rows, `latency_s` is the time from `t_start` to `detected_at`. For control rows, `latency_s` and `latency_excl_retry_s` are deliberately blank. On a control `FALSE_ALARM`, the note contains `false_alarm_after_s=<seconds>` and `files_affected_at_detection` is the number of distinct new/edited files completed before `detected_at`. `compressed_bulk` notes always include `stand-in: random bytes`.
+
+CSV columns:
+
+| Group | Columns | Notes |
+|---|---|---|
+| Run identity | `scenario`, `run`, `expected_alert`, `config_label`, `window_s`, `event_threshold`, `precreate_wait_s` | `expected_alert` is `yes` for attacks and `no` for controls. |
+| Timing | `t_start`, `detected_at`, `latency_s`, `latency_excl_retry_s`, `attack_interval_s` | `attack_interval_s` is blank for controls. Control latency columns are blank. |
+| Detection | `outcome`, `event_count`, `avg_entropy`, `distinct_extensions`, `files_affected_at_detection`, `total_attack_files` | `event_count`, `avg_entropy`, `distinct_extensions`, and `files_affected_at_detection` are blank when no alert occurs. `total_attack_files` is the planned attack file count (0 for controls). |
+| Retry accounting | `retries`, `retries_before_t_start`, `retries_before_detection`, `retry_sleep_before_detection_s` | `retries_before_t_start` counts retries before the measured interval; `retries_before_detection` and the sleep total cover `t_start` → `detected_at`. |
+| Notes | `note` | Includes outcome details, `false_alarm_after_s`, `stand-in: random bytes`, and any negative-latency warning. |
+
+`latency_excl_retry_s` subtracts retry sleeps that occurred between `t_start` and `detected_at`. If that subtraction would produce a negative value, the column is left blank and the note records `NEGATIVE excl-retry latency: harness bug`.
+
+Usage examples:
+
+```powershell
+# Fast control smoke: one run per control
+python measure_detection.py --runs 1 --scenarios idle,normal_only,compressed_bulk
+
+# All attack scenarios, three runs each
+python measure_detection.py --runs 3 --scenarios naive,slow_250ms,slow_500ms,slow_1000ms,few_files,no_rename,mixed_types,with_noise
+
+# Compare with file_monitor.py's own defaults (what start_system.py uses)
+python measure_detection.py --runs 1 --launcher-defaults --scenarios naive,normal_only,compressed_bulk
+
+# Tune the window and threshold, and allow more time for ready/alert polling
+python measure_detection.py --runs 3 --scenarios naive,slow_500ms --window 2 --event-threshold 10 --timeout 20
+```
+
+Use `--keep-temp` to keep each run's temporary folder and database for debugging. The default `--scenarios` is `naive,idle`; pass a comma-separated list to select others.
+
+### 7.5 Other test tools
 
 `test_artifacts\simulate_backup_test.py`, `test_artifacts\simulate_backup_stress.py` (use `--test-copy-delay` to hit the copy-race window), `normal_activity.py`, `seed_demo_data.py`, `reset_demo.py`. Run any of them with `--help` for options. The `test_artifacts/` scripts are gitignored and must be copied from the original machine.
 
@@ -372,6 +439,7 @@ restore.py           restore logic            state_store.py    all SQLite code
 seed_demo_data.py    demo folder seeder       reset_demo.py     clean baseline reset
 requirements.txt     Python dependencies      UI/               dashboard (HTML/CSS/JS)
 test_integration.py  end-to-end test          test_proofs.py    focused acceptance proofs
+measure_detection.py detection-latency harness
 results/             saved raw test outputs
 test_artifacts/      local-only simulators and extra tests (gitignored; copy separately)
 ```
