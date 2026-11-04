@@ -1,0 +1,4 @@
+scenario,run,expected_alert,config_label,window_s,event_threshold,precreate_wait_s,t_start,detected_at,latency_s,latency_excl_retry_s,attack_interval_s,outcome,event_count,avg_entropy,distinct_extensions,files_affected_at_detection,total_attack_files,retries,retries_before_t_start,retries_before_detection,retry_sleep_before_detection_s,note
+naive,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T13:06:28.942066+00:00,2026-11-04T13:06:29.159+00:00,0.216934,0.110686,0.05,HIT,10,7.955,2,3,20,16,0,3,0.106248,alert id=1; WinError 32 retries=16
+no_rename,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T13:06:36.778433+00:00,2026-11-04T13:06:36.990+00:00,0.211567,0.211567,0.05,HIT,10,7.954,1,5,20,0,0,0,0.000000,alert id=1
+with_noise,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T13:06:45.481366+00:00,,,,0.05,MISS,,,,,20,16,0,0,0.0,noise_interval_s=0.1; no alert within 15 s; WinError 32 retries=16

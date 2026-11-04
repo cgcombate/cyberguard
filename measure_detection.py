@@ -1,10 +1,21 @@
 #!/usr/bin/env python3
 """Detection-latency smoke harness for file_monitor.py.
 
-Two scenarios only:
-  naive - 20 files, 0.05 s apart, each overwritten with os.urandom(4096)
-          and renamed to <name>.locked. Expect one alert (HIT/MISS).
-  idle  - no attack for 10 s. Expect no alert (CORRECT_NONE/FALSE_ALARM).
+Scenarios:
+  naive       - 20 files, 0.05 s apart, overwritten with os.urandom(4096)
+                and renamed to <name>.locked. Expect one alert (HIT/MISS).
+  slow_250ms  - same attack at 0.25 s between files.
+  slow_500ms  - same attack at 0.5 s between files.
+  slow_1000ms - same attack at 1.0 s between files.
+  few_files   - only 4 files, 0.05 s apart.
+  no_rename   - 20 files, 0.05 s apart, overwrite in place, no rename.
+  mixed_types - 20 files, 0.05 s apart, original extensions cycle
+                .txt/.docx/.xlsx/.pdf/.jpg, then rename to .locked.
+  with_noise  - naive attack while a background thread makes low-entropy
+                edits to 10 separate noise files every 0.1 s, starting 2 s
+                before t_start and stopping when the attack ends.
+  idle        - no attack for 10 s. Expect no alert
+                (CORRECT_NONE/FALSE_ALARM).
 
 Every run gets its own temp folder, temp SQLite DB, and fresh monitor
 process so the detector's alert latch and cooldown never carry over.
@@ -29,6 +40,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,12 +60,53 @@ DEFAULT_EVENT_THRESHOLD = 10
 ENTROPY_THRESHOLD = 7.5
 MAX_EXTENSIONS = 3
 
-SCENARIO_NAMES = ("naive", "idle")
-EXPECTED_ALERT = {"naive": "yes", "idle": "no"}
-
 BENIGN_FILES = 10
 ATTACK_FILES = 20
 ATTACK_INTERVAL = 0.05
+
+NOISE_FILES = 10
+NOISE_INTERVAL = 0.1
+NOISE_PRE_SECONDS = 2.0
+
+MIXED_EXTENSIONS = (".txt", ".docx", ".xlsx", ".pdf", ".jpg")
+
+ATTACK_SPECS = {
+    "naive": {
+        "files": ATTACK_FILES,
+        "interval": ATTACK_INTERVAL,
+        "rename": True,
+    },
+    "slow_250ms": {"files": 20, "interval": 0.25, "rename": True},
+    "slow_500ms": {"files": 20, "interval": 0.5, "rename": True},
+    "slow_1000ms": {"files": 20, "interval": 1.0, "rename": True},
+    "few_files": {"files": 4, "interval": 0.05, "rename": True},
+    "no_rename": {"files": 20, "interval": 0.05, "rename": False},
+    "mixed_types": {
+        "files": 20,
+        "interval": 0.05,
+        "rename": True,
+        "extensions": MIXED_EXTENSIONS,
+    },
+    "with_noise": {
+        "files": ATTACK_FILES,
+        "interval": ATTACK_INTERVAL,
+        "rename": True,
+    },
+}
+
+ATTACK_SCENARIOS = (
+    "naive",
+    "slow_250ms",
+    "slow_500ms",
+    "slow_1000ms",
+    "few_files",
+    "no_rename",
+    "mixed_types",
+    "with_noise",
+)
+SCENARIO_NAMES = ATTACK_SCENARIOS + ("idle",)
+EXPECTED_ALERT = {name: "yes" for name in ATTACK_SCENARIOS}
+EXPECTED_ALERT["idle"] = "no"
 
 SETTLE_SECONDS = 1.0
 IDLE_SECONDS = 10.0
@@ -75,6 +128,8 @@ CSV_FIELDS = [
     "t_start",
     "detected_at",
     "latency_s",
+    "latency_excl_retry_s",
+    "attack_interval_s",
     "outcome",
     "event_count",
     "avg_entropy",
@@ -82,6 +137,7 @@ CSV_FIELDS = [
     "files_affected_at_detection",
     "total_attack_files",
     "retries",
+    "retries_before_t_start",
     "retries_before_detection",
     "retry_sleep_before_detection_s",
     "note",
@@ -451,6 +507,113 @@ def write_and_rename(folder: Path, index: int, counter: dict,
     return overwrite_completed_at
 
 
+def write_payload(folder: Path, filename: str, counter: dict,
+                  retry_log: list) -> datetime:
+    src = folder / filename
+    data = os.urandom(4096)
+
+    def do_write():
+        with open(src, "wb") as handle:
+            handle.write(data)
+
+    retry_winerror32(
+        do_write, counter, f"write {src.name}", retry_log=retry_log,
+    )
+    return datetime.now(timezone.utc)
+
+
+def rename_payload(folder: Path, filename: str, counter: dict,
+                   retry_log: list) -> None:
+    src = folder / filename
+    dst = folder / f"{filename}.locked"
+
+    def do_rename():
+        os.replace(str(src), str(dst))
+
+    retry_winerror32(
+        do_rename, counter, f"rename {src.name}", retry_log=retry_log,
+    )
+
+
+def run_attack_scenario(scenario: str, folder: Path, spec: dict,
+                        counter: dict, retry_log: list) -> list:
+    overwrite_times = []
+    extensions = spec.get("extensions")
+    for index in range(1, spec["files"] + 1):
+        if index > 1:
+            time.sleep(spec["interval"])
+        if extensions:
+            ext = extensions[(index - 1) % len(extensions)]
+        else:
+            ext = ".txt"
+        filename = f"{scenario}_{index:02d}{ext}"
+        completed_at = write_payload(
+            folder, filename, counter, retry_log
+        )
+        overwrite_times.append((index, completed_at))
+        if spec["rename"]:
+            rename_payload(folder, filename, counter, retry_log)
+    return overwrite_times
+
+
+def precreate_noise(folder: Path, counter: dict, retry_log: list) -> None:
+    for index in range(1, NOISE_FILES + 1):
+        path = folder / f"noise_{index:02d}.txt"
+        text = "\n".join([f"Noise baseline {index}"] * 10)
+
+        def write_noise(path=path, text=text):
+            path.write_text(text, encoding="utf-8")
+
+        retry_winerror32(
+            write_noise, counter, f"precreate noise {path.name}",
+            retry_log=retry_log,
+        )
+
+
+def precreate_no_rename(folder: Path, counter: dict,
+                        retry_log: list) -> None:
+    for index in range(1, ATTACK_FILES + 1):
+        path = folder / f"no_rename_{index:02d}.txt"
+        text = "\n".join([f"No-rename target {index}"] * 20)
+
+        def write_target(path=path, text=text):
+            path.write_text(text, encoding="utf-8")
+
+        retry_winerror32(
+            write_target, counter, f"precreate {path.name}",
+            retry_log=retry_log,
+        )
+
+
+def noise_loop(folder: Path, stop_event, counter: dict, retry_log: list,
+               errors: list) -> None:
+    """Low-entropy edits to the noise files every NOISE_INTERVAL seconds."""
+    index = 1
+    next_write = time.monotonic()
+    try:
+        while not stop_event.is_set():
+            path = folder / f"noise_{index:02d}.txt"
+            text = "".join(
+                f"noise edit {index} {time.time():.6f}\n" for _ in range(4)
+            )
+
+            def append_noise(path=path, text=text):
+                with open(path, "a", encoding="utf-8") as handle:
+                    handle.write(text)
+
+            retry_winerror32(
+                append_noise, counter,
+                f"noise write {path.name}", retry_log=retry_log,
+            )
+            index = index % NOISE_FILES + 1
+            next_write += NOISE_INTERVAL
+            delay = next_write - time.monotonic()
+            if delay > 0:
+                stop_event.wait(delay)
+    except Exception as exc:  # noqa: BLE001 - main thread reports it
+        errors.append(exc)
+
+
 def poll_for_alert(db_path: Path, timeout: float, proc):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -496,13 +659,15 @@ def apply_alert(row: dict, alert: dict, t_start: datetime,
 
 
 def detection_counters(overwrite_times: list, retry_log: list,
-                       detected_at: datetime):
-    """Distinct attack files and retries that happened before detection.
+                       t_start: datetime, detected_at: datetime):
+    """Distinct attack files and retries between t_start and detection.
 
     overwrite_times holds (file_index, first_overwrite_completed_at).
-    A retry counts if its sleep started before detection; its sleep counts
-    only the portion that elapsed before detection.
+    A retry counts only if t_start <= its sleep start < detection; its
+    sleep counts only the portion that elapsed before detection. Retries
+    during precreate or the noise warm-up are therefore excluded.
     """
+    t_start_epoch = t_start.timestamp()
     detection_epoch = detected_at.timestamp()
     files_affected = len({
         index for index, completed_at in overwrite_times
@@ -511,7 +676,7 @@ def detection_counters(overwrite_times: list, retry_log: list,
     retries_before = 0
     sleep_before = 0.0
     for entry in retry_log:
-        if entry["start"] < detection_epoch:
+        if t_start_epoch <= entry["start"] < detection_epoch:
             retries_before += 1
             sleep_before += max(
                 0.0,
@@ -537,13 +702,22 @@ def run_once(scenario: str, run_no: int, timeout: float,
         "t_start": "",
         "detected_at": "",
         "latency_s": "",
+        "latency_excl_retry_s": "",
+        "attack_interval_s": (
+            str(ATTACK_SPECS[scenario]["interval"])
+            if scenario in ATTACK_SPECS else ""
+        ),
         "outcome": "",
         "event_count": "",
         "avg_entropy": "",
         "distinct_extensions": "",
         "files_affected_at_detection": "",
-        "total_attack_files": ATTACK_FILES if scenario == "naive" else 0,
+        "total_attack_files": (
+            ATTACK_SPECS[scenario]["files"]
+            if scenario in ATTACK_SPECS else 0
+        ),
         "retries": 0,
+        "retries_before_t_start": "",
         "retries_before_detection": 0,
         "retry_sleep_before_detection_s": 0.0,
         "note": "",
@@ -557,10 +731,19 @@ def run_once(scenario: str, run_no: int, timeout: float,
 
     proc = None
     log_handle = None
+    t_start = None
     counter = {"n": 0}
     retry_log = []
     overwrite_times = []
     notes = []
+    noise_stop = None
+    noise_thread = None
+    noise_counter = {"n": 0}
+    noise_retry_log = []
+    noise_errors = []
+    noise_merged = False
+    noise_thread_stuck = False
+    keep_temp_due_to_noise = False
 
     try:
         cmd = [
@@ -606,43 +789,13 @@ def run_once(scenario: str, run_no: int, timeout: float,
         time.sleep(SETTLE_SECONDS)
 
         precreate_benign(watched, counter, retry_log)
+        if scenario == "with_noise":
+            precreate_noise(watched, counter, retry_log)
+        elif scenario == "no_rename":
+            precreate_no_rename(watched, counter, retry_log)
         time.sleep(settings["precreate_wait_s"])
 
-        if scenario == "naive":
-            t_start = datetime.now(timezone.utc)
-            row["t_start"] = t_start.isoformat()
-
-            for index in range(1, ATTACK_FILES + 1):
-                if index > 1:
-                    time.sleep(ATTACK_INTERVAL)
-                completed_at = write_and_rename(
-                    watched, index, counter, retry_log
-                )
-                overwrite_times.append((index, completed_at))
-
-            alert = poll_for_alert(db_path, timeout, proc)
-            if alert is None:
-                row["outcome"] = "MISS"
-                notes.append(f"no alert within {timeout:g} s")
-            else:
-                row["outcome"] = "HIT"
-                _latency, detected_at = apply_alert(
-                    row, alert, t_start, notes
-                )
-                (
-                    files_affected,
-                    retries_before,
-                    sleep_before,
-                ) = detection_counters(
-                    overwrite_times, retry_log, detected_at
-                )
-                row["files_affected_at_detection"] = files_affected
-                row["retries_before_detection"] = retries_before
-                row["retry_sleep_before_detection_s"] = (
-                    f"{sleep_before:.6f}"
-                )
-                notes.append(f"alert id={alert['id']}")
-        else:
+        if scenario == "idle":
             t_start = datetime.now(timezone.utc)
             row["t_start"] = t_start.isoformat()
 
@@ -671,6 +824,99 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     "SUSPECTED HARNESS BUG or monitor false positive; "
                     "do not report as a result"
                 )
+        else:
+            if scenario == "naive":
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+
+                for index in range(1, ATTACK_FILES + 1):
+                    if index > 1:
+                        time.sleep(ATTACK_INTERVAL)
+                    completed_at = write_and_rename(
+                        watched, index, counter, retry_log
+                    )
+                    overwrite_times.append((index, completed_at))
+            elif scenario == "with_noise":
+                noise_stop = threading.Event()
+                noise_thread = threading.Thread(
+                    target=noise_loop,
+                    args=(
+                        watched,
+                        noise_stop,
+                        noise_counter,
+                        noise_retry_log,
+                        noise_errors,
+                    ),
+                    daemon=True,
+                )
+                noise_thread.start()
+                time.sleep(NOISE_PRE_SECONDS)
+
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+
+                for index in range(1, ATTACK_FILES + 1):
+                    if index > 1:
+                        time.sleep(ATTACK_INTERVAL)
+                    completed_at = write_and_rename(
+                        watched, index, counter, retry_log
+                    )
+                    overwrite_times.append((index, completed_at))
+
+                noise_stop.set()
+                noise_thread.join(timeout=5)
+                if noise_thread.is_alive():
+                    noise_thread_stuck = True
+                    keep_temp_due_to_noise = True
+                    raise HarnessError(
+                        "noise thread still alive after 5 s"
+                    )
+                counter["n"] += noise_counter["n"]
+                retry_log.extend(noise_retry_log)
+                noise_merged = True
+                if noise_errors:
+                    raise HarnessError(
+                        f"noise thread failed: {noise_errors[0]}"
+                    )
+                notes.append(f"noise_interval_s={NOISE_INTERVAL}")
+            else:
+                spec = ATTACK_SPECS[scenario]
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                overwrite_times = run_attack_scenario(
+                    scenario, watched, spec, counter, retry_log
+                )
+
+            alert = poll_for_alert(db_path, timeout, proc)
+            if alert is None:
+                row["outcome"] = "MISS"
+                notes.append(f"no alert within {timeout:g} s")
+            else:
+                row["outcome"] = "HIT"
+                _latency, detected_at = apply_alert(
+                    row, alert, t_start, notes
+                )
+                (
+                    files_affected,
+                    retries_before,
+                    sleep_before,
+                ) = detection_counters(
+                    overwrite_times, retry_log, t_start, detected_at
+                )
+                row["files_affected_at_detection"] = files_affected
+                row["retries_before_detection"] = retries_before
+                row["retry_sleep_before_detection_s"] = (
+                    f"{sleep_before:.6f}"
+                )
+                excl_retry = float(row["latency_s"]) - sleep_before
+                if excl_retry < 0:
+                    row["latency_excl_retry_s"] = ""
+                    notes.append(
+                        "NEGATIVE excl-retry latency: harness bug"
+                    )
+                else:
+                    row["latency_excl_retry_s"] = f"{excl_retry:.6f}"
+                notes.append(f"alert id={alert['id']}")
 
     except HarnessError as exc:
         row["outcome"] = "HARNESS_ERROR"
@@ -693,6 +939,26 @@ def run_once(scenario: str, run_no: int, timeout: float,
             f"({type(exc).__name__}): {exc}"
         )
     finally:
+        # Stop the noise writer before touching the watched folder.
+        if noise_stop is not None:
+            noise_stop.set()
+        if (noise_thread is not None and not noise_thread_stuck
+                and noise_thread.is_alive()):
+            noise_thread.join(timeout=5)
+            if noise_thread.is_alive():
+                noise_thread_stuck = True
+                keep_temp_due_to_noise = True
+                if row["outcome"] != "HARNESS_ERROR":
+                    row["outcome"] = "HARNESS_ERROR"
+                stuck_note = "noise thread still alive after 5 s"
+                if stuck_note not in notes:
+                    notes.append(stuck_note)
+        if not noise_merged:
+            counter["n"] += noise_counter["n"]
+            if not noise_thread_stuck:
+                retry_log.extend(noise_retry_log)
+            noise_merged = True
+
         # Terminate first, then close every handle we own, then delete.
         stop_process(proc)
         if log_handle is not None:
@@ -709,9 +975,22 @@ def run_once(scenario: str, run_no: int, timeout: float,
         if counter["n"]:
             notes.append(f"WinError 32 retries={counter['n']}")
 
-        if keep_temp:
+        if t_start is not None:
+            t_start_epoch = t_start.timestamp()
+            row["retries_before_t_start"] = sum(
+                1 for entry in retry_log
+                if entry["start"] < t_start_epoch
+            )
+
+        if keep_temp or keep_temp_due_to_noise:
             notes.append(f"kept temp dir: {temp_root}")
-            print(f"[{scenario} run {run_no}] --keep-temp: {temp_root}")
+            if keep_temp_due_to_noise:
+                print(
+                    f"[{scenario} run {run_no}] noise thread still alive; "
+                    f"kept temp dir: {temp_root}"
+                )
+            else:
+                print(f"[{scenario} run {run_no}] --keep-temp: {temp_root}")
         else:
             if rmtree_with_retries(temp_root):
                 pass
@@ -793,7 +1072,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Detection-latency harness for file_monitor.py "
-            "(scenarios: naive, idle)"
+            f"(scenarios: {', '.join(SCENARIO_NAMES)})"
         )
     )
     parser.add_argument("--runs", type=int, default=1,
