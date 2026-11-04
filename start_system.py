@@ -1,12 +1,13 @@
 """
 CyberGuard SME - System Launcher (with config)
 ==============================================
-Starts all four components in one command, supervised with auto-restart:
+Starts all five components in one command, supervised with auto-restart:
 
   1. Flask API        (api.py)          - dashboard + JSON API, same origin
   2. Command worker   (command_worker.py)- processes dismiss/restore/disconnect
   3. File monitor     (file_monitor.py) - watches folder, sends heartbeats
   4. Backup agent     (backup_agent.py) - versioned snapshots on interval
+  5. Notifier         (notifier.py)     - native Windows toast notifications
 
 All settings come from config.py (single shared config). No core modules
 are modified. One log file per component. Live status line (no mixed output).
@@ -95,6 +96,12 @@ COMPONENTS = [
             "--max-delay", "12",
         ],
         "auto": False,  # only with --demo
+    },
+    {
+        "name": "notifier",
+        "script": "notifier.py",
+        "args": lambda: ["--db", str(DATABASE_PATH)],
+        "auto": True,
     },
 ]
 
@@ -499,7 +506,11 @@ def main():
 
     # Start normal-activity simulator if demo mode
     if start_normal_activity:
-        if not start_component(COMPONENTS[4]):  # normal-activity
+        # Look the component up by name instead of relying on its list index.
+        normal_activity = next(
+            comp for comp in COMPONENTS if comp["name"] == "normal-activity"
+        )
+        if not start_component(normal_activity):
             print("[launcher] WARNING: normal_activity.py failed to start.")
 
     # Wait for API readiness.
