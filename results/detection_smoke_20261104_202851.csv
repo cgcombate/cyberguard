@@ -1,0 +1,2 @@
+scenario,run,expected_alert,config_label,window_s,event_threshold,precreate_wait_s,t_start,detected_at,latency_s,outcome,event_count,avg_entropy,distinct_extensions,files_affected_at_detection,total_attack_files,retries,retries_before_detection,retry_sleep_before_detection_s,note
+naive,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:29:05.488592+00:00,2026-11-04T12:29:05.850+00:00,0.361408,HIT,15,7.954,2,4,20,15,3,0.151803,alert id=1; WinError 32 retries=15
