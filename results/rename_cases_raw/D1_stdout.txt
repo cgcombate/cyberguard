@@ -1,0 +1,24 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7
+Logging to: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\D1_events.csv
+Press Ctrl+C to stop.
+
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_1.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_1.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_2.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_2.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_3.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_3.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_4.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_4.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_5.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_5.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_6.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_6.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_7.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_7.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_8.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_8.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_9.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_9.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_10.txt  entropy=3.84
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_10.txt  entropy=3.84

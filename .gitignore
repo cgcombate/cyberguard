@@ -20,3 +20,5 @@ activity_ground_truth.csv
 adapters.json
 test_artifacts/
 restored/
+rename_test/
+results/manual_not_evidence/
