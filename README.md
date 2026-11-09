@@ -11,7 +11,7 @@ IAS101 capstone project. Windows target. Validated with *simulated* ransomware i
 
 | Objective | What the system does |
 |---|---|
-| 1. Early detection | Watches a folder and flags ransomware-like bursts using **speed** (many file changes in a 2s window), **file-type funneling** (changes concentrated in few extensions), and **write entropy** (encrypted data looks random). |
+| 1. Early detection | Watches a folder and flags ransomware-like bursts using **speed** (many file changes in a 10 s window by default), **file-type funneling** (changes concentrated in few extensions), and **write entropy** (encrypted data looks random). |
 | 2. Versioned backups | Takes incremental, versioned snapshots on an interval. Each snapshot has an `index.csv`; a restore rebuilds the full file set from it. |
 | 3. Alert and response | Stores alerts, shows them on the dashboard, and lets the owner dismiss a false alarm, restore files, or request a network disconnect (simulated by default). |
 | 4. Measurement | Test tools record detection time, false-positive behavior, and recovery time. See section 7. |
@@ -250,6 +250,15 @@ The watched folder must exist before the launcher's config validation. Run `seed
 | `API_PORT` | `5000` | Dashboard and API port |
 | `MONITOR_STALE_SECONDS` | `15` | Heartbeat age after which protection shows as off |
 
+The detector's shipped defaults come from `file_monitor.py`; `start_system.py` passes only the watched folder and `--db`, so these defaults apply unless they are overridden. Some measurements used a tuned configuration instead.
+
+| Detector setting | Shipped default | Tuned config used in some measurements |
+|---|---|---|
+| Window | 10 s | 2 s |
+| Event threshold | 15 events | 10 events |
+| Max extensions | 3 | 3 |
+| Entropy threshold | 7.5 | 7.5 |
+
 ## 6. Dashboard
 
 | Page | Shows |
@@ -327,13 +336,13 @@ Results table to fill in:
 - The earlier 0.2s detection latency was measured on a naive attack *before* `--db` existed. Re-measure with `--db` and harder attacks (slower rewrites, mixed file types).
 - Entropy can flag legitimately compressed files (zip, jpg, xlsx, pdf); the `compressed_bulk` control measures this.
 - A 30-second alert cooldown can suppress a second attack soon after the first.
-- A 2-second window worked; 5 seconds diluted the signal and missed the attack.
+- In early tests, a 2-second window worked; 5 seconds diluted the signal and missed the attack.
 
 ### 7.4 Detection-latency harness (`measure_detection.py`)
 
 `measure_detection.py` runs `file_monitor.py` against a fresh temporary watched folder, temporary database, and fresh monitor process for each run, so the alert latch and cooldown do not carry over. It does not touch the repository's `test folder` or `cyberguard_demo.db`. It writes `results/detection_smoke_<timestamp>.csv` and a matching `.md` file.
 
-The default tuned configuration is `--window 2 --event-threshold 10 --entropy-threshold 7.5 --max-extensions 3`. `--launcher-defaults` omits those four detection flags so `file_monitor.py` uses its own argparse defaults (`window=10`, `event_threshold=15`, `entropy_threshold=7.5`, `max_extensions=3`), matching `start_system.py`; the harness still adds a temporary `--log` path so the repository's `activity_log.csv` is not written.
+The harness's default tuned configuration is `--window 2 --event-threshold 10 --entropy-threshold 7.5 --max-extensions 3`; this is not the shipped detector default. `--launcher-defaults` omits those four detection flags so `file_monitor.py` uses its own argparse defaults (`window=10`, `event_threshold=15`, `entropy_threshold=7.5`, `max_extensions=3`), matching `start_system.py`; the harness still adds a temporary `--log` path so the repository's `activity_log.csv` is not written.
 
 Attack scenarios (`expected_alert=yes`; outcome `HIT` or `MISS`):
 
