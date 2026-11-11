@@ -242,6 +242,9 @@ CSV_FIELDS = [
     "note",
     "payload_label",
     "payload_mean_entropy",
+    "attack_end",
+    "attack_duration_s",
+    "detected_after_attack_end",
 ]
 
 
@@ -623,6 +626,10 @@ def normal_activity_command(watched: Path, run_no: int) -> list:
 def start_normal_activity(scenario: str, run_no: int, watched: Path,
                           stdout_path: Path):
     cmd = normal_activity_command(watched, run_no)
+    print(
+        f"[{scenario} run {run_no}] normal_activity --seed = "
+        f"42 + run_no = 42 + {run_no} = {42 + run_no}"
+    )
     print(f"[{scenario} run {run_no}] {format_command(cmd)}")
     handle = open(stdout_path, "wb")
     proc = subprocess.Popen(
@@ -901,7 +908,7 @@ def copy_payload_file(src: Path, folder: Path, counter: dict,
 
 
 def rename_payload(folder: Path, filename: str, counter: dict,
-                   retry_log: list) -> None:
+                   retry_log: list) -> datetime:
     src = folder / filename
     dst = folder / f"{filename}.locked"
 
@@ -911,11 +918,13 @@ def rename_payload(folder: Path, filename: str, counter: dict,
     retry_winerror32(
         do_rename, counter, f"rename {src.name}", retry_log=retry_log,
     )
+    return datetime.now(timezone.utc)
 
 
 def run_attack_scenario(scenario: str, folder: Path, spec: dict,
-                        counter: dict, retry_log: list) -> list:
+                        counter: dict, retry_log: list) -> tuple:
     overwrite_times = []
+    attack_end = None
     extensions = spec.get("extensions")
     for index in range(1, spec["files"] + 1):
         if index > 1:
@@ -930,8 +939,10 @@ def run_attack_scenario(scenario: str, folder: Path, spec: dict,
         )
         overwrite_times.append((index, completed_at))
         if spec["rename"]:
-            rename_payload(folder, filename, counter, retry_log)
-    return overwrite_times
+            attack_end = rename_payload(folder, filename, counter, retry_log)
+        else:
+            attack_end = completed_at
+    return overwrite_times, attack_end
 
 
 def precreate_noise(folder: Path, counter: dict, retry_log: list) -> None:
@@ -1010,11 +1021,27 @@ def poll_for_alert(db_path: Path, timeout: float, proc):
     return None
 
 
-def apply_alert(row: dict, alert: dict, t_start: datetime,
-                notes: list):
+def alert_detected_at(alert: dict) -> datetime:
     detected_at = datetime.fromisoformat(alert["detected_at"])
     if detected_at.tzinfo is None:
         detected_at = detected_at.replace(tzinfo=timezone.utc)
+    return detected_at
+
+
+def note_alert_before_t_start(db_path: Path, notes: list) -> None:
+    """Flag an existing alert row read just before t_start."""
+    try:
+        alerts = state_store.get_alerts(str(db_path))
+    except Exception:
+        alerts = []
+    if alerts:
+        ids = ",".join(str(alert.get("id", "?")) for alert in alerts)
+        notes.append(f"alert_before_t_start (alert id={ids})")
+
+
+def apply_alert(row: dict, alert: dict, t_start: datetime,
+                notes: list):
+    detected_at = alert_detected_at(alert)
     latency = (detected_at - t_start).total_seconds()
 
     row["detected_at"] = alert["detected_at"]
@@ -1121,6 +1148,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
         "note": "",
         "payload_label": "",
         "payload_mean_entropy": "",
+        "attack_end": "",
+        "attack_duration_s": "",
+        "detected_after_attack_end": "",
     }
 
     if scenario in BENIGN_HEAVY_SCENARIOS:
@@ -1150,6 +1180,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
     counter = {"n": 0}
     retry_log = []
     overwrite_times = []
+    attack_end = None
     notes = []
     noise_stop = None
     noise_thread = None
@@ -1467,6 +1498,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 notes.append(f"unexpected alert on {scenario} control")
         else:
             if scenario == "naive":
+                note_alert_before_t_start(db_path, notes)
                 t_start = datetime.now(timezone.utc)
                 row["t_start"] = t_start.isoformat()
 
@@ -1477,6 +1509,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                         watched, index, counter, retry_log
                     )
                     overwrite_times.append((index, completed_at))
+                    attack_end = datetime.now(timezone.utc)
             elif scenario == "with_noise":
                 noise_stop = threading.Event()
                 noise_thread = threading.Thread(
@@ -1493,6 +1526,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 noise_thread.start()
                 time.sleep(NOISE_PRE_SECONDS)
 
+                note_alert_before_t_start(db_path, notes)
                 t_start = datetime.now(timezone.utc)
                 row["t_start"] = t_start.isoformat()
 
@@ -1503,6 +1537,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                         watched, index, counter, retry_log
                     )
                     overwrite_times.append((index, completed_at))
+                    attack_end = datetime.now(timezone.utc)
 
                 noise_stop.set()
                 noise_thread.join(timeout=5)
@@ -1567,6 +1602,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                             f"{log_tail(normal_log_path, 15)}"
                         )
 
+                note_alert_before_t_start(db_path, notes)
                 t_start = datetime.now(timezone.utc)
                 row["t_start"] = t_start.isoformat()
                 gap = t_start.timestamp() - bulk_seen_at
@@ -1580,15 +1616,22 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     )
 
                 spec = ATTACK_SPECS[scenario]
-                overwrite_times = run_attack_scenario(
+                overwrite_times, attack_end = run_attack_scenario(
                     scenario, watched, spec, counter, retry_log
                 )
             else:
                 spec = ATTACK_SPECS[scenario]
+                note_alert_before_t_start(db_path, notes)
                 t_start = datetime.now(timezone.utc)
                 row["t_start"] = t_start.isoformat()
-                overwrite_times = run_attack_scenario(
+                overwrite_times, attack_end = run_attack_scenario(
                     scenario, watched, spec, counter, retry_log
+                )
+
+            if attack_end is not None:
+                row["attack_end"] = attack_end.isoformat()
+                row["attack_duration_s"] = (
+                    f"{(attack_end - t_start).total_seconds():.6f}"
                 )
 
             alert = poll_for_alert(db_path, timeout, proc)
@@ -1596,31 +1639,47 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 row["outcome"] = "MISS"
                 notes.append(f"no alert within {timeout:g} s")
             else:
-                row["outcome"] = "HIT"
-                _latency, detected_at = apply_alert(
-                    row, alert, t_start, notes
-                )
-                (
-                    files_affected,
-                    retries_before,
-                    sleep_before,
-                ) = detection_counters(
-                    overwrite_times, retry_log, t_start, detected_at
-                )
-                row["files_affected_at_detection"] = files_affected
-                row["retries_before_detection"] = retries_before
-                row["retry_sleep_before_detection_s"] = (
-                    f"{sleep_before:.6f}"
-                )
-                excl_retry = float(row["latency_s"]) - sleep_before
-                if excl_retry < 0:
-                    row["latency_excl_retry_s"] = ""
+                detected_at = alert_detected_at(alert)
+                if detected_at < t_start:
+                    row["outcome"] = "PRE_ATTACK_ALERT"
+                    row["detected_at"] = alert["detected_at"]
                     notes.append(
-                        "NEGATIVE excl-retry latency: harness bug"
+                        f"PRE_ATTACK_ALERT: alert id={alert['id']} "
+                        f"detected_at={alert['detected_at']} "
+                        f"is before t_start={t_start.isoformat()}"
                     )
                 else:
-                    row["latency_excl_retry_s"] = f"{excl_retry:.6f}"
-                notes.append(f"alert id={alert['id']}")
+                    row["outcome"] = "HIT"
+                    _latency, detected_at = apply_alert(
+                        row, alert, t_start, notes
+                    )
+                    (
+                        files_affected,
+                        retries_before,
+                        sleep_before,
+                    ) = detection_counters(
+                        overwrite_times, retry_log, t_start, detected_at
+                    )
+                    row["files_affected_at_detection"] = files_affected
+                    row["retries_before_detection"] = retries_before
+                    row["retry_sleep_before_detection_s"] = (
+                        f"{sleep_before:.6f}"
+                    )
+                    excl_retry = float(row["latency_s"]) - sleep_before
+                    if excl_retry < 0:
+                        row["latency_excl_retry_s"] = ""
+                        notes.append(
+                            "NEGATIVE excl-retry latency: harness bug"
+                        )
+                    else:
+                        row["latency_excl_retry_s"] = f"{excl_retry:.6f}"
+                    notes.append(f"alert id={alert['id']}")
+                if attack_end is None:
+                    row["detected_after_attack_end"] = ""
+                else:
+                    row["detected_after_attack_end"] = (
+                        "yes" if detected_at >= attack_end else "no"
+                    )
 
     except HarnessError as exc:
         row["outcome"] = "HARNESS_ERROR"
