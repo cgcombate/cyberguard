@@ -17,6 +17,17 @@ Scenarios:
   idle        - no attack for 10 s. Expect no alert
                 (CORRECT_NONE/FALSE_ALARM).
   normal_only - benign note edits for 60 s, then a 5 s wait. Expect no alert.
+  benign_heavy_only - seeds the folder shape normal_activity.py needs, runs
+                it --benign-heavy as a subprocess for 90 s, stops it, then
+                waits 5 s. Needs at least 5 logged actions and no SKIPPED row,
+                otherwise the row is a HARNESS_ERROR. Expect no alert.
+  benign_heavy_attack - same setup, then fires the naive attack within 0.5 s
+                of the simulator's first BULK_COPY row, with the simulator
+                still running. Expect one alert; a MISS is a valid result.
+  benign_heavy_attack_gapN - as above, but waits N seconds (time.perf_counter)
+                after the first BULK_COPY row before t_start and the attack.
+                gap0/gap2/gap5/gap12 exist; benign_heavy_attack is the alias
+                for gap0. Expect one alert; a MISS is a valid result.
   compressed_bulk - 20 new high-entropy .jpg files, 0.05 s apart. Expect no
                 alert; a FALSE_ALARM is a finding, not a harness error.
   copy_jpg    - copies the first 20 files from --jpg-dir into the watched
@@ -30,6 +41,18 @@ This script never touches the repository's "test folder" or
 cyberguard_demo.db. It writes only:
   results/detection_smoke_<timestamp>.csv
   results/detection_smoke_<timestamp>.md
+  results/ground_truth/<scenario>_<config_slug>_<run>.csv  (copied out of the
+      benign-heavy runs' temp folder before it is deleted; never overwritten)
+  results/monitor_logs/<scenario>_<config_slug>_<run>.log  (benign_heavy_attack*
+      only, same deal; never overwritten)
+
+The benign-heavy scenarios run normal_activity.py, whose _safe_folder()
+refuses any --folder outside the project root, so their per-run temp root is
+created inside the repository instead of the system temp directory. Everything
+else stays isolated the same way (own folder, own SQLite DB, own monitor log).
+That simulator also hardcodes its ground-truth CSV to
+<folder>/activity_ground_truth.csv, i.e. inside the watched folder, so the
+monitor sees those writes too.
 """
 
 from __future__ import annotations
@@ -43,6 +66,7 @@ import math
 import os
 import platform
 import random
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -81,6 +105,39 @@ NORMAL_ONLY_WAIT_SECONDS = 5.0
 NORMAL_ONLY_EDIT_MIN = 1.0
 NORMAL_ONLY_EDIT_MAX = 3.0
 
+BENIGN_HEAVY_SECONDS = 90.0
+BENIGN_HEAVY_WAIT_SECONDS = 5.0
+BENIGN_HEAVY_MIN_DELAY = 3.0
+BENIGN_HEAVY_MAX_DELAY = 12.0
+BENIGN_HEAVY_MIN_ROWS = 5
+BENIGN_HEAVY_BULK_TIMEOUT = 90.0
+BENIGN_HEAVY_POLL_INTERVAL = 0.05
+BENIGN_HEAVY_MAX_START_GAP = 0.5
+BENIGN_HEAVY_SEED_SOURCES = 30
+BENIGN_HEAVY_SEED_SALES_ROWS = 20
+BENIGN_HEAVY_SEED_INVENTORY_ROWS = 20
+BENIGN_HEAVY_SEED_REPORTS = 6
+BENIGN_HEAVY_SEED_ZIP_FILES = 6
+BENIGN_HEAVY_SEED_TEMPS = 15
+# G = seconds to wait after the first BULK_COPY row before t_start and the
+# attack. benign_heavy_attack is kept as an alias of gap0.
+BENIGN_HEAVY_GAPS = {
+    "benign_heavy_attack": 0.0,
+    "benign_heavy_attack_gap0": 0.0,
+    "benign_heavy_attack_gap2": 2.0,
+    "benign_heavy_attack_gap5": 5.0,
+    "benign_heavy_attack_gap12": 12.0,
+}
+BENIGN_HEAVY_ATTACK_SCENARIOS = tuple(BENIGN_HEAVY_GAPS)
+BENIGN_HEAVY_SCENARIOS = ("benign_heavy_only",) + BENIGN_HEAVY_ATTACK_SCENARIOS
+NORMAL_ACTIVITY_PATH = BASE_DIR / "normal_activity.py"
+NORMAL_ACTIVITY_LOG_NAME = "normal_activity_stdout.log"
+NORMAL_ACTIVITY_START_TIMEOUT = 3.0
+GROUND_TRUTH_CSV_NAME = "activity_ground_truth.csv"
+GROUND_TRUTH_DIR = RESULTS_DIR / "ground_truth"
+MONITOR_LOGS_DIR = RESULTS_DIR / "monitor_logs"
+MONITOR_LOG_NAME = "monitor_stdout.log"
+
 COMPRESSED_BULK_FILES = 20
 COMPRESSED_BULK_INTERVAL = 0.05
 COMPRESSED_BULK_BYTES = 8192
@@ -117,6 +174,16 @@ ATTACK_SPECS = {
     },
 }
 
+# benign_heavy_attack and every _gapN variant use the same naive shape; only
+# the wait after the first BULK_COPY row differs (BENIGN_HEAVY_GAPS).
+for _attack_name in BENIGN_HEAVY_ATTACK_SCENARIOS:
+    ATTACK_SPECS[_attack_name] = {
+        "files": ATTACK_FILES,
+        "interval": ATTACK_INTERVAL,
+        "rename": True,
+    }
+del _attack_name
+
 ATTACK_SCENARIOS = (
     "naive",
     "slow_250ms",
@@ -126,6 +193,7 @@ ATTACK_SCENARIOS = (
     "no_rename",
     "mixed_types",
     "with_noise",
+    *BENIGN_HEAVY_ATTACK_SCENARIOS,
 )
 CONTROL_SCENARIOS = (
     "idle",
@@ -133,6 +201,7 @@ CONTROL_SCENARIOS = (
     "compressed_bulk",
     "copy_jpg",
     "copy_mixed",
+    "benign_heavy_only",
 )
 SCENARIO_NAMES = ATTACK_SCENARIOS + CONTROL_SCENARIOS
 EXPECTED_ALERT = {name: "yes" for name in ATTACK_SCENARIOS}
@@ -504,6 +573,213 @@ def wait_for_ready(db_path: Path, timeout: float, proc, log_path: Path) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# normal_activity.py subprocess (benign-heavy scenarios)
+# ---------------------------------------------------------------------------
+
+STILL_ACTIVE = 259
+
+
+def pid_alive(pid) -> bool:
+    """True while the OS still reports this pid as running."""
+    if not pid:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+        except OSError:
+            return False
+        return True
+    handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+    if not handle:
+        return False
+    try:
+        exit_code = ctypes.c_ulong()
+        if not ctypes.windll.kernel32.GetExitCodeProcess(
+                handle, ctypes.byref(exit_code)):
+            return False
+        return exit_code.value == STILL_ACTIVE
+    finally:
+        ctypes.windll.kernel32.CloseHandle(handle)
+
+
+def normal_activity_command(watched: Path, run_no: int) -> list:
+    return [
+        sys.executable,
+        "-u",
+        str(NORMAL_ACTIVITY_PATH),
+        "--folder",
+        str(watched),
+        "--benign-heavy",
+        "--seed",
+        str(42 + run_no),
+        "--min-delay",
+        f"{BENIGN_HEAVY_MIN_DELAY:g}",
+        "--max-delay",
+        f"{BENIGN_HEAVY_MAX_DELAY:g}",
+    ]
+
+
+def start_normal_activity(scenario: str, run_no: int, watched: Path,
+                          stdout_path: Path):
+    cmd = normal_activity_command(watched, run_no)
+    print(f"[{scenario} run {run_no}] {format_command(cmd)}")
+    handle = open(stdout_path, "wb")
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(BASE_DIR),
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+    )
+    return proc, handle
+
+
+def wait_normal_activity_started(proc, log_path: Path) -> None:
+    """Catch an immediate exit (e.g. _safe_folder refusing the path)."""
+    deadline = time.monotonic() + NORMAL_ACTIVITY_START_TIMEOUT
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise HarnessError(
+                f"normal_activity.py exited immediately "
+                f"(return code {proc.returncode}): "
+                f"{log_tail(log_path, 15)}"
+            )
+        time.sleep(READY_POLL_INTERVAL)
+
+
+def copy_ground_truth(watched: Path, scenario: str, config_label: str,
+                      run_no: int):
+    """Copy normal_activity.py's CSV out of the watched folder.
+
+    normal_activity.py hardcodes its log to <folder>/activity_ground_truth.csv
+    and offers no separate output-path flag, so this must run before the temp
+    folder is deleted. Never overwrites: a counter is added when the name is
+    taken. Returns (destination or None, data row count).
+    """
+    src = watched / GROUND_TRUTH_CSV_NAME
+    if not src.exists():
+        return None, 0
+    GROUND_TRUTH_DIR.mkdir(parents=True, exist_ok=True)
+    slug = config_slug(config_label)
+    dst = GROUND_TRUTH_DIR / f"{scenario}_{slug}_{run_no}.csv"
+    counter = 2
+    while dst.exists():
+        dst = GROUND_TRUTH_DIR / (
+            f"{scenario}_{slug}_{run_no}_{counter}.csv"
+        )
+        counter += 1
+    shutil.copy2(str(src), str(dst))
+    with open(dst, "r", encoding="utf-8", newline="") as handle:
+        rows = [row for row in csv.reader(handle) if row]
+    data_rows = max(0, len(rows) - 1) if rows else 0
+    return dst, data_rows
+
+
+def config_slug(config_label: str) -> str:
+    """'tuned 2s/10' -> 'tuned_2s_10'; 'launcher defaults' -> as-is."""
+    slug = re.sub(r"[^a-z0-9]+", "_", str(config_label).lower()).strip("_")
+    return slug or "config"
+
+
+def copy_monitor_log(log_src: Path, scenario: str, config_label: str,
+                     run_no: int):
+    """Copy the monitor's stdout log out before the temp folder is deleted.
+
+    benign_heavy_attack* only. Never overwrites: a counter is added when the
+    name is taken. Returns (destination or None, byte size).
+    """
+    if not log_src.exists():
+        return None, 0
+    MONITOR_LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    slug = config_slug(config_label)
+    dst = MONITOR_LOGS_DIR / f"{scenario}_{slug}_{run_no}.log"
+    counter = 2
+    while dst.exists():
+        dst = MONITOR_LOGS_DIR / f"{scenario}_{slug}_{run_no}_{counter}.log"
+        counter += 1
+    shutil.copy2(str(log_src), str(dst))
+    return dst, dst.stat().st_size
+
+
+def read_ground_truth_actions(watched: Path) -> list:
+    """normal_activity.py's CSV data rows, header excluded.
+
+    The simulator appends while we read, so a torn last line is possible; it is
+    just skipped by callers waiting for a complete action name.
+    """
+    path = watched / GROUND_TRUTH_CSV_NAME
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace",
+                  newline="") as handle:
+            rows = [row for row in csv.reader(handle) if row]
+    except OSError:
+        return []
+    return rows[1:]
+
+
+def seed_benign_structure(watched: Path) -> None:
+    """Give normal_activity.py everything its actions test for.
+
+    Called before file_monitor.py is launched, so none of this setup reaches
+    the watchdog. Every action needs one of these:
+      append_sale        -> sales/*.csv
+      update_inventory   -> inventory/*.csv with >=2 lines and >=4 columns,
+                            column 3 an int
+      add_daily_report   -> nothing (creates reports/ itself)
+      delete_temp        -> any *.tmp file (several, so repeats still work)
+      bulk_copy          -> >=10 .csv/.txt/.json files (30 here, so it copies
+                            the full 30 and never logs BULK_COPY_SKIPPED)
+      zip_folder         -> any subfolder whose name does not start "bulk_"
+      bulk_rename        -> reports/ with >=5 .txt files
+    """
+    (watched / "sales").mkdir(parents=True, exist_ok=True)
+    (watched / "inventory").mkdir(parents=True, exist_ok=True)
+    (watched / "reports").mkdir(parents=True, exist_ok=True)
+    (watched / "documents").mkdir(parents=True, exist_ok=True)
+
+    for index in range(1, BENIGN_HEAVY_SEED_SOURCES + 1):
+        (watched / f"seed_source_{index:02d}.txt").write_text(
+            "\n".join(f"Seed source row {index}" for _ in range(5)) + "\n",
+            encoding="utf-8",
+        )
+
+    sales_lines = ["timestamp,order,item,qty,price,total,payment,clerk"]
+    sales_lines += [
+        f"2026-11-11T09:{index:02d}:00,SALE-{10000 + index},"
+        f"Seed Item {index},1,1.00,1.00,Cash,A. Rivera"
+        for index in range(1, BENIGN_HEAVY_SEED_SALES_ROWS + 1)
+    ]
+    (watched / "sales" / "sales_2026.csv").write_text(
+        "\n".join(sales_lines) + "\n", encoding="utf-8"
+    )
+
+    inventory_lines = ["sku,item,category,qty,price"]
+    inventory_lines += [
+        f"SKU-{index:03d},Seed Item {index},Shelf {index % 5},"
+        f"{10 + index},1.50"
+        for index in range(1, BENIGN_HEAVY_SEED_INVENTORY_ROWS + 1)
+    ]
+    (watched / "inventory" / "inventory_2026.csv").write_text(
+        "\n".join(inventory_lines) + "\n", encoding="utf-8"
+    )
+
+    for index in range(1, BENIGN_HEAVY_SEED_REPORTS + 1):
+        (watched / "reports" / f"daily_seed_{index:02d}.txt").write_text(
+            f"SEED DAILY REPORT {index}\nStatus: Normal operations\n",
+            encoding="utf-8",
+        )
+
+    for index in range(1, BENIGN_HEAVY_SEED_ZIP_FILES + 1):
+        (watched / "documents" / f"doc_{index:02d}.txt").write_text(
+            f"SEED document {index}\n" * 5, encoding="utf-8"
+        )
+
+    for index in range(1, BENIGN_HEAVY_SEED_TEMPS + 1):
+        (watched / f"scratch_{index:02d}.tmp").write_text(
+            f"scratch {index}\n", encoding="utf-8"
+        )
+
+
 def precreate_benign(folder: Path, counter: dict,
                      retry_log: list) -> None:
     for index in range(1, BENIGN_FILES + 1):
@@ -847,14 +1123,29 @@ def run_once(scenario: str, run_no: int, timeout: float,
         "payload_mean_entropy": "",
     }
 
-    temp_root = Path(tempfile.mkdtemp(prefix="cg_detect_"))
+    if scenario in BENIGN_HEAVY_SCENARIOS:
+        # normal_activity.py's _safe_folder() refuses any --folder outside the
+        # project root, so only these two scenarios keep the temp root in-repo.
+        temp_root = Path(
+            tempfile.mkdtemp(prefix="cg_detect_", dir=str(BASE_DIR))
+        )
+    else:
+        temp_root = Path(tempfile.mkdtemp(prefix="cg_detect_"))
     watched = temp_root / "watch"
     db_path = temp_root / "detect.db"
-    log_path = temp_root / "monitor_stdout.log"
+    log_path = temp_root / MONITOR_LOG_NAME
     watched.mkdir(parents=True, exist_ok=True)
+
+    if scenario in BENIGN_HEAVY_SCENARIOS:
+        # Seeded before the monitor exists, so the watchdog sees no events.
+        seed_benign_structure(watched)
 
     proc = None
     log_handle = None
+    normal_proc = None
+    normal_log_handle = None
+    normal_log_path = temp_root / NORMAL_ACTIVITY_LOG_NAME
+    normal_stopped_in_body = False
     t_start = None
     counter = {"n": 0}
     retry_log = []
@@ -1008,6 +1299,85 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     row, alerts[0], t_start, notes, edit_times
                 )
                 notes.append("unexpected alert on normal_only control")
+        elif scenario == "benign_heavy_only":
+            normal_proc, normal_log_handle = start_normal_activity(
+                scenario, run_no, watched, normal_log_path
+            )
+            wait_normal_activity_started(normal_proc, normal_log_path)
+            notes.append(
+                f"normal_activity pid={normal_proc.pid} "
+                f"seed={42 + run_no} "
+                f"min_delay={BENIGN_HEAVY_MIN_DELAY:g} "
+                f"max_delay={BENIGN_HEAVY_MAX_DELAY:g}"
+            )
+
+            t_start = datetime.now(timezone.utc)
+            row["t_start"] = t_start.isoformat()
+
+            # Step 4: let the simulator run for 90 s.
+            time.sleep(BENIGN_HEAVY_SECONDS)
+            if proc.poll() is not None:
+                raise HarnessError(
+                    f"monitor exited during benign_heavy_only "
+                    f"(return code {proc.returncode})"
+                )
+            if normal_proc.poll() is not None:
+                raise HarnessError(
+                    f"normal_activity.py exited on its own after "
+                    f"{BENIGN_HEAVY_SECONDS:g} s (return code "
+                    f"{normal_proc.returncode}): "
+                    f"{log_tail(normal_log_path, 15)}"
+                )
+
+            # Step 5: stop it, then let anything pending drain.
+            stop_process(normal_proc)
+            normal_stopped_in_body = True
+            notes.append(
+                f"normal_activity stopped after {BENIGN_HEAVY_SECONDS:g} s "
+                f"(return code {normal_proc.returncode})"
+            )
+
+            time.sleep(BENIGN_HEAVY_WAIT_SECONDS)
+            if proc.poll() is not None:
+                raise HarnessError(
+                    f"monitor exited during the post-stop wait "
+                    f"(return code {proc.returncode})"
+                )
+
+            actions = read_ground_truth_actions(watched)
+            actions_logged = len(actions)
+            skipped = sum(
+                1 for entry in actions
+                if len(entry) > 1 and "SKIPPED" in entry[1].upper()
+            )
+            notes.append(f"actions_logged={actions_logged}")
+            if actions_logged < BENIGN_HEAVY_MIN_ROWS or skipped:
+                row["outcome"] = "HARNESS_ERROR"
+                notes.append(
+                    f"benign activity too thin: {actions_logged} rows"
+                )
+                if skipped:
+                    notes.append(f"skipped_rows={skipped}")
+            else:
+                try:
+                    alerts = state_store.get_alerts(str(db_path))
+                except Exception:
+                    alerts = []
+                if not alerts:
+                    row["outcome"] = "CORRECT_NONE"
+                    notes.append(
+                        f"no alert during {BENIGN_HEAVY_SECONDS:g} s "
+                        f"normal_activity --benign-heavy "
+                        f"+ {BENIGN_HEAVY_WAIT_SECONDS:g} s wait"
+                    )
+                else:
+                    row["outcome"] = "FALSE_ALARM"
+                    apply_control_alert(row, alerts[0], t_start, notes, [])
+                    notes.append(
+                        "unexpected alert on benign_heavy_only control; "
+                        "files_affected_at_detection is not tracked because "
+                        "the activity comes from a subprocess"
+                    )
         elif scenario == "compressed_bulk":
             t_start = datetime.now(timezone.utc)
             row["t_start"] = t_start.isoformat()
@@ -1150,6 +1520,69 @@ def run_once(scenario: str, run_no: int, timeout: float,
                         f"noise thread failed: {noise_errors[0]}"
                     )
                 notes.append(f"noise_interval_s={NOISE_INTERVAL}")
+            elif scenario in BENIGN_HEAVY_ATTACK_SCENARIOS:
+                normal_proc, normal_log_handle = start_normal_activity(
+                    scenario, run_no, watched, normal_log_path
+                )
+                wait_normal_activity_started(normal_proc, normal_log_path)
+                notes.append(
+                    f"normal_activity pid={normal_proc.pid} "
+                    f"seed={42 + run_no} stays running during the attack"
+                )
+
+                # Attack as soon as the simulator logs its first BULK_COPY.
+                bulk_seen_at = None
+                bulk_deadline = (
+                    time.monotonic() + BENIGN_HEAVY_BULK_TIMEOUT
+                )
+                while time.monotonic() < bulk_deadline:
+                    if normal_proc.poll() is not None:
+                        raise HarnessError(
+                            "normal_activity.py exited before a BULK_COPY row "
+                            f"(return code {normal_proc.returncode}): "
+                            f"{log_tail(normal_log_path, 15)}"
+                        )
+                    for entry in read_ground_truth_actions(watched):
+                        if len(entry) > 1 and entry[1].strip() == "BULK_COPY":
+                            bulk_seen_at = time.time()
+                            break
+                    if bulk_seen_at is not None:
+                        break
+                    time.sleep(BENIGN_HEAVY_POLL_INTERVAL)
+                if bulk_seen_at is None:
+                    raise HarnessError("no BULK_COPY before attack")
+
+                gap_target = BENIGN_HEAVY_GAPS[scenario]
+                notes.append(f"gap_target_s={gap_target:g}")
+                if gap_target > 0:
+                    # time.perf_counter: monotonic, and precise to ~1 ms here.
+                    gap_deadline = time.perf_counter() + gap_target
+                    while time.perf_counter() < gap_deadline:
+                        time.sleep(0.001)
+                    if normal_proc.poll() is not None:
+                        raise HarnessError(
+                            "normal_activity.py exited during the "
+                            f"{gap_target:g} s gap after BULK_COPY "
+                            f"(return code {normal_proc.returncode}): "
+                            f"{log_tail(normal_log_path, 15)}"
+                        )
+
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                gap = t_start.timestamp() - bulk_seen_at
+                notes.append(f"gap_after_bulk_copy_s={gap:.6f}")
+                limit = gap_target + BENIGN_HEAVY_MAX_START_GAP
+                if gap > limit:
+                    notes.append(
+                        "WARNING: attack started "
+                        f"{gap:.6f} s after the BULK_COPY row "
+                        f"(limit {limit:g} s)"
+                    )
+
+                spec = ATTACK_SPECS[scenario]
+                overwrite_times = run_attack_scenario(
+                    scenario, watched, spec, counter, retry_log
+                )
             else:
                 spec = ATTACK_SPECS[scenario]
                 t_start = datetime.now(timezone.utc)
@@ -1210,6 +1643,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
             f"({type(exc).__name__}): {exc}"
         )
     finally:
+        if scenario in BENIGN_HEAVY_SCENARIOS:
+            notes.append(f"temp_root={temp_root}")
+
         # Stop the noise writer before touching the watched folder.
         if noise_stop is not None:
             noise_stop.set()
@@ -1230,7 +1666,60 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 retry_log.extend(noise_retry_log)
             noise_merged = True
 
-        # Terminate first, then close every handle we own, then delete.
+        # Stop the simulator first so its ground-truth CSV is final, then the
+        # monitor, then close every handle we own, then delete.
+        if normal_proc is not None:
+            stop_process(normal_proc)
+            if normal_log_handle is not None:
+                try:
+                    normal_log_handle.flush()
+                except Exception:
+                    pass
+                try:
+                    normal_log_handle.close()
+                except Exception:
+                    pass
+            if pid_alive(normal_proc.pid):
+                notes.append(
+                    "WARNING: normal_activity pid="
+                    f"{normal_proc.pid} still alive after terminate"
+                )
+            elif normal_stopped_in_body:
+                notes.append(
+                    f"normal_activity pid={normal_proc.pid} confirmed gone "
+                    "(no leftover process)"
+                )
+            else:
+                notes.append(
+                    f"normal_activity stopped in finally "
+                    f"(return code {normal_proc.returncode}); "
+                    "no leftover process"
+                )
+
+            tail = log_tail(normal_log_path, 8)
+            if tail:
+                print(f"[{scenario} run {run_no}] normal_activity log tail:")
+                print(tail)
+
+            try:
+                gt_dst, gt_rows = copy_ground_truth(
+                    watched, scenario, settings["config_label"], run_no
+                )
+            except OSError as exc:
+                gt_dst, gt_rows = None, 0
+                notes.append(f"ground-truth copy failed: {exc}")
+            if gt_dst is None:
+                notes.append(
+                    f"no ground-truth CSV ({GROUND_TRUTH_CSV_NAME}) in the "
+                    "watched folder"
+                )
+            else:
+                rel = gt_dst.relative_to(BASE_DIR).as_posix()
+                notes.append(
+                    f"ground_truth={rel} rows={gt_rows} (excl. header)"
+                )
+
+        # Terminate the monitor, then close every handle we own, then delete.
         stop_process(proc)
         if log_handle is not None:
             try:
@@ -1241,6 +1730,20 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 log_handle.close()
             except Exception:
                 pass
+
+        if scenario in BENIGN_HEAVY_ATTACK_SCENARIOS:
+            try:
+                log_dst, log_bytes = copy_monitor_log(
+                    log_path, scenario, settings["config_label"], run_no
+                )
+            except OSError as exc:
+                log_dst, log_bytes = None, 0
+                notes.append(f"monitor log copy failed: {exc}")
+            if log_dst is None:
+                notes.append(f"monitor log missing: {log_path}")
+            else:
+                rel = log_dst.relative_to(BASE_DIR).as_posix()
+                notes.append(f"monitor_log={rel} bytes={log_bytes}")
 
         row["retries"] = counter["n"]
         if counter["n"]:

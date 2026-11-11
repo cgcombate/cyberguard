@@ -1,0 +1,2 @@
+scenario,run,expected_alert,config_label,window_s,event_threshold,precreate_wait_s,t_start,detected_at,latency_s,latency_excl_retry_s,attack_interval_s,outcome,event_count,avg_entropy,distinct_extensions,files_affected_at_detection,total_attack_files,retries,retries_before_t_start,retries_before_detection,retry_sleep_before_detection_s,note,payload_label,payload_mean_entropy
+idle,1,no,tuned 2s/10,2,10,3.0,2026-11-11T03:17:53.739119+00:00,,,,,CORRECT_NONE,,,,,0,0,0,0,0.0,no alert during 10 s idle + 3 s poll,,
