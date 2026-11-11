@@ -28,6 +28,14 @@ Scenarios:
                 after the first BULK_COPY row before t_start and the attack.
                 gap0/gap2/gap5/gap12 exist; benign_heavy_attack is the alias
                 for gap0. Expect one alert; a MISS is a valid result.
+  bcopy_gapN  - harness-controlled benign bulk copy: normal_activity.py runs
+                --benign-heavy as background noise, then 10 s after it starts
+                the harness copies 30 deterministic low-entropy files
+                (.csv/.txt/.json) into watched/bulk_copy_<run>/, 0.01 s apart.
+                Waits N seconds (time.perf_counter) after copy_end before
+                t_start and the naive attack. No BULK_COPY row from
+                normal_activity.py is required. gap0/gap2/gap5/gap12 exist.
+                Expect one alert; a MISS is a valid result.
   compressed_bulk - 20 new high-entropy .jpg files, 0.05 s apart. Expect no
                 alert; a FALSE_ALARM is a finding, not a harness error.
   copy_jpg    - copies the first 20 files from --jpg-dir into the watched
@@ -44,7 +52,7 @@ cyberguard_demo.db. It writes only:
   results/ground_truth/<scenario>_<config_slug>_<run>.csv  (copied out of the
       benign-heavy runs' temp folder before it is deleted; never overwritten)
   results/monitor_logs/<scenario>_<config_slug>_<run>.log  (benign_heavy_attack*
-      only, same deal; never overwritten)
+      and bcopy_gap* only, same deal; never overwritten)
 
 The benign-heavy scenarios run normal_activity.py, whose _safe_folder()
 refuses any --folder outside the project root, so their per-run temp root is
@@ -129,7 +137,29 @@ BENIGN_HEAVY_GAPS = {
     "benign_heavy_attack_gap12": 12.0,
 }
 BENIGN_HEAVY_ATTACK_SCENARIOS = tuple(BENIGN_HEAVY_GAPS)
-BENIGN_HEAVY_SCENARIOS = ("benign_heavy_only",) + BENIGN_HEAVY_ATTACK_SCENARIOS
+# Harness-controlled benign bulk copy. G = seconds to wait after copy_end
+# before t_start and the naive attack; no BULK_COPY row from normal_activity.py
+# is involved.
+BCOPY_GAPS = {
+    "bcopy_gap0": 0.0,
+    "bcopy_gap2": 2.0,
+    "bcopy_gap5": 5.0,
+    "bcopy_gap12": 12.0,
+}
+BCOPY_SCENARIOS = tuple(BCOPY_GAPS)
+BCOPY_FILES = 30
+BCOPY_FILE_BYTES = 4096
+BCOPY_COPY_INTERVAL = 0.01
+BCOPY_PRE_SECONDS = 10.0
+BCOPY_EXTENSIONS = (".csv", ".txt", ".json")
+BCOPY_WORDS = (
+    "invoice", "report", "daily", "sales", "inventory", "order",
+    "customer", "item", "price", "total", "cash", "clerk",
+    "note", "status", "normal", "record",
+)
+BENIGN_HEAVY_SCENARIOS = (
+    ("benign_heavy_only",) + BENIGN_HEAVY_ATTACK_SCENARIOS + BCOPY_SCENARIOS
+)
 NORMAL_ACTIVITY_PATH = BASE_DIR / "normal_activity.py"
 NORMAL_ACTIVITY_LOG_NAME = "normal_activity_stdout.log"
 NORMAL_ACTIVITY_START_TIMEOUT = 3.0
@@ -184,6 +214,15 @@ for _attack_name in BENIGN_HEAVY_ATTACK_SCENARIOS:
     }
 del _attack_name
 
+# bcopy_gapN runs the same naive attack after a harness-controlled bulk copy.
+for _bcopy_name in BCOPY_SCENARIOS:
+    ATTACK_SPECS[_bcopy_name] = {
+        "files": ATTACK_FILES,
+        "interval": ATTACK_INTERVAL,
+        "rename": True,
+    }
+del _bcopy_name
+
 ATTACK_SCENARIOS = (
     "naive",
     "slow_250ms",
@@ -194,6 +233,7 @@ ATTACK_SCENARIOS = (
     "mixed_types",
     "with_noise",
     *BENIGN_HEAVY_ATTACK_SCENARIOS,
+    *BCOPY_SCENARIOS,
 )
 CONTROL_SCENARIOS = (
     "idle",
@@ -692,8 +732,8 @@ def copy_monitor_log(log_src: Path, scenario: str, config_label: str,
                      run_no: int):
     """Copy the monitor's stdout log out before the temp folder is deleted.
 
-    benign_heavy_attack* only. Never overwrites: a counter is added when the
-    name is taken. Returns (destination or None, byte size).
+    benign_heavy_attack* and bcopy_gap* only. Never overwrites: a counter is
+    added when the name is taken. Returns (destination or None, byte size).
     """
     if not log_src.exists():
         return None, 0
@@ -787,6 +827,28 @@ def seed_benign_structure(watched: Path) -> None:
         )
 
 
+def build_bulk_staging(staging: Path, run_no: int) -> None:
+    """30 deterministic low-entropy files, built before the monitor starts.
+
+    The staging folder is a sibling of the watched folder, so creating these
+    files never reaches the watchdog. Extensions cycle .csv/.txt/.json.
+    """
+    rng = random.Random(1000 + run_no)
+    staging.mkdir(parents=True, exist_ok=True)
+    for index in range(1, BCOPY_FILES + 1):
+        ext = BCOPY_EXTENSIONS[(index - 1) % len(BCOPY_EXTENSIONS)]
+        path = staging / f"data_{index:02d}{ext}"
+        lines = []
+        length = 0
+        while length < BCOPY_FILE_BYTES:
+            line = " ".join(
+                rng.choice(BCOPY_WORDS) for _ in range(rng.randint(4, 8))
+            ) + "\n"
+            lines.append(line)
+            length += len(line)
+        path.write_text("".join(lines)[:BCOPY_FILE_BYTES], encoding="utf-8")
+
+
 def precreate_benign(folder: Path, counter: dict,
                      retry_log: list) -> None:
     for index in range(1, BENIGN_FILES + 1):
@@ -823,6 +885,19 @@ def write_and_rename(folder: Path, index: int, counter: dict,
         do_rename, counter, f"rename {src.name}", retry_log=retry_log,
     )
     return overwrite_completed_at
+
+
+def copy_staged_file(src: Path, folder: Path, counter: dict,
+                     retry_log: list) -> datetime:
+    dst = folder / src.name
+
+    def do_copy():
+        shutil.copyfile(str(src), str(dst))
+
+    retry_winerror32(
+        do_copy, counter, f"copy {src.name}", retry_log=retry_log,
+    )
+    return datetime.now(timezone.utc)
 
 
 def write_payload(folder: Path, filename: str, counter: dict,
@@ -1155,13 +1230,14 @@ def run_once(scenario: str, run_no: int, timeout: float,
 
     if scenario in BENIGN_HEAVY_SCENARIOS:
         # normal_activity.py's _safe_folder() refuses any --folder outside the
-        # project root, so only these two scenarios keep the temp root in-repo.
+        # project root, so benign-heavy scenarios keep the temp root in-repo.
         temp_root = Path(
             tempfile.mkdtemp(prefix="cg_detect_", dir=str(BASE_DIR))
         )
     else:
         temp_root = Path(tempfile.mkdtemp(prefix="cg_detect_"))
     watched = temp_root / "watch"
+    staging = temp_root / "staging"
     db_path = temp_root / "detect.db"
     log_path = temp_root / MONITOR_LOG_NAME
     watched.mkdir(parents=True, exist_ok=True)
@@ -1169,6 +1245,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
     if scenario in BENIGN_HEAVY_SCENARIOS:
         # Seeded before the monitor exists, so the watchdog sees no events.
         seed_benign_structure(watched)
+    if scenario in BCOPY_SCENARIOS:
+        # Sibling of the watched folder, also built before the monitor exists.
+        build_bulk_staging(staging, run_no)
 
     proc = None
     log_handle = None
@@ -1555,6 +1634,89 @@ def run_once(scenario: str, run_no: int, timeout: float,
                         f"noise thread failed: {noise_errors[0]}"
                     )
                 notes.append(f"noise_interval_s={NOISE_INTERVAL}")
+            elif scenario in BCOPY_SCENARIOS:
+                normal_proc, normal_log_handle = start_normal_activity(
+                    scenario, run_no, watched, normal_log_path
+                )
+                wait_normal_activity_started(normal_proc, normal_log_path)
+                notes.append(
+                    f"normal_activity pid={normal_proc.pid} "
+                    f"seed={42 + run_no} stays running during the attack"
+                )
+                notes.append(
+                    f"bulk_copy_staging={staging.name} files={BCOPY_FILES} "
+                    f"rng_seed={1000 + run_no}"
+                )
+
+                # Harness-controlled benign bulk copy; no BULK_COPY row from
+                # normal_activity.py is needed.
+                time.sleep(BCOPY_PRE_SECONDS)
+                if normal_proc.poll() is not None:
+                    raise HarnessError(
+                        "normal_activity.py exited during the "
+                        f"{BCOPY_PRE_SECONDS:g} s wait before the bulk copy "
+                        f"(return code {normal_proc.returncode}): "
+                        f"{log_tail(normal_log_path, 15)}"
+                    )
+                copy_start = datetime.now(timezone.utc)
+                bulk_dir = watched / f"bulk_copy_{run_no}"
+                bulk_dir.mkdir(parents=True, exist_ok=True)
+                staged_files = sorted(
+                    (path for path in staging.iterdir() if path.is_file()),
+                    key=lambda path: path.name,
+                )
+                if len(staged_files) != BCOPY_FILES:
+                    raise HarnessError(
+                        f"staging folder {staging} has {len(staged_files)} "
+                        f"files; expected {BCOPY_FILES}"
+                    )
+                for index, src in enumerate(staged_files):
+                    if index:
+                        time.sleep(BCOPY_COPY_INTERVAL)
+                    copy_staged_file(src, bulk_dir, counter, retry_log)
+                copy_end = datetime.now(timezone.utc)
+                copy_duration = (
+                    copy_end - copy_start
+                ).total_seconds()
+                notes.append(f"copy_duration_s={copy_duration:.6f}")
+                notes.append(
+                    f"bulk_copy_dir={bulk_dir.name} files={len(staged_files)}"
+                )
+
+                gap_target = BCOPY_GAPS[scenario]
+                notes.append(f"gap_target_s={gap_target:g}")
+                if gap_target > 0:
+                    # time.perf_counter: monotonic, and precise to ~1 ms here.
+                    gap_deadline = time.perf_counter() + gap_target
+                    while time.perf_counter() < gap_deadline:
+                        time.sleep(0.001)
+                    if normal_proc.poll() is not None:
+                        raise HarnessError(
+                            "normal_activity.py exited during the "
+                            f"{gap_target:g} s gap after the bulk copy "
+                            f"(return code {normal_proc.returncode}): "
+                            f"{log_tail(normal_log_path, 15)}"
+                        )
+
+                note_alert_before_t_start(db_path, notes)
+                actions_before = len(read_ground_truth_actions(watched))
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                gap = (t_start - copy_end).total_seconds()
+                notes.append(f"gap_after_copy_s={gap:.6f}")
+                notes.append(
+                    "normal_activity actions before "
+                    f"t_start={actions_before}"
+                )
+
+                for index in range(1, ATTACK_FILES + 1):
+                    if index > 1:
+                        time.sleep(ATTACK_INTERVAL)
+                    completed_at = write_and_rename(
+                        watched, index, counter, retry_log
+                    )
+                    overwrite_times.append((index, completed_at))
+                    attack_end = datetime.now(timezone.utc)
             elif scenario in BENIGN_HEAVY_ATTACK_SCENARIOS:
                 normal_proc, normal_log_handle = start_normal_activity(
                     scenario, run_no, watched, normal_log_path
@@ -1790,7 +1952,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
             except Exception:
                 pass
 
-        if scenario in BENIGN_HEAVY_ATTACK_SCENARIOS:
+        if (scenario in BENIGN_HEAVY_ATTACK_SCENARIOS
+                or scenario in BCOPY_SCENARIOS):
             try:
                 log_dst, log_bytes = copy_monitor_log(
                     log_path, scenario, settings["config_label"], run_no
