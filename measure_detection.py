@@ -36,6 +36,10 @@ Scenarios:
                 t_start and the naive attack. No BULK_COPY row from
                 normal_activity.py is required. gap0/gap2/gap5/gap12 exist.
                 Expect one alert; a MISS is a valid result.
+  bcopy_long_gapN - same as bcopy_gapN, but the naive attack is 200 files at
+                0.05 s apart (write_and_rename), total_attack_files=200.
+                gap0/gap5 exist. Records alert_at_attack_end (yes/no from the
+                alerts table when the attack ends) and the files_lost_* columns.
   compressed_bulk - 20 new high-entropy .jpg files, 0.05 s apart. Expect no
                 alert; a FALSE_ALARM is a finding, not a harness error.
   copy_jpg    - copies the first 20 files from --jpg-dir into the watched
@@ -51,8 +55,8 @@ cyberguard_demo.db. It writes only:
   results/detection_smoke_<timestamp>.md
   results/ground_truth/<scenario>_<config_slug>_<run>.csv  (copied out of the
       benign-heavy runs' temp folder before it is deleted; never overwritten)
-  results/monitor_logs/<scenario>_<config_slug>_<run>.log  (benign_heavy_attack*
-      and bcopy_gap* only, same deal; never overwritten)
+  results/monitor_logs/<scenario>_<config_slug>_<run>.log  (benign_heavy_attack*,
+      bcopy_gap* and bcopy_long_gap* only, same deal; never overwritten)
 
 The benign-heavy scenarios run normal_activity.py, whose _safe_folder()
 refuses any --folder outside the project root, so their per-run temp root is
@@ -147,6 +151,14 @@ BCOPY_GAPS = {
     "bcopy_gap12": 12.0,
 }
 BCOPY_SCENARIOS = tuple(BCOPY_GAPS)
+# Long variant: the same benign bulk copy and flow, but the naive attack runs
+# 200 files at 0.05 s apart.
+BCOPY_LONG_FILES = 200
+BCOPY_LONG_GAPS = {
+    "bcopy_long_gap0": 0.0,
+    "bcopy_long_gap5": 5.0,
+}
+BCOPY_LONG_SCENARIOS = tuple(BCOPY_LONG_GAPS)
 BCOPY_FILES = 30
 BCOPY_FILE_BYTES = 4096
 BCOPY_COPY_INTERVAL = 0.01
@@ -159,6 +171,7 @@ BCOPY_WORDS = (
 )
 BENIGN_HEAVY_SCENARIOS = (
     ("benign_heavy_only",) + BENIGN_HEAVY_ATTACK_SCENARIOS + BCOPY_SCENARIOS
+    + BCOPY_LONG_SCENARIOS
 )
 NORMAL_ACTIVITY_PATH = BASE_DIR / "normal_activity.py"
 NORMAL_ACTIVITY_LOG_NAME = "normal_activity_stdout.log"
@@ -223,6 +236,15 @@ for _bcopy_name in BCOPY_SCENARIOS:
     }
 del _bcopy_name
 
+# bcopy_long_gapN: same, but 200 files.
+for _bcopy_long_name in BCOPY_LONG_SCENARIOS:
+    ATTACK_SPECS[_bcopy_long_name] = {
+        "files": BCOPY_LONG_FILES,
+        "interval": ATTACK_INTERVAL,
+        "rename": True,
+    }
+del _bcopy_long_name
+
 ATTACK_SCENARIOS = (
     "naive",
     "slow_250ms",
@@ -234,6 +256,7 @@ ATTACK_SCENARIOS = (
     "with_noise",
     *BENIGN_HEAVY_ATTACK_SCENARIOS,
     *BCOPY_SCENARIOS,
+    *BCOPY_LONG_SCENARIOS,
 )
 CONTROL_SCENARIOS = (
     "idle",
@@ -285,6 +308,9 @@ CSV_FIELDS = [
     "attack_end",
     "attack_duration_s",
     "detected_after_attack_end",
+    "files_lost_at_detection",
+    "files_lost_at_end",
+    "alert_at_attack_end",
 ]
 
 
@@ -732,8 +758,9 @@ def copy_monitor_log(log_src: Path, scenario: str, config_label: str,
                      run_no: int):
     """Copy the monitor's stdout log out before the temp folder is deleted.
 
-    benign_heavy_attack* and bcopy_gap* only. Never overwrites: a counter is
-    added when the name is taken. Returns (destination or None, byte size).
+    benign_heavy_attack*, bcopy_gap* and bcopy_long_gap* only. Never
+    overwrites: a counter is added when the name is taken. Returns
+    (destination or None, byte size).
     """
     if not log_src.exists():
         return None, 0
@@ -1226,6 +1253,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
         "attack_end": "",
         "attack_duration_s": "",
         "detected_after_attack_end": "",
+        "files_lost_at_detection": "",
+        "files_lost_at_end": "",
+        "alert_at_attack_end": "",
     }
 
     if scenario in BENIGN_HEAVY_SCENARIOS:
@@ -1245,7 +1275,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
     if scenario in BENIGN_HEAVY_SCENARIOS:
         # Seeded before the monitor exists, so the watchdog sees no events.
         seed_benign_structure(watched)
-    if scenario in BCOPY_SCENARIOS:
+    if scenario in BCOPY_SCENARIOS or scenario in BCOPY_LONG_SCENARIOS:
         # Sibling of the watched folder, also built before the monitor exists.
         build_bulk_staging(staging, run_no)
 
@@ -1634,7 +1664,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
                         f"noise thread failed: {noise_errors[0]}"
                     )
                 notes.append(f"noise_interval_s={NOISE_INTERVAL}")
-            elif scenario in BCOPY_SCENARIOS:
+            elif (scenario in BCOPY_SCENARIOS
+                    or scenario in BCOPY_LONG_SCENARIOS):
                 normal_proc, normal_log_handle = start_normal_activity(
                     scenario, run_no, watched, normal_log_path
                 )
@@ -1683,7 +1714,12 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     f"bulk_copy_dir={bulk_dir.name} files={len(staged_files)}"
                 )
 
-                gap_target = BCOPY_GAPS[scenario]
+                if scenario in BCOPY_LONG_SCENARIOS:
+                    attack_files = BCOPY_LONG_FILES
+                    gap_target = BCOPY_LONG_GAPS[scenario]
+                else:
+                    attack_files = ATTACK_FILES
+                    gap_target = BCOPY_GAPS[scenario]
                 notes.append(f"gap_target_s={gap_target:g}")
                 if gap_target > 0:
                     # time.perf_counter: monotonic, and precise to ~1 ms here.
@@ -1709,7 +1745,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     f"t_start={actions_before}"
                 )
 
-                for index in range(1, ATTACK_FILES + 1):
+                for index in range(1, attack_files + 1):
                     if index > 1:
                         time.sleep(ATTACK_INTERVAL)
                     completed_at = write_and_rename(
@@ -1795,6 +1831,18 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 row["attack_duration_s"] = (
                     f"{(attack_end - t_start).total_seconds():.6f}"
                 )
+                if scenario in BCOPY_LONG_SCENARIOS:
+                    # Snapshot taken now, before the post-attack poll, so a
+                    # later poll cannot mask a during-attack detection.
+                    try:
+                        alerts_at_attack_end = state_store.get_alerts(
+                            str(db_path)
+                        )
+                    except Exception:
+                        alerts_at_attack_end = []
+                    row["alert_at_attack_end"] = (
+                        "yes" if alerts_at_attack_end else "no"
+                    )
 
             alert = poll_for_alert(db_path, timeout, proc)
             if alert is None:
@@ -1842,6 +1890,15 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     row["detected_after_attack_end"] = (
                         "yes" if detected_at >= attack_end else "no"
                     )
+
+            if scenario in BCOPY_LONG_SCENARIOS:
+                if row["outcome"] == "HIT":
+                    row["files_lost_at_detection"] = (
+                        row["files_affected_at_detection"]
+                    )
+                elif row["outcome"] == "MISS":
+                    # Never detected: all 200 renamed files are lost.
+                    row["files_lost_at_end"] = BCOPY_LONG_FILES
 
     except HarnessError as exc:
         row["outcome"] = "HARNESS_ERROR"
@@ -1953,7 +2010,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 pass
 
         if (scenario in BENIGN_HEAVY_ATTACK_SCENARIOS
-                or scenario in BCOPY_SCENARIOS):
+                or scenario in BCOPY_SCENARIOS
+                or scenario in BCOPY_LONG_SCENARIOS):
             try:
                 log_dst, log_bytes = copy_monitor_log(
                     log_path, scenario, settings["config_label"], run_no
