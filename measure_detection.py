@@ -19,6 +19,9 @@ Scenarios:
   normal_only - benign note edits for 60 s, then a 5 s wait. Expect no alert.
   compressed_bulk - 20 new high-entropy .jpg files, 0.05 s apart. Expect no
                 alert; a FALSE_ALARM is a finding, not a harness error.
+  copy_jpg    - copies the first 20 files from --jpg-dir into the watched
+                folder, --copy-interval apart. Expect no alert.
+  copy_mixed  - same, using --mixed-dir. Expect no alert.
 
 Every run gets its own temp folder, temp SQLite DB, and fresh monitor
 process so the detector's alert latch and cooldown never carry over.
@@ -36,6 +39,7 @@ import ast
 import csv
 import ctypes
 import hashlib
+import math
 import os
 import platform
 import random
@@ -81,6 +85,12 @@ COMPRESSED_BULK_FILES = 20
 COMPRESSED_BULK_INTERVAL = 0.05
 COMPRESSED_BULK_BYTES = 8192
 
+PAYLOAD_FILES = 20
+DEFAULT_COPY_INTERVAL = 0.05
+PAYLOAD_SAMPLE_BYTES = 4096
+PAYLOAD_READ_RETRIES = 3
+PAYLOAD_READ_RETRY_DELAY = 0.02
+
 MIXED_EXTENSIONS = (".txt", ".docx", ".xlsx", ".pdf", ".jpg")
 
 ATTACK_SPECS = {
@@ -117,7 +127,13 @@ ATTACK_SCENARIOS = (
     "mixed_types",
     "with_noise",
 )
-CONTROL_SCENARIOS = ("idle", "normal_only", "compressed_bulk")
+CONTROL_SCENARIOS = (
+    "idle",
+    "normal_only",
+    "compressed_bulk",
+    "copy_jpg",
+    "copy_mixed",
+)
 SCENARIO_NAMES = ATTACK_SCENARIOS + CONTROL_SCENARIOS
 EXPECTED_ALERT = {name: "yes" for name in ATTACK_SCENARIOS}
 EXPECTED_ALERT.update({name: "no" for name in CONTROL_SCENARIOS})
@@ -155,6 +171,8 @@ CSV_FIELDS = [
     "retries_before_detection",
     "retry_sleep_before_detection_s",
     "note",
+    "payload_label",
+    "payload_mean_entropy",
 ]
 
 
@@ -302,6 +320,9 @@ def resolve_settings(args, parser) -> dict:
         "precreate_wait_s": float(window_s) + 1.0,
         "monitor_defaults": monitor_defaults,
         "launcher_defaults": bool(args.launcher_defaults),
+        "jpg_dir": args.jpg_dir,
+        "mixed_dir": args.mixed_dir,
+        "copy_interval": float(args.copy_interval),
     }
 
 
@@ -551,6 +572,58 @@ def write_random_file(folder: Path, filename: str, size: int,
     return datetime.now(timezone.utc)
 
 
+def calculate_entropy(data: bytes) -> float:
+    """Shannon entropy matching file_monitor.py."""
+    if not data:
+        return 0.0
+    freq = [0] * 256
+    for byte in data:
+        freq[byte] += 1
+    entropy = 0.0
+    length = len(data)
+    for count in freq:
+        if count == 0:
+            continue
+        p = count / length
+        entropy -= p * math.log2(p)
+    return round(entropy, 3)
+
+
+def read_sample(path: Path, sample_size: int = PAYLOAD_SAMPLE_BYTES,
+                retries: int = PAYLOAD_READ_RETRIES,
+                retry_delay: float = PAYLOAD_READ_RETRY_DELAY) -> bytes:
+    """Read from the start, matching file_monitor.read_sample()."""
+    for attempt in range(retries):
+        try:
+            with open(path, "rb") as handle:
+                return handle.read(sample_size)
+        except FileNotFoundError:
+            return b""
+        except OSError:
+            if attempt < retries - 1:
+                time.sleep(retry_delay)
+            else:
+                return b""
+    return b""
+
+
+def payload_file_entropy(path: Path) -> float:
+    return calculate_entropy(read_sample(path))
+
+
+def copy_payload_file(src: Path, folder: Path, counter: dict,
+                      retry_log: list) -> datetime:
+    dst = folder / src.name
+
+    def do_copy():
+        shutil.copy2(str(src), str(dst))
+
+    retry_winerror32(
+        do_copy, counter, f"copy {src.name}", retry_log=retry_log,
+    )
+    return datetime.now(timezone.utc)
+
+
 def rename_payload(folder: Path, filename: str, counter: dict,
                    retry_log: list) -> None:
     src = folder / filename
@@ -770,6 +843,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
         "retries_before_detection": 0,
         "retry_sleep_before_detection_s": 0.0,
         "note": "",
+        "payload_label": "",
+        "payload_mean_entropy": "",
     }
 
     temp_root = Path(tempfile.mkdtemp(prefix="cg_detect_"))
@@ -961,6 +1036,65 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     row, alert, t_start, notes, edit_times
                 )
                 notes.append("unexpected alert on compressed_bulk control")
+        elif scenario in ("copy_jpg", "copy_mixed"):
+            setting_key = "jpg_dir" if scenario == "copy_jpg" else "mixed_dir"
+            flag_name = (
+                "--jpg-dir" if scenario == "copy_jpg" else "--mixed-dir"
+            )
+            payload_value = settings.get(setting_key)
+            if not payload_value:
+                raise HarnessError(
+                    f"{flag_name} was not provided; cannot run {scenario}"
+                )
+            payload_dir = Path(payload_value)
+            row["payload_label"] = payload_dir.name
+            if not payload_dir.is_dir():
+                raise HarnessError(
+                    f"payload dir missing or not a directory: {payload_dir}"
+                )
+
+            payload_files = sorted(
+                (path for path in payload_dir.iterdir() if path.is_file()),
+                key=lambda path: path.name,
+            )
+            if len(payload_files) < PAYLOAD_FILES:
+                raise HarnessError(
+                    f"payload dir {payload_dir} has {len(payload_files)} "
+                    f"files; need at least {PAYLOAD_FILES}"
+                )
+            payload_files = payload_files[:PAYLOAD_FILES]
+            entropies = [
+                payload_file_entropy(path) for path in payload_files
+            ]
+            row["payload_mean_entropy"] = (
+                f"{sum(entropies) / len(entropies):.3f}"
+            )
+
+            t_start = datetime.now(timezone.utc)
+            row["t_start"] = t_start.isoformat()
+            edit_times = []
+            for index, src in enumerate(payload_files, 1):
+                if index > 1:
+                    time.sleep(settings["copy_interval"])
+                completed_at = copy_payload_file(
+                    src, watched, counter, retry_log
+                )
+                edit_times.append((index, completed_at))
+
+            notes.append(
+                f"payload_dir={payload_dir}; files={len(payload_files)}; "
+                f"copy_interval_s={settings['copy_interval']:g}"
+            )
+            alert = poll_for_alert(db_path, timeout, proc)
+            if alert is None:
+                row["outcome"] = "CORRECT_NONE"
+                notes.append(f"no alert within {timeout:g} s")
+            else:
+                row["outcome"] = "FALSE_ALARM"
+                apply_control_alert(
+                    row, alert, t_start, notes, edit_times
+                )
+                notes.append(f"unexpected alert on {scenario} control")
         else:
             if scenario == "naive":
                 t_start = datetime.now(timezone.utc)
@@ -1240,6 +1374,21 @@ def main() -> int:
             "--max-extensions), as start_system.py does"
         ),
     )
+    parser.add_argument(
+        "--jpg-dir", default=None,
+        help="Payload directory for the copy_jpg control scenario",
+    )
+    parser.add_argument(
+        "--mixed-dir", default=None,
+        help="Payload directory for the copy_mixed control scenario",
+    )
+    parser.add_argument(
+        "--copy-interval", type=float, default=DEFAULT_COPY_INTERVAL,
+        help=(
+            "Seconds between payload file copies in copy_jpg/copy_mixed "
+            f"(default: {DEFAULT_COPY_INTERVAL})"
+        ),
+    )
     parser.add_argument("--keep-temp", action="store_true",
                         help="Keep each run's temp directory for debugging")
     args = parser.parse_args()
@@ -1248,6 +1397,8 @@ def main() -> int:
         parser.error("--runs must be at least 1")
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
+    if args.copy_interval < 0:
+        parser.error("--copy-interval must be non-negative")
     if not args.launcher_defaults:
         if args.window < 1:
             parser.error("--window must be at least 1")
