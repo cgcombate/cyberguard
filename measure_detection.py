@@ -36,6 +36,14 @@ Scenarios:
                 t_start and the naive attack. No BULK_COPY row from
                 normal_activity.py is required. gap0/gap2/gap5/gap12 exist.
                 Expect one alert; a MISS is a valid result.
+  bcopy1_gap0 - bcopy_gap0 with one change: the 30 staged files are all .csv,
+                i.e. one extension instead of .csv/.txt/.json.
+  bcopyq_gap0 - bcopy_gap0 with one change: normal_activity.py is not started,
+                so the background is quiet (no benign noise at all).
+  bcopy1q_gap0 - both changes: .csv-only staging and a quiet background.
+                All three keep 30 files, the 10 s wait, the naive 20-file
+                attack and the PRE_ATTACK_ALERT guard, and record
+                copy_extensions=<list> plus background=on/off in the note.
   bcopy_long_gapN - same as bcopy_gapN, but the naive attack is 200 files at
                 0.05 s apart (write_and_rename), total_attack_files=200.
                 gap0/gap5 exist. Records alert_at_attack_end (yes/no from the
@@ -56,7 +64,8 @@ cyberguard_demo.db. It writes only:
   results/ground_truth/<scenario>_<config_slug>_<run>.csv  (copied out of the
       benign-heavy runs' temp folder before it is deleted; never overwritten)
   results/monitor_logs/<scenario>_<config_slug>_<run>.log  (benign_heavy_attack*,
-      bcopy_gap* and bcopy_long_gap* only, same deal; never overwritten)
+      bcopy_gap*/bcopy1*/bcopyq*/bcopy1q* and bcopy_long_gap* only, same deal;
+      never overwritten)
 
 The benign-heavy scenarios run normal_activity.py, whose _safe_folder()
 refuses any --folder outside the project root, so their per-run temp root is
@@ -149,6 +158,11 @@ BCOPY_GAPS = {
     "bcopy_gap2": 2.0,
     "bcopy_gap5": 5.0,
     "bcopy_gap12": 12.0,
+    # Variants of bcopy_gap0, one change each; see BCOPY_VARIANT_EXTENSIONS
+    # and BCOPY_VARIANT_QUIET.
+    "bcopy1_gap0": 0.0,
+    "bcopyq_gap0": 0.0,
+    "bcopy1q_gap0": 0.0,
 }
 BCOPY_SCENARIOS = tuple(BCOPY_GAPS)
 # Long variant: the same benign bulk copy and flow, but the naive attack runs
@@ -164,6 +178,19 @@ BCOPY_FILE_BYTES = 4096
 BCOPY_COPY_INTERVAL = 0.01
 BCOPY_PRE_SECONDS = 10.0
 BCOPY_EXTENSIONS = (".csv", ".txt", ".json")
+# bcopy1_gap0 / bcopyq_gap0 / bcopy1q_gap0 are copies of bcopy_gap0 with
+# exactly one change each: the staging extension set, the background noise,
+# or both. bcopy_gap0 keeps its own three-extension default (see
+# bcopy_extensions()).
+BCOPY_CSV_EXTENSIONS = (".csv",)
+BCOPY_VARIANT_EXTENSIONS = {
+    "bcopy1_gap0": BCOPY_CSV_EXTENSIONS,
+    "bcopyq_gap0": BCOPY_EXTENSIONS,
+    "bcopy1q_gap0": BCOPY_CSV_EXTENSIONS,
+}
+# normal_activity.py is not started for these: quiet background.
+BCOPY_VARIANT_QUIET = ("bcopyq_gap0", "bcopy1q_gap0")
+BCOPY_VARIANT_SCENARIOS = tuple(BCOPY_VARIANT_EXTENSIONS)
 BCOPY_WORDS = (
     "invoice", "report", "daily", "sales", "inventory", "order",
     "customer", "item", "price", "total", "cash", "clerk",
@@ -854,16 +881,18 @@ def seed_benign_structure(watched: Path) -> None:
         )
 
 
-def build_bulk_staging(staging: Path, run_no: int) -> None:
+def build_bulk_staging(staging: Path, run_no: int,
+                       extensions=BCOPY_EXTENSIONS) -> None:
     """30 deterministic low-entropy files, built before the monitor starts.
 
     The staging folder is a sibling of the watched folder, so creating these
-    files never reaches the watchdog. Extensions cycle .csv/.txt/.json.
+    files never reaches the watchdog. Extensions cycle the given tuple
+    (.csv/.txt/.json by default, .csv only for the bcopy1 variants).
     """
     rng = random.Random(1000 + run_no)
     staging.mkdir(parents=True, exist_ok=True)
     for index in range(1, BCOPY_FILES + 1):
-        ext = BCOPY_EXTENSIONS[(index - 1) % len(BCOPY_EXTENSIONS)]
+        ext = extensions[(index - 1) % len(extensions)]
         path = staging / f"data_{index:02d}{ext}"
         lines = []
         length = 0
@@ -874,6 +903,16 @@ def build_bulk_staging(staging: Path, run_no: int) -> None:
             lines.append(line)
             length += len(line)
         path.write_text("".join(lines)[:BCOPY_FILE_BYTES], encoding="utf-8")
+
+
+def bcopy_extensions(scenario: str) -> tuple:
+    """Staged extension set for a bulk-copy scenario."""
+    return BCOPY_VARIANT_EXTENSIONS.get(scenario, BCOPY_EXTENSIONS)
+
+
+def bcopy_background_on(scenario: str) -> bool:
+    """False only for the quiet variants (no normal_activity.py)."""
+    return scenario not in BCOPY_VARIANT_QUIET
 
 
 def precreate_benign(folder: Path, counter: dict,
@@ -1277,7 +1316,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
         seed_benign_structure(watched)
     if scenario in BCOPY_SCENARIOS or scenario in BCOPY_LONG_SCENARIOS:
         # Sibling of the watched folder, also built before the monitor exists.
-        build_bulk_staging(staging, run_no)
+        build_bulk_staging(staging, run_no, bcopy_extensions(scenario))
 
     proc = None
     log_handle = None
@@ -1666,23 +1705,35 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 notes.append(f"noise_interval_s={NOISE_INTERVAL}")
             elif (scenario in BCOPY_SCENARIOS
                     or scenario in BCOPY_LONG_SCENARIOS):
-                normal_proc, normal_log_handle = start_normal_activity(
-                    scenario, run_no, watched, normal_log_path
-                )
-                wait_normal_activity_started(normal_proc, normal_log_path)
-                notes.append(
-                    f"normal_activity pid={normal_proc.pid} "
-                    f"seed={42 + run_no} stays running during the attack"
-                )
+                background_on = bcopy_background_on(scenario)
+                if background_on:
+                    normal_proc, normal_log_handle = start_normal_activity(
+                        scenario, run_no, watched, normal_log_path
+                    )
+                    wait_normal_activity_started(normal_proc, normal_log_path)
+                    notes.append(
+                        f"normal_activity pid={normal_proc.pid} "
+                        f"seed={42 + run_no} stays running during the attack"
+                    )
+                else:
+                    notes.append(
+                        "normal_activity not started (quiet background)"
+                    )
                 notes.append(
                     f"bulk_copy_staging={staging.name} files={BCOPY_FILES} "
                     f"rng_seed={1000 + run_no}"
                 )
+                if scenario in BCOPY_VARIANT_SCENARIOS:
+                    notes.append(
+                        "copy_extensions="
+                        f"{','.join(bcopy_extensions(scenario))} "
+                        f"background={'on' if background_on else 'off'}"
+                    )
 
                 # Harness-controlled benign bulk copy; no BULK_COPY row from
                 # normal_activity.py is needed.
                 time.sleep(BCOPY_PRE_SECONDS)
-                if normal_proc.poll() is not None:
+                if background_on and normal_proc.poll() is not None:
                     raise HarnessError(
                         "normal_activity.py exited during the "
                         f"{BCOPY_PRE_SECONDS:g} s wait before the bulk copy "
@@ -1726,7 +1777,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     gap_deadline = time.perf_counter() + gap_target
                     while time.perf_counter() < gap_deadline:
                         time.sleep(0.001)
-                    if normal_proc.poll() is not None:
+                    if background_on and normal_proc.poll() is not None:
                         raise HarnessError(
                             "normal_activity.py exited during the "
                             f"{gap_target:g} s gap after the bulk copy "
@@ -1735,15 +1786,19 @@ def run_once(scenario: str, run_no: int, timeout: float,
                         )
 
                 note_alert_before_t_start(db_path, notes)
-                actions_before = len(read_ground_truth_actions(watched))
+                if background_on:
+                    actions_before = len(read_ground_truth_actions(watched))
+                else:
+                    actions_before = None
                 t_start = datetime.now(timezone.utc)
                 row["t_start"] = t_start.isoformat()
                 gap = (t_start - copy_end).total_seconds()
                 notes.append(f"gap_after_copy_s={gap:.6f}")
-                notes.append(
-                    "normal_activity actions before "
-                    f"t_start={actions_before}"
-                )
+                if actions_before is not None:
+                    notes.append(
+                        "normal_activity actions before "
+                        f"t_start={actions_before}"
+                    )
 
                 for index in range(1, attack_files + 1):
                     if index > 1:
