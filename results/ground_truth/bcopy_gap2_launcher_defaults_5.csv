@@ -1,0 +1,6 @@
+timestamp,action,file,details
+2026-11-16T18:41:57,ADD_REPORT,watch\reports\daily_sim_2026_11_16_2024.txt,
+2026-11-16T18:42:04,DELETE_TEMP,watch\scratch_10.tmp,
+2026-11-16T18:42:10,BULK_COPY,watch\bulk_copy_20261116_184210,30 files copied
+2026-11-16T18:42:16,BULK_COPY,watch\bulk_copy_20261116_184216,30 files copied
+2026-11-16T18:42:27,ADD_REPORT,watch\reports\daily_sim_2026_11_16_6848.txt,

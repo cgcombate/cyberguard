@@ -1,0 +1,15 @@
+timestamp,action,file,details
+2026-11-16T19:01:37,APPEND_SALE,watch\sales\sales_2026.csv,Fairtrade Coffee 250g x1
+2026-11-16T19:01:46,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T19:01:54,BULK_COPY,watch\bulk_copy_20261116_190154,30 files copied
+2026-11-16T19:02:00,APPEND_SALE,watch\sales\sales_2026.csv,Organic Apples 1kg x3
+2026-11-16T19:02:03,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T19:02:08,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T19:02:14,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 28->30
+2026-11-16T19:02:18,DELETE_TEMP,watch\scratch_15.tmp,
+2026-11-16T19:02:28,ADD_REPORT,watch\reports\daily_sim_2026_11_16_8110.txt,
+2026-11-16T19:02:32,DELETE_TEMP,watch\scratch_10.tmp,
+2026-11-16T19:02:42,ADD_REPORT,watch\reports\daily_sim_2026_11_16_3083.txt,
+2026-11-16T19:02:50,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T19:02:57,APPEND_SALE,watch\sales\sales_2026.csv,Fresh Baguette x1
+2026-11-16T19:03:02,APPEND_SALE,watch\sales\sales_2026.csv,Fresh Baguette x3

@@ -1,0 +1,5 @@
+timestamp,action,file,details
+2026-11-16T17:48:14,DELETE_TEMP,watch\scratch_14.tmp,
+2026-11-16T17:48:20,ZIP_FOLDER,watch\archive_inventory_20261116_174820.zip,zipped inventory
+2026-11-16T17:48:29,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T17:48:41,ADD_REPORT,watch\reports\daily_sim_2026_11_16_2613.txt,

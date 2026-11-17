@@ -1,0 +1,16 @@
+timestamp,action,file,details
+2026-11-16T17:56:48,ADD_REPORT,watch\reports\daily_sim_2026_11_16_2024.txt,
+2026-11-16T17:56:55,DELETE_TEMP,watch\scratch_10.tmp,
+2026-11-16T17:57:01,BULK_COPY,watch\bulk_copy_20261116_175701,30 files copied
+2026-11-16T17:57:10,BULK_COPY,watch\bulk_copy_20261116_175710,30 files copied
+2026-11-16T17:57:13,ADD_REPORT,watch\reports\daily_sim_2026_11_16_7479.txt,
+2026-11-16T17:57:18,ZIP_FOLDER,watch\archive_inventory_20261116_175718.zip,zipped inventory
+2026-11-16T17:57:27,ZIP_FOLDER,watch\archive_inventory_20261116_175727.zip,zipped inventory
+2026-11-16T17:57:33,ADD_REPORT,watch\reports\daily_sim_2026_11_16_3444.txt,
+2026-11-16T17:57:40,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 13->12
+2026-11-16T17:57:48,BULK_COPY,watch\bulk_copy_20261116_175748,30 files copied
+2026-11-16T17:57:52,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T17:57:55,APPEND_SALE,watch\sales\sales_2026.csv,Fresh Baguette x2
+2026-11-16T17:57:59,ZIP_FOLDER,watch\archive_sales_20261116_175759.zip,zipped sales
+2026-11-16T17:58:04,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T17:58:14,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 28->27

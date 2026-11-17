@@ -1,0 +1,12 @@
+timestamp,action,file,details
+2026-11-16T17:58:32,BULK_COPY,watch\bulk_copy_20261116_175832,30 files copied
+2026-11-16T17:58:43,APPEND_SALE,watch\sales\sales_2026.csv,Free Range Eggs 12 x3
+2026-11-16T17:58:49,ZIP_FOLDER,watch\archive_documents_20261116_175849.zip,zipped documents
+2026-11-16T17:59:00,BULK_COPY,watch\bulk_copy_20261116_175900,30 files copied
+2026-11-16T17:59:07,ADD_REPORT,watch\reports\daily_sim_2026_11_16_1012.txt,
+2026-11-16T17:59:17,ZIP_FOLDER,watch\archive_sales_20261116_175917.zip,zipped sales
+2026-11-16T17:59:25,BULK_COPY,watch\bulk_copy_20261116_175925,30 files copied
+2026-11-16T17:59:33,APPEND_SALE,watch\sales\sales_2026.csv,Fresh Baguette x1
+2026-11-16T17:59:41,ADD_REPORT,watch\reports\daily_sim_2026_11_16_2491.txt,
+2026-11-16T17:59:50,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T18:00:01,APPEND_SALE,watch\sales\sales_2026.csv,Whole Milk 1L x1

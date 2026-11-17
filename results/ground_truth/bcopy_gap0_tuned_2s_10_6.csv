@@ -1,0 +1,5 @@
+timestamp,action,file,details
+2026-11-16T17:33:32,BULK_COPY,watch\bulk_copy_20261116_173332,30 files copied
+2026-11-16T17:33:44,APPEND_SALE,watch\sales\sales_2026.csv,Free Range Eggs 12 x3
+2026-11-16T17:33:49,ZIP_FOLDER,watch\archive_documents_20261116_173349.zip,zipped documents
+2026-11-16T17:34:01,BULK_COPY,watch\bulk_copy_20261116_173400,30 files copied
