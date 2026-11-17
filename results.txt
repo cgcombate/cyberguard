@@ -1,0 +1,368 @@
+CYBERGUARD SME - PROGRESS AND RESULTS REPORT
+(Source material for the Strategic Information Systems Development Plan)
+
+Title: CyberGuard SME: A Ransomware Detection and Automated Backup-Recovery
+       System for Small and Medium Enterprises
+Course: IAS101 Capstone          Target platform: Windows
+Status date: 28 October 2026     Project week: about week 6 of 15
+Project state: WORKING PROTOTYPE. Backend modules built and tested in
+simulation. Dashboard connected to the live API; full verification and the
+Objective 4 measurements are still in progress. This is NOT a complete
+system and the integration is NOT finished.
+
+Items marked [TO FILL] are team details that only the team can supply.
+Items marked (proposed) are plans, not commitments. Items marked (pending)
+have not been measured yet.
+
+======================================================================
+1. PROJECT IDENTIFICATION
+======================================================================
+Team members:      [TO FILL] (3-4 students)
+Adviser / client:  [TO FILL]
+Demonstration business (persona only): "Mercado General Store", a fictional
+                   small store used to make the dashboard wording concrete.
+Original timeline: 15 weeks, sequential, from 22 Sep 2026 to about 4 Jan
+                   2027. The timeline crosses the December break.
+Repository:        [TO FILL] (branch ui-integration; tag
+                   stable-backend-2026-10-28 marks the tested backend)
+
+======================================================================
+2. EXECUTIVE SUMMARY
+======================================================================
+CyberGuard SME is a locally run system that watches a folder for
+ransomware-like behavior, keeps versioned backups, and lets the owner
+respond from a plain-language web dashboard. Detection, backup, restore, a
+command worker, a JSON API, and a shared database are built and passed an
+end-to-end integration test on 28 Oct 2026 using simulated ransomware in an
+isolated folder. The dashboard was rebuilt on 28 Oct to read live data and
+send commands through the API; the team's first run indicated it works,
+but the full browser checklist is still pending.
+
+Remaining work: complete UI verification, optimize and measure the modules
+(Objective 4), polish the launcher and notifications, and write the paper.
+
+======================================================================
+3. PROBLEM AND RATIONALE
+======================================================================
+Ransomware encrypts a victim's files and demands payment. Small and medium
+enterprises often lack a dedicated security team and enterprise tools, yet
+depend on a few computers and files to operate. A system that notices the
+behavior early and keeps recoverable copies lets an SME restore its files
+instead of paying.
+
+Design stance: keep it simple, local, and explainable. Everything runs on
+the protected machine, with no cloud service and no paid dependency.
+(Add cited statistics or sources here: [TO FILL]. None are included
+because none have been verified by the team.)
+
+======================================================================
+4. OBJECTIVES, SCOPE, AND EXCLUSIONS
+======================================================================
+Objectives:
+  1. Identify behavioral indicators for early ransomware detection.
+  2. Provide automated, versioned backups.
+  3. Provide an alert and network-isolation response.
+  4. Measure detection time, false-positive rate, and recovery time.
+
+In scope:  Windows target; simulated ransomware in an isolated lab.
+Out of scope: SIEM integration, non-Windows systems, phishing defenses,
+              real ransomware samples, multi-machine management.
+
+======================================================================
+5. STAKEHOLDERS AND USERS
+======================================================================
+  - Store owner / non-technical manager: reads the dashboard, decides what
+    to do on an alert. Wording is plain and avoids raw technical terms.
+  - IT-capable person (owner's contact or the team in a demo): starts and
+    maintains the system.
+  - Course adviser and panel: evaluate the method, evidence, and honesty
+    of the results.
+
+======================================================================
+6. SYSTEM ARCHITECTURE
+======================================================================
+Everything runs on one machine. Components communicate only through one
+shared SQLite database; none calls another directly. The dashboard is a web
+page served by the local API at http://127.0.0.1:5000/. Closing the
+browser does not stop detection or backups.
+
+Component             File                  Role
+--------------------  --------------------  -------------------------------
+File monitor          file_monitor.py       Watches a folder; flags bursts
+                                            by speed, file-type funneling,
+                                            and write entropy (shipped default:
+                                            10 s window, 15 events)
+Backup agent          backup_agent.py       Incremental versioned snapshots
+                                            on an interval; marks snapshots
+                                            taken during an alert as suspect
+Restore               restore.py            Rebuilds files from a snapshot
+                                                index
+Command worker        command_worker.py     Executes dismiss, restore, and
+                                            disconnect commands
+API                   api.py                Flask JSON API; also serves the
+                                            dashboard (same origin)
+State store           state_store.py        All SQLite code: WAL mode, busy
+                                            timeout, retry on locks
+Dashboard             UI/                   Plain HTML, CSS, JavaScript;
+                                            polls the API every 3 seconds
+Launcher              start_system.py       Starts and supervises the four
+                                            core components; config check
+Shared settings       config.py             Folders, interval, port, limits
+
+Backups are plain folders on local disk (backups/backup_YYYYMMDD_HHMMSS,
+each with index.csv). The database stores only snapshot metadata.
+
+======================================================================
+7. TECHNOLOGY STACK
+======================================================================
+  - Language: Python (3.9 or newer required; tested on 3.11.9)
+  - File watching: watchdog
+  - API: Flask (flask>=3.0 is the only dependency added for integration)
+  - Database: SQLite (WAL mode)
+  - Dashboard: plain HTML, CSS, and JavaScript; no framework, no charting
+    library
+  - Testing: pytest plus custom integration and proof scripts
+  - Tools: Windows PowerShell, Git. A coding agent assisted the
+    implementation; the team checks its output with raw command output and
+    its own counts, because its summaries have overstated results before.
+
+Why no cloud/hosted services: the detector must run where the files are,
+a hosted API would expose restore and disconnect commands (the API has no
+authentication), and the single-machine scope does not need them. Cloud
+storage and remote alerting are future work.
+
+======================================================================
+8. DATA DESIGN (SQLite)
+======================================================================
+  alerts            id, detected_at, folder, event_count, window_seconds,
+                    distinct_extensions, avg_entropy, status
+                    (active / dismissed / resolved), resolved_at
+  snapshots         id, name, created_at, files_copied, total_bytes,
+                    duration_sec, suspect (0/1), source_folder, backup_root
+  commands          id, type, payload, status (pending / running / done /
+                    failed), created_at, completed_at, result_message
+  component_status  component, last_seen, state (heartbeats)
+
+======================================================================
+9. REQUIREMENTS AND CURRENT STATUS
+======================================================================
+Functional requirement                                   Status
+-------------------------------------------------------  -------------------
+Detect ransomware-like bursts in a watched folder        Built; tested in
+                                                         simulation
+One alert per burst (no alert spam)                      Tested (integration
+                                                         test: 1 alert row)
+Versioned incremental backups with index                 Built; tested
+Backup integrity (size check after copy)                 Built; tested
+Mark snapshots taken during an alert as suspect          Tested
+Restore a snapshot to a chosen folder                    Tested (files match)
+Restrict restore targets to an allowed root              Tested (outside
+                                                         root rejected)
+Dismiss an alert from the dashboard                      Tested through the
+                                                         API and worker
+Network disconnect                                       SIMULATED only
+Dashboard with live status, alerts, backups, history     Built; first run OK;
+                                                         full check pending
+Detect when protection stops (stale monitor heartbeat)   Rule built; the 15 s
+                                                         case not yet
+                                                         demonstrated
+Windows desktop notifications                            Not started
+Real network isolation with failsafes                    Not started
+
+Non-functional requirement                               Status / evidence
+-------------------------------------------------------  -------------------
+Reliability under concurrent writers                     Two writers, 50 + 50
+                                                         alerts: no "database
+                                                         is locked" errors
+Detection not stalled by database writes                 Tested (see 11)
+Security: API bound to 127.0.0.1 only                    In place
+Security: authentication                                 NOT implemented
+Usability: plain language, no raw technical terms        In place in the new
+                                                         dashboard
+Portability: no hardcoded paths                          Paths derive from
+                                                         config.py; clean-
+                                                         machine test pending
+
+======================================================================
+10. DEVELOPMENT METHOD AND SCHEDULE
+======================================================================
+Method: iterative build, test, and fix, with each bug recorded and
+regression-tested. Original plan was sequential over 15 weeks.
+
+Completed so far (weeks 1-6):
+  - Simulated behavior and detector
+  - Backup and restore modules
+  - Integration layer (database, API, worker, launcher)
+  - Dashboard connected to the live API
+
+Proposed remaining schedule (to be confirmed with the adviser):
+  Weeks 6-7    Verify dashboard with the full browser checklist; fix
+               findings; commit and tag a verified version
+  Weeks 8-9    Optimized modules: re-measure detection with --db and
+               harder attacks; false-positive test; recovery and backup
+               timing at several data sizes
+  Week 10      Launcher polish, Windows notifications, demo rehearsal,
+               paper draft
+  Weeks 11-15  December break buffer; finish paper, final run on a second
+               machine, presentation
+
+======================================================================
+11. TESTING AND QUALITY EVIDENCE
+======================================================================
+Integration test, 28 Oct 2026 (raw output saved in results/):
+  - One simulated attack: exactly 1 alert row (9 file changes in 2 s, 2
+    file types, average entropy 7.506). That test ran the monitor with
+    --window 2 --event-threshold 8, not the shipped defaults.
+  - Backup during the alert: snapshot suspect=1
+  - Dismiss through the API: command pending -> done; alert dismissed
+  - Backup after dismissal: snapshot suspect=0
+  - Restore through the command path: 3 files restored, 0 failed,
+    verification "all files match snapshot"
+  - Disconnect: simulated; no network change made
+  - Original tests without --db: 24 passed (three test files)
+  - Concurrent writers: no lock errors
+
+Focused proofs, 23 Oct 2026 status report:
+  - Waiting writer succeeded after a 3 s lock; a longer lock raised a clean
+    error
+  - Burst dedupe: sustained attack = 1 row; bursts 60 s apart = 2 rows;
+    bursts 10 s apart = 1 row (cooldown)
+  - Hot-path cost: tracker evaluation 82.8 microseconds; enqueue 115.8
+    microseconds; with the database locked for 5 s, a synchronous insert
+    stalled 5.10 s but the queued insert took 36.1 microseconds
+  - Restore path validation: inside root accepted, outside root rejected
+
+Test counts: the 23 Oct report lists 25 passed for the full suite; the 28
+Oct run shows 24 passed for three test files. Re-run "python -m pytest -q"
+and record the current count.
+
+Dashboard: logic was checked in a simulated browser with sample data (17
+of 17 checks passed: status rules, in-place updates, restore modal, one
+command per click). This is not a real-browser result.
+
+Bugs found and fixed through testing (use in the methodology section):
+  1. Rename race: entropy was read from the old path; now read from the
+     new path on rename events
+  2. Window dilution: in early tests a 5 s window missed the attack and
+     2 s worked
+  3. Snapshot name collision: added a counter suffix
+  4. Silent truncation during copy: added a post-copy size check
+  5. A stress test that never reached the race window: fixed with
+     --test-copy-delay
+  6. Dashboard: constant re-rendering, a render crash that stopped other
+     pages, a missing function, and an unusable restore dropdown; all
+     addressed in the rebuilt dashboard
+
+======================================================================
+12. EVALUATION PLAN AND SUCCESS MEASURES (Objective 4)
+======================================================================
+Method: repeat each measurement about 10 times; report median and range;
+record machine specs (CPU, RAM, disk type, Windows, Python, antivirus).
+
+Measure                  Method                              Result
+-----------------------  ----------------------------------  --------------
+Detection time           Attack start to alert detected_at,  (pending)
+                         with --db, harder attacks
+False-positive rate      normal_activity.py (including       (pending)
+                         --benign-heavy), compared with its
+                         ground-truth CSV
+Recovery time            Restore snapshots of several sizes  (pending)
+Backup time              duration_sec per snapshot           (pending)
+
+Preliminary only: first detection latency of 0.2 s on a naive simulated
+attack, measured before --db existed. It must be re-measured; do not
+report it as a final result.
+
+[TO FILL] Success criteria the team commits to (for example a target
+maximum detection time or false-positive rate), once the first
+measurements show what is realistic.
+
+======================================================================
+13. RISKS AND MITIGATIONS
+======================================================================
+Risk                                  Impact              Mitigation
+------------------------------------  ------------------  ----------------
+Time: 9 weeks left, December break    Unfinished          Prioritize
+                                      measurements/paper  verification and
+                                                          Objective 4;
+                                                          park extras
+Agent overstates results              False claims        Raw output;
+                                                          own counts
+Dashboard regressions                 Broken demo         Commit in steps;
+                                                          tags; browser
+                                                          checklist
+Detection misses slower attacks       Weak results        Test harder
+                                                          attacks; report
+                                                          honestly
+False positives on compressed files   Alert fatigue       Benign-heavy
+                                                          test; state limit
+Backups on the same machine           Backups also        State as
+                                      encrypted           limitation;
+                                                          propose external
+                                                          copy
+Antivirus flags the simulator or any  Demo interruption   Test early;
+packaged exe                                              document; do not
+                                                          disable silently
+Real disconnect locks out the         Lost demo access    Simulated by
+machine                                                   default; opt-in
+Leftover .locked files in the         Contaminated        Launcher baseline
+watched folder                        baseline snapshot   check; clean
+                                                          before runs
+Works only on the team's laptop       Demo failure        Clean-clone test
+                                                          on a second
+                                                          machine
+
+======================================================================
+14. RESOURCES AND COST
+======================================================================
+  - People: 3-4 students; adviser [TO FILL]
+  - Hardware: Windows development laptops; a second Windows machine for
+    the portability test (proposed)
+  - Software: open-source libraries; no paid services or cloud accounts in
+    the current design. Cost estimate: [TO FILL]
+
+======================================================================
+15. IMPLEMENTATION AND DEPLOYMENT PLAN
+======================================================================
+  1. Install Python, clone the repository, create a virtual environment,
+     install requirements.txt
+  2. Set folders and interval in config.py
+  3. Run start_system.py; the dashboard opens at http://127.0.0.1:5000/
+  4. Train the owner on three actions: false alarm, restore files, and
+     (when real isolation exists) disconnect
+  5. Production use would add authentication, off-machine backup storage,
+     Windows notifications, and real isolation with failsafes. These are
+     not part of the current prototype.
+Validation environment: isolated lab, simulated ransomware only. Never run
+tests against real malware or on a machine with data you cannot lose.
+
+======================================================================
+16. KNOWN LIMITATIONS (to state in the paper)
+======================================================================
+  - File-level detection only; ransomware-style behavior only (no
+    trojans, spyware, miners, or fileless malware)
+  - No process attribution
+  - Entropy flags compressed files (zip, jpg, xlsx, pdf)
+  - The 30 s cooldown can suppress a second attack
+  - No API authentication; malware on the same machine could reach the
+    local API and database
+  - Backups stored on the same machine can be damaged by ransomware
+  - Real network disconnect not verified
+  - Single machine, Windows only
+  - Simulation-based validation only
+
+======================================================================
+17. FUTURE WORK
+======================================================================
+Process attribution (psutil); trained classifier; shadow-copy deletion
+check; network check; authentication; off-machine or offline backup
+storage; Windows desktop notifications; real network isolation with
+failsafes; multi-machine management; packaging as an executable.
+
+======================================================================
+18. HOW TO PRESENT THIS
+======================================================================
+  - "Working prototype modules (backend engine) plus separate test
+    modules; dashboard connected to the live API and being verified."
+  - Do not say "complete system" or "integration complete."
+  - Report 0.2 s detection latency only as preliminary.

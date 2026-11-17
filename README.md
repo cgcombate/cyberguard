@@ -342,6 +342,15 @@ Results table to fill in:
 
 `measure_detection.py` runs `file_monitor.py` against a fresh temporary watched folder, temporary database, and fresh monitor process for each run, so the alert latch and cooldown do not carry over. It does not touch the repository's `test folder` or `cyberguard_demo.db`. It writes `results/detection_smoke_<timestamp>.csv` and a matching `.md` file.
 
+The benign-heavy and bulk-copy families also leave evidence behind before the temporary folder is deleted:
+
+| Output | When | Contents |
+|---|---|---|
+| `results/ground_truth/<scenario>_<config>_<run>.csv` | Rows where `normal_activity.py` ran | A copy of the simulator's `activity_ground_truth.csv`. Quiet variants (`bcopyq_gap0`, `bcopy1q_gap0`) have none. |
+| `results/monitor_logs/<scenario>_<config>_<run>.log` | `benign_heavy_attack*`, `bcopy*`, `bcopy_long_gap*` | The monitor's stdout for that run. |
+
+`<config>` is `tuned_2s_10` or `launcher_defaults`. Existing files are never overwritten: a numeric suffix (`_2`, `_3`, …) is added when the name is taken.
+
 The harness's default tuned configuration is `--window 2 --event-threshold 10 --entropy-threshold 7.5 --max-extensions 3`; this is not the shipped detector default. `--launcher-defaults` omits those four detection flags so `file_monitor.py` uses its own argparse defaults (`window=10`, `event_threshold=15`, `entropy_threshold=7.5`, `max_extensions=3`), matching `start_system.py`; the harness still adds a temporary `--log` path so the repository's `activity_log.csv` is not written.
 
 Attack scenarios (`expected_alert=yes`; outcome `HIT` or `MISS`):
@@ -354,6 +363,14 @@ Attack scenarios (`expected_alert=yes`; outcome `HIT` or `MISS`):
 | `no_rename` | 20 files, 0.05 s apart, overwritten in place with no rename. |
 | `mixed_types` | 20 files whose extensions cycle `.txt`, `.docx`, `.xlsx`, `.pdf`, `.jpg`; then renamed to `.locked`. |
 | `with_noise` | `naive` attack while a background thread edits 10 separate noise files every 0.1 s with low-entropy data, starting 2 s before `t_start` and stopping when the attack ends. |
+| `benign_heavy_attack`, `benign_heavy_attack_gap0` / `_gap2` / `_gap5` / `_gap12` | `normal_activity.py --benign-heavy` (seed `42 + run_no`, delays 3–12 s) runs as background noise, and the naive 20-file attack starts 0 / 2 / 5 / 12 s after the simulator's first `BULK_COPY` row, with the simulator still running. `benign_heavy_attack` is an alias for `gap0`. |
+| `bcopy_gap0` / `_gap2` / `_gap5` / `_gap12` | Harness-controlled benign bulk copy with no `BULK_COPY` row required: with the simulator running, the harness waits 10 s, then copies 30 deterministic low-entropy 4 KB files (`.csv`, `.txt`, `.json` cycling, `random.Random(1000 + run_no)`) into `watch/bulk_copy_<run>/` 0.01 s apart. The naive 20-file attack starts 0 / 2 / 5 / 12 s after `copy_end`. |
+| `bcopy1_gap0` | Copy of `bcopy_gap0` with one change: all 30 staged files use `.csv` (one extension instead of three). The note records `copy_extensions=.csv background=on`. |
+| `bcopyq_gap0` | Copy of `bcopy_gap0` with one change: `normal_activity.py` is not started, so the background is quiet. The note records `copy_extensions=.csv,.txt,.json background=off`; no ground-truth CSV is copied. |
+| `bcopy1q_gap0` | Both changes: `.csv`-only staging and a quiet background. The note records `copy_extensions=.csv background=off`. |
+| `bcopy_long_gap0` / `_gap5` | Same bulk copy and flow, but the naive attack is 200 files at 0.05 s apart (`total_attack_files=200`), and the row also fills `alert_at_attack_end` and the `files_lost_*` columns. |
+
+The `benign_heavy_*` and `bcopy_*` attacks are deliberately hard: a `MISS` is a valid detector result there, not a harness failure.
 
 Control scenarios (`expected_alert=no`; outcome `CORRECT_NONE` or `FALSE_ALARM`):
 
@@ -362,6 +379,7 @@ Control scenarios (`expected_alert=no`; outcome `CORRECT_NONE` or `FALSE_ALARM`)
 | `idle` | No activity for 10 s. |
 | `normal_only` | 60 s of benign edits: one of the 10 benign notes is rewritten every 1.0–3.0 s with low-entropy text, using `random.Random(42 + run_no)`, then a 5 s wait. |
 | `compressed_bulk` | After the precreate wait, creates 20 new `photo_01.jpg` … `photo_20.jpg` files, 0.05 s apart, each filled with `os.urandom(8192)` and written directly with no rename. This is a stand-in for already-compressed data; the note says `stand-in: random bytes`. |
+| `benign_heavy_only` | 90 s of `normal_activity.py --benign-heavy` (seed `42 + run_no`), then the simulator is stopped and a 5 s wait follows. Needs at least 5 logged actions and no `SKIPPED` row, otherwise the row is a `HARNESS_ERROR`. |
 
 Outcome meanings:
 
@@ -383,9 +401,22 @@ CSV columns:
 | Timing | `t_start`, `detected_at`, `latency_s`, `latency_excl_retry_s`, `attack_interval_s` | `attack_interval_s` is blank for controls. Control latency columns are blank. |
 | Detection | `outcome`, `event_count`, `avg_entropy`, `distinct_extensions`, `files_affected_at_detection`, `total_attack_files` | `event_count`, `avg_entropy`, `distinct_extensions`, and `files_affected_at_detection` are blank when no alert occurs. `total_attack_files` is the planned attack file count (0 for controls). |
 | Retry accounting | `retries`, `retries_before_t_start`, `retries_before_detection`, `retry_sleep_before_detection_s` | `retries_before_t_start` counts retries before the measured interval; `retries_before_detection` and the sleep total cover `t_start` → `detected_at`. |
-| Notes | `note` | Includes outcome details, `false_alarm_after_s`, `stand-in: random bytes`, and any negative-latency warning. |
+| Notes | `note` | Includes outcome details, `false_alarm_after_s`, `stand-in: random bytes`, the gap and evidence paths for the benign-heavy/bulk-copy families, and any negative-latency warning. |
 
 `latency_excl_retry_s` subtracts retry sleeps that occurred between `t_start` and `detected_at`. If that subtraction would produce a negative value, the column is left blank and the note records `NEGATIVE excl-retry latency: harness bug`.
+
+Notes in the bulk-copy and benign-heavy families also carry:
+
+| Field | Meaning |
+|---|---|
+| `copy_extensions=<list>` | Extension set used for the 30 staged files: `.csv,.txt,.json` (default) or `.csv`. Present on `bcopy1_gap0`, `bcopyq_gap0`, `bcopy1q_gap0`. |
+| `background=on` / `background=off` | Whether `normal_activity.py` was started. `off` rows also say `normal_activity not started (quiet background)` and have no `ground_truth=` entry. |
+| `gap_target_s` / `gap_after_copy_s` / `gap_after_bulk_copy_s` | Planned gap and the measured `copy_end` (or first `BULK_COPY` row) → `t_start` delay. |
+| `normal_activity actions before t_start=<n>` | Ground-truth rows logged before the attack (omitted on quiet variants). |
+| `ground_truth=<path> rows=<n>` | Copied ground-truth CSV and its data-row count. |
+| `monitor_log=<path> bytes=<n>` | Copied monitor stdout log. |
+
+A `PRE_ATTACK_ALERT` outcome means an alert already existed at `t_start`; the row keeps `detected_at`, leaves `latency_s` blank, and says so in the note.
 
 Usage examples:
 
@@ -393,11 +424,17 @@ Usage examples:
 # Fast control smoke: one run per control
 python measure_detection.py --runs 1 --scenarios idle,normal_only,compressed_bulk
 
-# All attack scenarios, three runs each
+# Core attack shapes, three runs each
 python measure_detection.py --runs 3 --scenarios naive,slow_250ms,slow_500ms,slow_1000ms,few_files,no_rename,mixed_types,with_noise
 
 # Compare with file_monitor.py's own defaults (what start_system.py uses)
 python measure_detection.py --runs 1 --launcher-defaults --scenarios naive,normal_only,compressed_bulk
+
+# Bulk-copy variants: extension count and quiet background, two runs each
+python measure_detection.py --runs 2 --scenarios bcopy1_gap0,bcopyq_gap0,bcopy1q_gap0
+
+# Same variants with the launcher's detector defaults
+python measure_detection.py --runs 2 --launcher-defaults --scenarios bcopy1_gap0,bcopyq_gap0,bcopy1q_gap0
 
 # Tune the window and threshold, and allow more time for ready/alert polling
 python measure_detection.py --runs 3 --scenarios naive,slow_500ms --window 2 --event-threshold 10 --timeout 20
