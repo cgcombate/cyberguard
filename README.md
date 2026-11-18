@@ -54,9 +54,12 @@ command_worker.py ┘   (state_store.py)    └── reads/writes only the data
 
 | Package | Version | Used by | Notes |
 |---|---|---|---|
-| `watchdog` | `>=4.0.0` (tested `6.0.0`) | `file_monitor.py` | Filesystem events. |
+| `watchdog` | `>=4.0.0` (tested `7.1.0`) | `file_monitor.py` | Filesystem events. |
 | `flask` | `>=3.0` (tested `3.1.3`) | `api.py` | JSON API and dashboard hosting. |
-| `pytest` | `>=8.0` (tested `9.1.1`) | Test suite only | Not needed to run the system. |
+| `pytest` | `>=8.0` (tested `9.2.0`) | Test suite only | Not needed to run the system. |
+| `windows-toasts` | `==1.3.1` (pinned) | `notifier.py` | Native Windows desktop notifications. |
+
+Versions verified in a fresh clone on 17 Nov 2026.
 
 Everything else is the Python standard library (`sqlite3`, `subprocess`, `urllib`, etc.). Windows' built-in `netsh` is used to list network adapters. No Node.js, database server, or cloud service is required.
 
@@ -78,13 +81,17 @@ These steps assume PowerShell and the project at `C:\cyberguard`. Replace the pa
 ### 4.0 Quick start (Python already installed)
 
 ```powershell
-git clone <repo-url> C:\cyberguard
+git clone "PASTE_REPO_URL_HERE" C:\cyberguard
 cd C:\cyberguard
-py -3.11 -m venv .venv   # or py -3.12 / python, depending on what is installed
+py -0p                       # lists installed Pythons. If this fails, install Python from python.org first (section 4.1)
+py -3.11 -m venv .venv       # use a version listed above (3.9 or newer)
+.\.venv\Scripts\python.exe --version
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe seed_demo_data.py
 .\.venv\Scripts\python.exe start_system.py
 ```
+
+Replace the quoted URL with your repository URL. If a command prints 'Python was not found', see section 4.1.
 
 The rest of this section explains each step and how to verify it.
 
@@ -98,7 +105,7 @@ The rest of this section explains each step and how to verify it.
    py -m pip --version
    ```
 
-   If `py` is unavailable, use `python`. If `python` opens the Microsoft Store instead, install Python from python.org or use `py -3.11`.
+   On a fresh Windows machine, typing `python` often runs a Microsoft Store shortcut instead of a real Python. The symptom is: `Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.` Install Python from python.org (tick Add python.exe to PATH), then use `py -3.11`, or turn off the `python.exe` and `python3.exe` app execution aliases in Settings. If creating the virtual environment fails, every later command that starts with `.\.venv\Scripts\python.exe` fails with 'The term ... is not recognized'. That is a follow-on error; fix the first failure.
 
 3. Get the project:
 
@@ -159,7 +166,7 @@ Demo mode (seeds demo files and starts background normal activity):
 .\.venv\Scripts\python.exe start_system.py --demo
 ```
 
-A successful start prints the config summary, **Config validation passed**, starts `api`, `worker`, `monitor`, and `backup`, waits for **API is ready**, and opens **http://127.0.0.1:5000/**. Press **Ctrl+C** to stop everything.
+A successful start prints the config summary, **Config validation passed**, starts `api`, `worker`, `monitor`, `backup`, and `notifier`, waits for **API is ready**, and opens **http://127.0.0.1:5000/**. Press **Ctrl+C** to stop everything.
 
 Check the API from a second PowerShell window:
 
@@ -167,7 +174,7 @@ Check the API from a second PowerShell window:
 Invoke-RestMethod http://127.0.0.1:5000/api/status | ConvertTo-Json -Depth 5
 ```
 
-Expect `active_alerts` to be `0`, the four components to have recent `last_seen` values, and the dashboard to show **Protected**. The first backup runs immediately and appears in `backups/` within a few seconds; later snapshots run every `BACKUP_INTERVAL_MINUTES` (5 minutes by default). Each component writes its own log in the project folder: `api.log`, `worker.log`, `monitor.log`, and `backup.log`.
+Expect `active_alerts` to be `0`, the four components to have recent `last_seen` values, and the dashboard to show **Protected**. The first backup runs immediately and appears in `backups/` within a few seconds; later snapshots run every `BACKUP_INTERVAL_MINUTES` (5 minutes by default). Each component writes its own log in the project folder: `api.log`, `worker.log`, `monitor.log`, `backup.log`, and `notifier.log`.
 
 To stop cleanly, press **Ctrl+C** once and wait for **All components stopped**. Then confirm port 5000 is free:
 
@@ -225,13 +232,13 @@ The main system (`start_system.py` and all four components) has no hardcoded abs
 From the project folder, with the virtual environment created (section 4):
 
 ```powershell
-.\.venv\Scripts\python.exe start_system.py          # API, command worker, file monitor, backup agent
+.\.venv\Scripts\python.exe start_system.py          # API, command worker, file monitor, backup agent, notifier
 .\.venv\Scripts\python.exe start_system.py --demo   # also seeds demo files and runs background "normal activity"
 ```
 
 If the venv is activated, plain `python start_system.py` works too. Do not run the system with a different system-wide Python unless it has the packages from `requirements.txt`.
 
-The launcher validates `config.py`, starts the components, opens the dashboard at **http://127.0.0.1:5000/**, and restarts a crashed component up to 5 times. Each component writes its own log (`api.log`, `worker.log`, `monitor.log`, `backup.log`). Press **Ctrl+C** to stop everything.
+The launcher validates `config.py`, starts the components, opens the dashboard at **http://127.0.0.1:5000/**, and restarts a crashed component up to 5 times. Each component writes its own log (`api.log`, `worker.log`, `monitor.log`, `backup.log`, `notifier.log`). Press **Ctrl+C** to stop everything.
 
 The watched folder must exist before the launcher's config validation. Run `seed_demo_data.py` or create `test folder` first (section 4.3). `--demo` seeds files into that folder, but it does not create the folder before validation.
 
@@ -284,7 +291,7 @@ python test_integration.py 2>&1 | Tee-Object results\integration_run.txt
 python test_proofs.py       2>&1 | Tee-Object results\proofs_run.txt
 ```
 
-No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. On the original machine the suite reports **25 passed** (this includes tests under `test_artifacts/`); a fresh clone without `test_artifacts/` collects fewer.
+No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. In a fresh clone (without test_artifacts/), pytest runs 8 tests and all 8 pass (verified 17 Nov 2026). Do not compare with older counts that included test_artifacts/.
 
 `test_integration.py` requires `test_artifacts/simulate_test_activity.py` and both scripted test files currently hardcode the original project path. See section 4.6 before running them on another machine.
 
@@ -451,7 +458,8 @@ Use `--keep-temp` to keep each run's temporary folder and database for debugging
 | Symptom | Likely cause and fix |
 |---|---|
 | `ModuleNotFoundError: flask` or `watchdog` | The wrong Python was used. Run `.\.venv\Scripts\python.exe start_system.py`, or activate `.venv` first. |
-| `python` opens the Microsoft Store | The Windows Store alias is intercepting it. Install Python from python.org or use `py -3.11`. |
+| `Python was not found; run without arguments to install from the Microsoft Store...` | `python` is the Windows Store shortcut, so no venv is created. Install Python from python.org, run `py -0p` to see what is installed, and use `py -3.11 -m venv .venv`. |
+| `The term '.\.venv\Scripts\python.exe' is not recognized` | The virtual environment was not created (see the row above). Fix the `venv` step first, then repeat the install and test commands. |
 | `Activate.ps1 cannot be loaded` | PowerShell execution policy. Call `.\.venv\Scripts\python.exe` directly, or run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first. |
 | Launcher aborts with a config error | Watched folder missing, port 5000 in use, or backup folder inside the watched folder. Run `seed_demo_data.py` to create `test folder`, or fix `config.py`. |
 | `test_integration.py` cannot find the simulator | `test_artifacts/` is gitignored. Copy it from the original machine. |
@@ -486,6 +494,11 @@ seed_demo_data.py    demo folder seeder       reset_demo.py     clean baseline r
 requirements.txt     Python dependencies      UI/               dashboard (HTML/CSS/JS)
 test_integration.py  end-to-end test          test_proofs.py    focused acceptance proofs
 measure_detection.py detection-latency harness
+normal_activity.py   demo background activity  notifier.py       Windows toast notifications
+summarize_detection.py  summary generator      run_rename_cases.py  rename-case test harness
+test_api.py          API tests                test_notifier.py  notifier tests
+README.md            project documentation    .gitignore        ignored local/generated files
+results.txt          saved raw test summary
 results/             saved raw test outputs
 test_artifacts/      local-only simulators and extra tests (gitignored; copy separately)
 ```
