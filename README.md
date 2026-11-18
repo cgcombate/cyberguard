@@ -81,7 +81,7 @@ These steps assume PowerShell and the project at `C:\cyberguard`. Replace the pa
 ### 4.0 Quick start (Python already installed)
 
 ```powershell
-git clone "PASTE_REPO_URL_HERE" C:\cyberguard
+git clone -b ui-integration "PASTE_REPO_URL_HERE" C:\cyberguard
 cd C:\cyberguard
 py -0p                       # lists installed Pythons. If this fails, install Python from python.org first (section 4.1)
 py -3.11 -m venv .venv       # use a version listed above (3.9 or newer)
@@ -92,6 +92,16 @@ py -3.11 -m venv .venv       # use a version listed above (3.9 or newer)
 ```
 
 Replace the quoted URL with your repository URL. If a command prints 'Python was not found', see section 4.1.
+
+> **Branch note.** `simulate_attack.py` (the demo attack simulator) lives on the `ui-integration` branch. If you cloned `master` instead, run `git fetch origin` and `git switch ui-integration` before the demo. `test_artifacts/` is not needed for the demo.
+
+With the system running, the attack step is:
+
+```powershell
+.\.venv\Scripts\python.exe simulate_attack.py "test folder" --yes --db cyberguard_demo.db
+```
+
+The full walkthrough (alert, snapshot, false alarm, restore) is in section 7.2, and the tool's options are in section 7.5.
 
 The rest of this section explains each step and how to verify it.
 
