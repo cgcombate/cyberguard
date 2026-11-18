@@ -70,7 +70,7 @@ The repository intentionally excludes generated and local files (see `.gitignore
 - `test folder/` is the watched demo folder. Create it or run `seed_demo_data.py` (section 4.3).
 - `backups/` is created by the backup agent.
 - `adapters.json` is written by the command worker.
-- `test_artifacts/` contains the attack simulators and extra tests. Copy it from the original machine if you want the manual attack test or `test_integration.py`.
+- `test_artifacts/` contains extra test scripts and fixtures. Copy it from the original machine only if you want `test_integration.py` or the backup simulators there; the manual attack simulator is tracked as `simulate_attack.py` (section 7.5).
 
 Do not copy `.venv/`, `*.db`, or logs between machines. Rebuild the environment and start with a clean database.
 
@@ -301,11 +301,11 @@ No `pytest.ini` is required; the tests add the project folder to `sys.path` them
 
 1. Start with a clean watched folder (no `.locked` files). Run `python start_system.py`.
 2. **Baseline.** Open the dashboard, press **Ctrl+F5**, open **F12 → Console**. Expect **Protected** and no red errors. Leave Backups open for a minute: no flicker, no duplicate rows.
-3. **Attack.** In a second terminal (this requires `test_artifacts/`; see section 4.6):
+3. **Attack.** In a second terminal:
    ```powershell
-   python test_artifacts\simulate_test_activity.py "test folder" --yes --delay 0.05
+   .\.venv\Scripts\python.exe simulate_attack.py "test folder" --yes --db cyberguard_demo.db
    ```
-   Expect a red **Active alert** within about 3 seconds and a toast. This script creates 20 files and renames them to `.locked`, so clean the folder afterwards.
+   Expect a red **Active alert** within about 3 seconds and a toast. The script prints `ALERT CONFIRMED` when the monitor has recorded the alert. It creates 20 files and renames them to `.locked`, so clean the folder afterwards with `--cleanup-only` (or `python reset_demo.py`).
 4. **Suspect snapshot.** Wait for the next backup (up to 5 minutes). Expect it marked **Possibly affected**.
 5. **False alarm.** On Alerts, click **This is a false alarm**, confirm. Notifications should show **Done**; active alerts return to 0. If it shows **Failed**, the worker's message explains why.
 6. **Clean snapshot.** After dismissal, the next backup should not be marked possibly affected.
@@ -451,6 +451,21 @@ Use `--keep-temp` to keep each run's temporary folder and database for debugging
 
 ### 7.5 Other test tools
 
+`simulate_attack.py` (project root, tracked in git) is the attack simulator for demos and manual detection tests. It writes random, high-entropy files at a chosen rate and renames them to `.locked`, with defaults aimed at the tuned detector (`--window 2 --event-threshold 10`): 20 files, 0.04 s apart, 4 KiB each. It only creates and deletes its own `attack_*` files, prints whether the shape can reach the preset thresholds, and can confirm the alert in the database:
+
+```powershell
+# tuned detector (2 s / 10 events); waits for the alert and prints it
+.\.venv\Scripts\python.exe simulate_attack.py "test folder" --yes --db cyberguard_demo.db
+
+# shipped detector defaults (10 s / 15 events)
+.\.venv\Scripts\python.exe simulate_attack.py "test folder" --yes --preset defaults
+
+# remove the junk files afterwards
+.\.venv\Scripts\python.exe simulate_attack.py "test folder" --cleanup-only
+```
+
+Use `--files`, `--interval`, `--size`, `--extensions`, and `--no-rename` to change the attack shape. With `--db`, the script exits 0 when a new alert appears and 2 when it does not, which makes it usable in scripts.
+
 `test_artifacts\simulate_backup_test.py`, `test_artifacts\simulate_backup_stress.py` (use `--test-copy-delay` to hit the copy-race window), `normal_activity.py`, `seed_demo_data.py`, `reset_demo.py`. Run any of them with `--help` for options. The `test_artifacts/` scripts are gitignored and must be copied from the original machine.
 
 ## 8. Troubleshooting
@@ -494,6 +509,7 @@ seed_demo_data.py    demo folder seeder       reset_demo.py     clean baseline r
 requirements.txt     Python dependencies      UI/               dashboard (HTML/CSS/JS)
 test_integration.py  end-to-end test          test_proofs.py    focused acceptance proofs
 measure_detection.py detection-latency harness
+simulate_attack.py   manual attack simulator (tracked; section 7.5)
 normal_activity.py   demo background activity  notifier.py       Windows toast notifications
 summarize_detection.py  summary generator      run_rename_cases.py  rename-case test harness
 test_api.py          API tests                test_notifier.py  notifier tests

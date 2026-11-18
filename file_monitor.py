@@ -9,7 +9,7 @@ This is the "File activity monitor" + first version of the "Detection
 engine" from the architecture diagram. The SuspicionTracker below is kept
 simple on purpose - it is only the starting point of the detection logic
 for Objective 1, not the final version. The right thresholds come from
-testing with our own simulated attacks (see simulate_test_activity.py)
+testing with our own simulated attacks (see simulate_attack.py)
 and adjusting the --event-threshold / --entropy-threshold values.
 
 How to use:
