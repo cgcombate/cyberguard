@@ -115,7 +115,8 @@ each with index.csv). The database stores only snapshot metadata.
 ======================================================================
 7. TECHNOLOGY STACK
 ======================================================================
-  - Language: Python (3.9 or newer required; tested on 3.11.9)
+  - Language: Python 3.11 required (3.15 fails installing windows-toasts);
+    tested on 3.11.9
   - File watching: watchdog
   - API: Flask (flask>=3.0 is the only dependency added for integration)
   - Database: SQLite (WAL mode)
@@ -266,7 +267,7 @@ Detection time           Attack start to alert detected_at,  (pending)
 False-positive rate      normal_activity.py (including       (pending)
                          --benign-heavy), compared with its
                          ground-truth CSV
-Recovery time            Restore snapshots of several sizes  (pending)
+Recovery time            Restore snapshots of several sizes  Measured; see 19
 Backup time              duration_sec per snapshot           (pending)
 
 Preliminary only: first detection latency of 0.2 s on a naive simulated
@@ -366,3 +367,96 @@ failsafes; multi-machine management; packaging as an executable.
     modules; dashboard connected to the live API and being verified."
   - Do not say "complete system" or "integration complete."
   - Report 0.2 s detection latency only as preliminary.
+
+======================================================================
+19. RECOVERY RESULTS (RQ2), 20 NOV 2026
+======================================================================
+Method: measure_recovery.py, 10 runs per scenario, each run against a
+fresh temporary watched folder, snapshot store, and database. Machine:
+AMD Ryzen 5 4600G, 15.37 GB RAM, Windows 11 build 26200, Python 3.11.9.
+Other applications were running during the measurement. Times are wall
+seconds. Every number below comes from the named CSV; regenerate the
+tables with tools/summarize_recovery.py (also writes
+results/recovery_summary.md).
+
+Main scenarios
+Source: results/recovery_20261120_101210.csv
+backup_agent.py 82017694c846
+
+Scenario    Files  Size  Runs  Snapshot median (range)  Restore median (range)
+----------  -----  ----  ----  -----------------------  ----------------------
+files10        10  10KB    10  0.073 (0.062-0.096)      0.080 (0.053-0.102)
+files100      100  10KB    10  0.603 (0.512-0.757)      0.763 (0.685-0.926)
+files1000    1000  10KB    10  7.110 (6.681-7.685)      7.931 (6.934-8.814)
+big100        100   1MB    10  0.824 (0.733-0.936)      0.970 (0.908-1.272)
+
+Integrity counters, constant across the 10 runs
+Source: results/recovery_20261120_101210.csv
+
+Scenario    Restored    Lost vs pre-attack  Size-only  .locked  Copy
+            hash match                      match      left     warnings
+----------  ----------  ------------------  ---------  -------  ------
+files10     10/10       1 (expected 1)      9/10       10       0
+files100    100/100     10 (expected 10)    95/100     100      0
+files1000   1000/1000   100 (expected 100)  950/1000   1000     0
+big100      100/100     10 (expected 10)    95/100     100      0
+
+Restore was correct in every run: each restored SHA-256 equalled the
+snapshot-time SHA-256. Lost vs pre-attack is the number of files edited
+after the snapshot; restore reverts them by design. Size-only match is
+lower because some in-place edits kept the original size.
+
+Incremental chain
+Source: results/recovery_extra_20261120_111328.csv (chain100 rows)
+backup_agent.py 82017694c846
+
+Runs  Copies (b1/b2/b3)  Snapshots  Latest vs state2  PIT vs state1
+----  -----------------  ---------  ----------------  -------------
+10    100/10/10          3          100/100           100/100
+
+Snapshot 2 contained only changed files: true (10 runs).
+Backup medians b1/b2/b3 (range): 1.317 (1.206-1.832) /
+0.704 (0.572-1.025) / 0.691 (0.632-0.947) s.
+Latest restore median (range): 0.722 (0.670-0.970) s.
+Point-in-time restore median (range): 0.774 (0.695-1.075) s.
+The extra CSV has no snapshot_duration_s column, so backup wall times
+are reported instead.
+
+Locked files during backup 2
+Baseline source: results/recovery_extra_20261120_111328.csv (lock100)
+Post-fix source: results/recovery_extra_20261120_114640.csv
+
+Build      Agent         Runs  b1/b2  Snaps  Warn  Restored  Old/New  New  Rep
+---------  ------------  ----  -----  -----  ----  --------  -------  ---  ---
+Baseline   82017694c846  10    100/5  2      10    100 (0)   5 / 0    f/0  f
+Post-fix   bcb2ab771d21  10    100/5  2      10    100 (0)   5 / 0    f/0  f
+
+Legend: b1/b2 = files copied by backup 1/2; Snaps = snapshot count;
+Warn = backup 2 copy warnings; Restored (failed); Old/New = locked edited
+restored as snapshot-1 version / current version; New = locked new files
+in any snapshot / restored; Rep = restore reported warning (true/false).
+
+The counters are identical before and after the fix; only the
+backup_agent.py build and the wall times differ. Backup 2 copied 5 files
+and logged 10 copy warnings in both builds. Five locked edited files
+were restored as their older snapshot-1 version (old/current = 5/0);
+the five new locked files were in no snapshot and were not restored.
+The fix makes the failed copies visible (files_failed, failed_files.txt,
+dashboard badge) and restore.py prints an incomplete-snapshot warning,
+but it does not recover the locked bytes. The "Restore warning" column
+stays false because the harness counts only MISSING, FAILED, and SIZE
+MISMATCH lines, not that incomplete-snapshot warning. The extra CSV has
+no snapshot_duration_s or restore_wall_s column for lock100; backup 2
+wall time is reported instead. Restore wall time was printed only to
+stdout, and the post-fix stdout was not saved, so it is not reported.
+
+Known limitations (RQ2):
+  - Locked files need Volume Shadow Copy to be backed up; the current
+    build only makes the failure visible.
+  - Size-only comparison cannot detect same-size content changes.
+  - Restore leaves .locked files in place.
+  - Snapshots are never pruned; there is no retention policy.
+  - Backups were on the same drive as the watched folder, with no
+    background load from normal_activity.py.
+  - One machine only, Python 3.11.9.
+  - Other applications were running during the measurement.

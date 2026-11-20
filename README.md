@@ -39,7 +39,7 @@ command_worker.py ┘   (state_store.py)    └── reads/writes only the data
 | Item | Requirement |
 |---|---|
 | OS | Windows 10 or Windows 11, 64-bit. Developed and validated on Windows 11 Pro (build 26200). |
-| Python | 64-bit **Python 3.9 or newer**; validated on **3.11.9**. Python 3.11 or 3.12 is recommended. |
+| Python | 64-bit **Python 3.11**; validated on **3.11.9**. Python 3.15 fails while installing `windows-toasts==1.3.1`, so use 3.11. |
 | pip and venv | Included with the python.org installer. |
 | Browser | Current Edge, Chrome, or Firefox. The dashboard is served locally; no internet is needed at runtime. |
 | Disk | Free space for the project, the watched folder, and backups. The first snapshot copies the whole watched folder; later snapshots copy only changed files. Allow at least 2× the watched-folder size plus room for history. |
@@ -70,7 +70,7 @@ The repository intentionally excludes generated and local files (see `.gitignore
 - `test folder/` is the watched demo folder. Create it or run `seed_demo_data.py` (section 4.3).
 - `backups/` is created by the backup agent.
 - `adapters.json` is written by the command worker.
-- `test_artifacts/` contains extra test scripts and fixtures. Copy it from the original machine only if you want `test_integration.py` or the backup simulators there; the manual attack simulator is tracked as `simulate_attack.py` (section 7.5).
+- `test_artifacts/` contains extra test scripts and fixtures. It is gitignored and is **not in a fresh clone** (until it is un-ignored). Copy it from the original machine only if you want `test_integration.py`, the extra tests, or the backup simulators there; the manual attack simulator is tracked as `simulate_attack.py` (section 7.5).
 
 Do not copy `.venv/`, `*.db`, or logs between machines. Rebuild the environment and start with a clean database.
 
@@ -84,7 +84,7 @@ These steps assume PowerShell and the project at `C:\cyberguard`. Replace the pa
 git clone -b ui-integration "PASTE_REPO_URL_HERE" C:\cyberguard
 cd C:\cyberguard
 py -0p                       # lists installed Pythons. If this fails, install Python from python.org first (section 4.1)
-py -3.11 -m venv .venv       # use a version listed above (3.9 or newer)
+py -3.11 -m venv .venv       # Python 3.11 required; 3.15 fails on windows-toasts
 .\.venv\Scripts\python.exe --version
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe seed_demo_data.py
@@ -92,6 +92,8 @@ py -3.11 -m venv .venv       # use a version listed above (3.9 or newer)
 ```
 
 Replace the quoted URL with your repository URL. If a command prints 'Python was not found', see section 4.1.
+
+**Python 3.11 is required.** `pip install -r requirements.txt` fails on Python 3.15 while building `windows-toasts==1.3.1`; `py -3.11 -m venv .venv` avoids that. If the watched folder does not exist yet, `seed_demo_data.py` creates and fills it; `start_system.py` aborts when the folder is missing.
 
 > **Branch note.** `simulate_attack.py` (the demo attack simulator) lives on the `ui-integration` branch. If you cloned `master` instead, run `git fetch origin` and `git switch ui-integration` before the demo. `test_artifacts/` is not needed for the demo.
 
@@ -107,7 +109,7 @@ The rest of this section explains each step and how to verify it.
 
 ### 4.1 Install Python and get the project
 
-1. Install 64-bit Python 3.9+ from [python.org](https://www.python.org/downloads/windows/). Tick **Add python.exe to PATH** during installation.
+1. Install 64-bit Python 3.11 from [python.org](https://www.python.org/downloads/windows/). Tick **Add python.exe to PATH** during installation. Do not use Python 3.15: installing `windows-toasts==1.3.1` fails on it.
 2. Verify Python and pip:
 
    ```powershell
@@ -134,7 +136,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Use `py -3.11`, `py -3.12`, or `python` depending on what is installed. Do not copy `.venv` from another machine; create it locally.
+Use `py -3.11`. Python 3.15 fails during the `windows-toasts==1.3.1` install, so do not create the venv with it. Do not copy `.venv` from another machine; create it locally.
 
 If PowerShell blocks activation scripts, you do not need to activate anything: call `.\.venv\Scripts\python.exe` directly as shown above. Alternatively, allow activation for the current session first:
 
@@ -156,7 +158,7 @@ Verify the dependencies:
 .\.venv\Scripts\python.exe seed_demo_data.py
 ```
 
-This creates and cleans `test folder`, then fills it with low-entropy demo files. To start with an empty watched folder instead:
+This creates and cleans `test folder`, then fills it with low-entropy demo files. A fresh clone does not contain the folder, and the launcher aborts if it is missing. To start with an empty watched folder instead:
 
 ```powershell
 New-Item -ItemType Directory -Force "test folder" | Out-Null
@@ -301,7 +303,7 @@ python test_integration.py 2>&1 | Tee-Object results\integration_run.txt
 python test_proofs.py       2>&1 | Tee-Object results\proofs_run.txt
 ```
 
-No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. In a fresh clone (without test_artifacts/), pytest runs 8 tests and all 8 pass (verified 17 Nov 2026). Do not compare with older counts that included test_artifacts/.
+No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. In a fresh clone (without `test_artifacts/`, which is gitignored), pytest runs 8 tests and all 8 pass (verified 17 Nov 2026). On the original machine, where `test_artifacts/` is present, pytest runs 32 tests and all 32 pass (verified 20 Nov 2026). Do not compare counts across the two setups.
 
 `test_integration.py` requires `test_artifacts/simulate_test_activity.py` and both scripted test files currently hardcode the original project path. See section 4.6 before running them on another machine.
 
@@ -343,7 +345,7 @@ Repeat each measurement about 10 times and report the **median and range**, not 
 | Recovery time | Restore snapshots of different data sizes | `Restored N file(s) ... MB` line from the worker, plus measured wall-clock time |
 | Backup time | Snapshots of different data sizes | `duration_sec` on each snapshot (`GET /api/snapshots`) |
 
-Results table to fill in:
+Detection results table to fill in (recovery results are in section 7.3.1):
 
 | Machine | Test | Runs | Median | Min–Max | Notes |
 |---|---|---|---|---|---|
@@ -354,6 +356,56 @@ Results table to fill in:
 - Entropy can flag legitimately compressed files (zip, jpg, xlsx, pdf); the `compressed_bulk` control measures this.
 - A 30-second alert cooldown can suppress a second attack soon after the first.
 - In early tests, a 2-second window worked; 5 seconds diluted the signal and missed the attack.
+
+### 7.3.1 Recovery results (RQ2)
+
+Measured on 20 Nov 2026 with `measure_recovery.py`: 10 runs per scenario, each against a fresh temporary watched folder, snapshot store, and database. The machine was the same one described in section 3.1 (AMD Ryzen 5 4600G, 15.37 GB RAM, Windows 11 build 26200, Python 3.11.9). Other applications were running during the measurement. Every number below is regenerated from the named CSVs by `tools/summarize_recovery.py`; the same tables are written to `results/recovery_summary.md`.
+
+**Main scenarios** — source `results/recovery_20261120_101210.csv` (`backup_agent.py` `82017694c846`)
+
+| Scenario | Files | File size | Runs | Snapshot median (range), s | Restore median (range), s |
+|---|---|---|---|---|---|
+| `files10` | 10 | 10 KB | 10 | 0.073 (0.062-0.096) | 0.080 (0.053-0.102) |
+| `files100` | 100 | 10 KB | 10 | 0.603 (0.512-0.757) | 0.763 (0.685-0.926) |
+| `files1000` | 1000 | 10 KB | 10 | 7.110 (6.681-7.685) | 7.931 (6.934-8.814) |
+| `big100` | 100 | 1 MB | 10 | 0.824 (0.733-0.936) | 0.970 (0.908-1.272) |
+
+Integrity counters, constant across the 10 runs — source `results/recovery_20261120_101210.csv`
+
+| Scenario | Restored hash match | Lost vs pre-attack | Size-only match | `.locked` left after restore | Copy warnings |
+|---|---|---|---|---|---|
+| `files10` | 10/10 | 1 (expected 1) | 9/10 | 10 | 0 |
+| `files100` | 100/100 | 10 (expected 10) | 95/100 | 100 | 0 |
+| `files1000` | 1000/1000 | 100 (expected 100) | 950/1000 | 1000 | 0 |
+| `big100` | 100/100 | 10 (expected 10) | 95/100 | 100 | 0 |
+
+Restore was correct in every run: each restored file's SHA-256 equalled the snapshot-time SHA-256. "Lost vs pre-attack" is the number of files edited after the snapshot; the restore reverts them to snapshot content by design, so it equals the expected post-snapshot edits. "Size-only match" is lower than the file count because some in-place edits kept the original size; a size-only check would have accepted 5 of the 100 `files100` and `big100` files and 50 of the 1000 `files1000` files even though their content changed.
+
+**Incremental chain** — source `results/recovery_extra_20261120_111328.csv` (chain100 rows, `backup_agent.py` `82017694c846`)
+
+| Runs | Copies (backup 1/2/3) | Snapshots | Latest restore matched state 2 | Point-in-time restore matched state 1 | Snapshot 2 only changed files |
+|---|---|---|---|---|---|
+| 10 | 100/10/10 | 3 | 100/100 | 100/100 | true |
+
+The first backup copied all 100 files; backups 2 and 3 copied only the 10 changed files each. The latest restore reproduced state 2 for 100/100 files, and restoring snapshot 2 reproduced state 1 for 100/100. Median backup wall times were 1.317 s (1.206-1.832) / 0.704 s (0.572-1.025) / 0.691 s (0.632-0.947); the latest restore took 0.722 s median (0.670-0.970) and the point-in-time restore 0.774 s (0.695-1.075). The extra CSV has no `snapshot_duration_s` column, so backup wall times are reported instead.
+
+**Locked files during backup 2** — baseline source `results/recovery_extra_20261120_111328.csv` (lock100 rows, `backup_agent.py` `82017694c846`); post-fix source `results/recovery_extra_20261120_114640.csv` (`backup_agent.py` `bcb2ab771d21`)
+
+| Build | `backup_agent.py` | Runs | Copies (backup 1/2) | Snapshots | Backup 2 copy warnings | Restored (failed) | Locked edited restored old / current | Locked new in snapshot / restored | Restore reported warning |
+|---|---|---|---|---|---|---|---|---|---|
+| Baseline (pre-fix) | `82017694c846` | 10 | 100/5 | 2 | 10 | 100 (failed 0) | 5 / 0 | false / 0 | false |
+| Post-fix | `bcb2ab771d21` | 10 | 100/5 | 2 | 10 | 100 (failed 0) | 5 / 0 | false / 0 | false |
+
+The counters are identical before and after the fix; only the `backup_agent.py` build and the wall times differ. Backup 2 copied 5 files and logged 10 copy warnings in both builds. Five edited files that were locked during backup 2 were restored as their older snapshot-1 version (old/current = 5/0); the five new locked files were in no snapshot and were not restored. The fix makes the failed copies visible (`files_failed`, `failed_files.txt`, dashboard badge) and `restore.py` prints an incomplete-snapshot warning, but it does not recover the locked bytes. The `Restore reported warning` column stays `false` because the harness counts only `MISSING`, `FAILED`, and `SIZE MISMATCH` lines, not that incomplete-snapshot warning. The extra CSV has no `snapshot_duration_s` or `restore_wall_s` column for lock100; backup 2 wall time is reported instead. Restore wall time was printed only to stdout, and the post-fix stdout was not saved, so no lock100 restore time is reported.
+
+**Known limitations (RQ2):**
+- Files held open with a Windows share-mode lock cannot be copied without Volume Shadow Copy (VSS). The current build only makes those failures visible; it does not back up the locked version.
+- Size-only comparison cannot detect same-size content changes. The harness records `size_only_matching` to show exactly what such a check would miss.
+- Restore leaves `.locked` files in place. It writes snapshot content but does not delete the ransomware's renamed files.
+- Snapshots are never pruned. There is no retention policy, so the backup folder grows until it is cleaned manually.
+- Backups were written to the same drive as the watched folder, with no background load from `normal_activity.py`. The times are a quiet-machine baseline, not a concurrent-workload result.
+- All runs used one machine and Python 3.11.9.
+- Other applications were running during the measurement, so the times include normal desktop load.
 
 ### 7.4 Detection-latency harness (`measure_detection.py`)
 
@@ -519,13 +571,14 @@ seed_demo_data.py    demo folder seeder       reset_demo.py     clean baseline r
 requirements.txt     Python dependencies      UI/               dashboard (HTML/CSS/JS)
 test_integration.py  end-to-end test          test_proofs.py    focused acceptance proofs
 measure_detection.py detection-latency harness
+tools/summarize_recovery.py  RQ2 recovery summary generator
 simulate_attack.py   manual attack simulator (tracked; section 7.5)
 normal_activity.py   demo background activity  notifier.py       Windows toast notifications
 summarize_detection.py  summary generator      run_rename_cases.py  rename-case test harness
 test_api.py          API tests                test_notifier.py  notifier tests
 README.md            project documentation    .gitignore        ignored local/generated files
 results.txt          saved raw test summary
-results/             saved raw test outputs
+results/             saved raw test outputs (recovery tables: results/recovery_summary.md)
 test_artifacts/      local-only simulators and extra tests (gitignored; copy separately)
 ```
 
