@@ -1,0 +1,988 @@
+﻿==============================================================================
+git short hash: c0444da
+sha256(measure_recovery.py)[:12]: 0d17244f622b
+sha256(restore.py)[:12]: 414484acf4ac
+sha256(backup_agent.py)[:12]: 82017694c846
+git status --short:
+  ?? measure_recovery.py
+  ?? results/recovery_20261120_100729.csv
+  ?? results/recovery_20261120_100729.md
+  ?? results/recovery_20261120_101210.csv
+  ?? results/recovery_20261120_101210.md
+  ?? results/recovery_20261120_110033.csv
+  ?? results/recovery_20261120_110033.md
+  ?? results/recovery_extra_20261120_110001.csv
+  ?? results/recovery_extra_20261120_110001.md
+Python: 3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]
+Python executable: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe
+Windows: Windows-10-10.0.26200-SP0 (sys.getwindowsversion: 10.0.26200)
+CPU: AMD Ryzen 5 4600G with Radeon Graphics (12 logical cores)
+RAM: 15.37 GB
+Repository drive: C:\ fixed
+Seed: 20261120
+Antivirus: record manually
+==============================================================================
+CSV: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_extra_20261120_111328.csv
+MD:  C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_extra_20261120_111328.md
+extra_scenarios=chain100,lock100 runs_per_scenario=10 seed=20261120
+
+[chain100 run 1] seed=21161121 files=100 size=10240 bytes
+[chain100 run 1] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio
+[chain100 run 1 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:30] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.9s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 1 backup1] wall=1.832s snapshot=backup_20261120_111330 files_copied=100 warnings=0 snapshot_duration=0.882s
+[chain100 run 1 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111330
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:33] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 1 backup2] wall=1.025s snapshot=backup_20261120_111333 files_copied=10 warnings=0 snapshot_duration=0.126s
+[chain100 run 1 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111333
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_d929zoio\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:35] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 1 backup3] wall=0.707s snapshot=backup_20261120_111335 files_copied=10 warnings=0 snapshot_duration=0.106s
+[chain100 run 1 latest] restore wall=0.970s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 1 pit-snapshot2] restore wall=0.772s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 1] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 1] temp dir deleted
+
+[chain100 run 2] seed=21161122 files=100 size=10240 bytes
+[chain100 run 2] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90
+[chain100 run 2 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:40] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 2 backup1] wall=1.206s snapshot=backup_20261120_111340 files_copied=100 warnings=0 snapshot_duration=0.612s
+[chain100 run 2 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111340
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:42] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 2 backup2] wall=0.572s snapshot=backup_20261120_111342 files_copied=10 warnings=0 snapshot_duration=0.080s
+[chain100 run 2 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111342
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_j8ouse90\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:44] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 2 backup3] wall=0.650s snapshot=backup_20261120_111344 files_copied=10 warnings=0 snapshot_duration=0.083s
+[chain100 run 2 latest] restore wall=0.719s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 2 pit-snapshot2] restore wall=0.973s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 2] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 2] temp dir deleted
+
+[chain100 run 3] seed=21161123 files=100 size=10240 bytes
+[chain100 run 3] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc
+[chain100 run 3 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:50] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 3 backup1] wall=1.433s snapshot=backup_20261120_111350 files_copied=100 warnings=0 snapshot_duration=0.713s
+[chain100 run 3 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111350
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:52] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 3 backup2] wall=0.865s snapshot=backup_20261120_111352 files_copied=10 warnings=0 snapshot_duration=0.105s
+[chain100 run 3 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111352
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_cw1hceqc\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:13:54] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 3 backup3] wall=0.806s snapshot=backup_20261120_111354 files_copied=10 warnings=0 snapshot_duration=0.126s
+[chain100 run 3 latest] restore wall=0.937s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 3 pit-snapshot2] restore wall=1.018s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 3] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 3] temp dir deleted
+
+[chain100 run 4] seed=21161124 files=100 size=10240 bytes
+[chain100 run 4] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh
+[chain100 run 4 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:00] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 4 backup1] wall=1.287s snapshot=backup_20261120_111400 files_copied=100 warnings=0 snapshot_duration=0.605s
+[chain100 run 4 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111400
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:02] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 4 backup2] wall=0.634s snapshot=backup_20261120_111402 files_copied=10 warnings=0 snapshot_duration=0.079s
+[chain100 run 4 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111402
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zrhvqzdh\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:04] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 4 backup3] wall=0.632s snapshot=backup_20261120_111404 files_copied=10 warnings=0 snapshot_duration=0.081s
+[chain100 run 4 latest] restore wall=0.738s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 4 pit-snapshot2] restore wall=0.776s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 4] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 4] temp dir deleted
+
+[chain100 run 5] seed=21161125 files=100 size=10240 bytes
+[chain100 run 5] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond
+[chain100 run 5 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:10] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 5 backup1] wall=1.338s snapshot=backup_20261120_111410 files_copied=100 warnings=0 snapshot_duration=0.641s
+[chain100 run 5 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111410
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:12] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 5 backup2] wall=0.686s snapshot=backup_20261120_111412 files_copied=10 warnings=0 snapshot_duration=0.085s
+[chain100 run 5 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111412
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_o5agqond\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:14] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 5 backup3] wall=0.665s snapshot=backup_20261120_111414 files_copied=10 warnings=0 snapshot_duration=0.095s
+[chain100 run 5 latest] restore wall=0.725s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 5 pit-snapshot2] restore wall=0.703s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 5] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 5] temp dir deleted
+
+[chain100 run 6] seed=21161126 files=100 size=10240 bytes
+[chain100 run 6] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs
+[chain100 run 6 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:19] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 6 backup1] wall=1.265s snapshot=backup_20261120_111419 files_copied=100 warnings=0 snapshot_duration=0.626s
+[chain100 run 6 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111419
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:21] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 6 backup2] wall=0.698s snapshot=backup_20261120_111421 files_copied=10 warnings=0 snapshot_duration=0.131s
+[chain100 run 6 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111421
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tyq4x7gs\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:23] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 6 backup3] wall=0.770s snapshot=backup_20261120_111423 files_copied=10 warnings=0 snapshot_duration=0.096s
+[chain100 run 6 latest] restore wall=0.682s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 6 pit-snapshot2] restore wall=0.805s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 6] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 6] temp dir deleted
+
+[chain100 run 7] seed=21161127 files=100 size=10240 bytes
+[chain100 run 7] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm
+[chain100 run 7 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:29] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 7 backup1] wall=1.406s snapshot=backup_20261120_111429 files_copied=100 warnings=0 snapshot_duration=0.677s
+[chain100 run 7 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111429
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:31] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 7 backup2] wall=0.831s snapshot=backup_20261120_111431 files_copied=10 warnings=0 snapshot_duration=0.104s
+[chain100 run 7 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111431
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_chy1hvjm\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:33] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 7 backup3] wall=0.686s snapshot=backup_20261120_111433 files_copied=10 warnings=0 snapshot_duration=0.113s
+[chain100 run 7 latest] restore wall=0.709s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 7 pit-snapshot2] restore wall=0.745s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 7] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 7] temp dir deleted
+
+[chain100 run 8] seed=21161128 files=100 size=10240 bytes
+[chain100 run 8] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9
+[chain100 run 8 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:38] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 8 backup1] wall=1.480s snapshot=backup_20261120_111438 files_copied=100 warnings=0 snapshot_duration=0.639s
+[chain100 run 8 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111438
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:41] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 8 backup2] wall=0.701s snapshot=backup_20261120_111441 files_copied=10 warnings=0 snapshot_duration=0.097s
+[chain100 run 8 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111441
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_afy59x_9\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:43] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 8 backup3] wall=0.632s snapshot=backup_20261120_111443 files_copied=10 warnings=0 snapshot_duration=0.086s
+[chain100 run 8 latest] restore wall=0.819s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 8 pit-snapshot2] restore wall=1.075s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 8] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 8] temp dir deleted
+
+[chain100 run 9] seed=21161129 files=100 size=10240 bytes
+[chain100 run 9] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_
+[chain100 run 9 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:49] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 9 backup1] wall=1.276s snapshot=backup_20261120_111449 files_copied=100 warnings=0 snapshot_duration=0.620s
+[chain100 run 9 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111449
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:51] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 9 backup2] wall=0.805s snapshot=backup_20261120_111451 files_copied=10 warnings=0 snapshot_duration=0.091s
+[chain100 run 9 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111451
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mhle0i8_\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:53] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 9 backup3] wall=0.695s snapshot=backup_20261120_111453 files_copied=10 warnings=0 snapshot_duration=0.101s
+[chain100 run 9 latest] restore wall=0.670s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 9 pit-snapshot2] restore wall=0.741s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 9] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 9] temp dir deleted
+
+[chain100 run 10] seed=21161130 files=100 size=10240 bytes
+[chain100 run 10] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr
+[chain100 run 10 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:14:58] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 10 backup1] wall=1.297s snapshot=backup_20261120_111458 files_copied=100 warnings=0 snapshot_duration=0.617s
+[chain100 run 10 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111458
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:01] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 10 backup2] wall=0.708s snapshot=backup_20261120_111501 files_copied=10 warnings=0 snapshot_duration=0.091s
+[chain100 run 10 backup3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111501
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6ug3rscr\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:03] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[chain100 run 10 backup3] wall=0.947s snapshot=backup_20261120_111503 files_copied=10 warnings=0 snapshot_duration=0.094s
+[chain100 run 10 latest] restore wall=0.700s returned=restored=100;failed=0;bytes=1029120
+[chain100 run 10 pit-snapshot2] restore wall=0.695s returned=restored=100;failed=0;bytes=1026560
+[chain100 run 10] b1/b2/b3 copied=100/10/10 snapshots=3 latest_state2=100/100 lost_vs_state3=10 expected=10 pit_state1=100/100 snapshot2_only_changed=true
+[chain100 run 10] temp dir deleted
+
+[lock100 run 1] seed=21171121 files=100 size=10240 bytes
+[lock100 run 1] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b
+[lock100 run 1 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:08] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 1 backup1] wall=1.213s snapshot=backup_20261120_111508 files_copied=100 warnings=0 snapshot_duration=0.583s
+[lock100 run 1] locked edited=5 new=5 handles=10
+[lock100 run 1] lock proof: normal open() raised PermissionError
+[lock100 run 1 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111508
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6pb3aq6b\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:10] Starting backup run #1...
+  backup:   [11:15:10] WARNING: failed to copy file_0013.dat (locked?)
+  backup:   [11:15:10] WARNING: failed to copy file_0021.dat (locked?)
+  backup:   [11:15:11] WARNING: failed to copy file_0023.dat (locked?)
+  backup:   [11:15:11] WARNING: failed to copy file_0045.dat (locked?)
+  backup:   [11:15:11] WARNING: failed to copy file_0057.dat (locked?)
+  backup:   [11:15:11] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:15:12] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:15:12] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:15:12] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:15:12] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 1 backup2] wall=2.737s snapshot=backup_20261120_111510 files_copied=5 warnings=10 snapshot_duration=2.136s
+[lock100 run 1] closed 10 handles
+[lock100 run 1 latest] restore wall=0.805s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 1] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 1] temp dir deleted
+
+[lock100 run 2] seed=21171122 files=100 size=10240 bytes
+[lock100 run 2] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2
+[lock100 run 2 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:15] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 2 backup1] wall=1.319s snapshot=backup_20261120_111515 files_copied=100 warnings=0 snapshot_duration=0.617s
+[lock100 run 2] locked edited=5 new=5 handles=10
+[lock100 run 2] lock proof: normal open() raised PermissionError
+[lock100 run 2 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111515
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_wo8h_cx2\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:18] Starting backup run #1...
+  backup:   [11:15:18] WARNING: failed to copy file_0026.dat (locked?)
+  backup:   [11:15:18] WARNING: failed to copy file_0035.dat (locked?)
+  backup:   [11:15:18] WARNING: failed to copy file_0037.dat (locked?)
+  backup:   [11:15:19] WARNING: failed to copy file_0039.dat (locked?)
+  backup:   [11:15:19] WARNING: failed to copy file_0058.dat (locked?)
+  backup:   [11:15:19] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:15:19] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:15:19] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:15:20] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:15:20] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.2s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 2 backup2] wall=2.846s snapshot=backup_20261120_111518 files_copied=5 warnings=10 snapshot_duration=2.174s
+[lock100 run 2] closed 10 handles
+[lock100 run 2 latest] restore wall=0.682s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 2] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 2] temp dir deleted
+
+[lock100 run 3] seed=21171123 files=100 size=10240 bytes
+[lock100 run 3] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o
+[lock100 run 3 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:23] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 3 backup1] wall=1.279s snapshot=backup_20261120_111523 files_copied=100 warnings=0 snapshot_duration=0.632s
+[lock100 run 3] locked edited=5 new=5 handles=10
+[lock100 run 3] lock proof: normal open() raised PermissionError
+[lock100 run 3 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111523
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_saxxu37o\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:25] Starting backup run #1...
+  backup:   [11:15:25] WARNING: failed to copy file_0005.dat (locked?)
+  backup:   [11:15:25] WARNING: failed to copy file_0015.dat (locked?)
+  backup:   [11:15:26] WARNING: failed to copy file_0019.dat (locked?)
+  backup:   [11:15:26] WARNING: failed to copy file_0053.dat (locked?)
+  backup:   [11:15:26] WARNING: failed to copy file_0067.dat (locked?)
+  backup:   [11:15:26] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:15:26] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:15:27] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:15:27] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:15:27] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.2s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 3 backup2] wall=2.726s snapshot=backup_20261120_111525 files_copied=5 warnings=10 snapshot_duration=2.164s
+[lock100 run 3] closed 10 handles
+[lock100 run 3 latest] restore wall=0.813s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 3] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 3] temp dir deleted
+
+[lock100 run 4] seed=21171124 files=100 size=10240 bytes
+[lock100 run 4] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik
+[lock100 run 4 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:30] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 4 backup1] wall=1.268s snapshot=backup_20261120_111530 files_copied=100 warnings=0 snapshot_duration=0.635s
+[lock100 run 4] locked edited=5 new=5 handles=10
+[lock100 run 4] lock proof: normal open() raised PermissionError
+[lock100 run 4 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111530
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_1cd4afik\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:33] Starting backup run #1...
+  backup:   [11:15:33] WARNING: failed to copy file_0004.dat (locked?)
+  backup:   [11:15:33] WARNING: failed to copy file_0008.dat (locked?)
+  backup:   [11:15:33] WARNING: failed to copy file_0009.dat (locked?)
+  backup:   [11:15:34] WARNING: failed to copy file_0028.dat (locked?)
+  backup:   [11:15:34] WARNING: failed to copy file_0034.dat (locked?)
+  backup:   [11:15:34] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:15:34] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:15:34] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:15:35] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:15:35] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 4 backup2] wall=2.785s snapshot=backup_20261120_111533 files_copied=5 warnings=10 snapshot_duration=2.133s
+[lock100 run 4] closed 10 handles
+[lock100 run 4 latest] restore wall=0.883s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 4] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 4] temp dir deleted
+
+[lock100 run 5] seed=21171125 files=100 size=10240 bytes
+[lock100 run 5] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao
+[lock100 run 5 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:38] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 5 backup1] wall=1.321s snapshot=backup_20261120_111538 files_copied=100 warnings=0 snapshot_duration=0.622s
+[lock100 run 5] locked edited=5 new=5 handles=10
+[lock100 run 5] lock proof: normal open() raised PermissionError
+[lock100 run 5 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111538
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_fj9872ao\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:40] Starting backup run #1...
+  backup:   [11:15:41] WARNING: failed to copy file_0001.dat (locked?)
+  backup:   [11:15:41] WARNING: failed to copy file_0015.dat (locked?)
+  backup:   [11:15:41] WARNING: failed to copy file_0025.dat (locked?)
+  backup:   [11:15:41] WARNING: failed to copy file_0031.dat (locked?)
+  backup:   [11:15:41] WARNING: failed to copy file_0039.dat (locked?)
+  backup:   [11:15:42] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:15:42] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:15:42] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:15:42] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:15:43] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 5 backup2] wall=2.733s snapshot=backup_20261120_111540 files_copied=5 warnings=10 snapshot_duration=2.117s
+[lock100 run 5] closed 10 handles
+[lock100 run 5 latest] restore wall=0.810s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 5] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 5] temp dir deleted
+
+[lock100 run 6] seed=21171126 files=100 size=10240 bytes
+[lock100 run 6] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv
+[lock100 run 6 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:45] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 6 backup1] wall=1.242s snapshot=backup_20261120_111545 files_copied=100 warnings=0 snapshot_duration=0.631s
+[lock100 run 6] locked edited=5 new=5 handles=10
+[lock100 run 6] lock proof: normal open() raised PermissionError
+[lock100 run 6 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111545
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_usrwcrbv\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:48] Starting backup run #1...
+  backup:   [11:15:48] WARNING: failed to copy file_0011.dat (locked?)
+  backup:   [11:15:48] WARNING: failed to copy file_0019.dat (locked?)
+  backup:   [11:15:49] WARNING: failed to copy file_0021.dat (locked?)
+  backup:   [11:15:49] WARNING: failed to copy file_0022.dat (locked?)
+  backup:   [11:15:49] WARNING: failed to copy file_0030.dat (locked?)
+  backup:   [11:15:49] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:15:50] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:15:50] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:15:50] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:15:50] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 6 backup2] wall=2.864s snapshot=backup_20261120_111548 files_copied=5 warnings=10 snapshot_duration=2.134s
+[lock100 run 6] closed 10 handles
+[lock100 run 6 latest] restore wall=0.732s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 6] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 6] temp dir deleted
+
+[lock100 run 7] seed=21171127 files=100 size=10240 bytes
+[lock100 run 7] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l
+[lock100 run 7 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:53] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 7 backup1] wall=1.162s snapshot=backup_20261120_111553 files_copied=100 warnings=0 snapshot_duration=0.553s
+[lock100 run 7] locked edited=5 new=5 handles=10
+[lock100 run 7] lock proof: normal open() raised PermissionError
+[lock100 run 7 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111553
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ltecqp7l\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:15:56] Starting backup run #1...
+  backup:   [11:15:56] WARNING: failed to copy file_0000.dat (locked?)
+  backup:   [11:15:56] WARNING: failed to copy file_0002.dat (locked?)
+  backup:   [11:15:56] WARNING: failed to copy file_0010.dat (locked?)
+  backup:   [11:15:56] WARNING: failed to copy file_0019.dat (locked?)
+  backup:   [11:15:57] WARNING: failed to copy file_0025.dat (locked?)
+  backup:   [11:15:57] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:15:57] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:15:57] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:15:58] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:15:58] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 7 backup2] wall=2.717s snapshot=backup_20261120_111556 files_copied=5 warnings=10 snapshot_duration=2.118s
+[lock100 run 7] closed 10 handles
+[lock100 run 7 latest] restore wall=0.739s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 7] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 7] temp dir deleted
+
+[lock100 run 8] seed=21171128 files=100 size=10240 bytes
+[lock100 run 8] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx
+[lock100 run 8 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:16:00] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 8 backup1] wall=1.210s snapshot=backup_20261120_111600 files_copied=100 warnings=0 snapshot_duration=0.589s
+[lock100 run 8] locked edited=5 new=5 handles=10
+[lock100 run 8] lock proof: normal open() raised PermissionError
+[lock100 run 8 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111600
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_aeddcjqx\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:16:03] Starting backup run #1...
+  backup:   [11:16:03] WARNING: failed to copy file_0003.dat (locked?)
+  backup:   [11:16:03] WARNING: failed to copy file_0018.dat (locked?)
+  backup:   [11:16:04] WARNING: failed to copy file_0021.dat (locked?)
+  backup:   [11:16:04] WARNING: failed to copy file_0028.dat (locked?)
+  backup:   [11:16:04] WARNING: failed to copy file_0036.dat (locked?)
+  backup:   [11:16:04] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:16:04] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:16:05] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:16:05] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:16:05] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.2s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 8 backup2] wall=2.763s snapshot=backup_20261120_111603 files_copied=5 warnings=10 snapshot_duration=2.183s
+[lock100 run 8] closed 10 handles
+[lock100 run 8 latest] restore wall=0.912s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 8] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 8] temp dir deleted
+
+[lock100 run 9] seed=21171129 files=100 size=10240 bytes
+[lock100 run 9] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo
+[lock100 run 9 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:16:09] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 9 backup1] wall=1.509s snapshot=backup_20261120_111609 files_copied=100 warnings=0 snapshot_duration=0.728s
+[lock100 run 9] locked edited=5 new=5 handles=10
+[lock100 run 9] lock proof: normal open() raised PermissionError
+[lock100 run 9 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111609
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_hr3ctywo\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:16:11] Starting backup run #1...
+  backup:   [11:16:12] WARNING: failed to copy file_0003.dat (locked?)
+  backup:   [11:16:12] WARNING: failed to copy file_0006.dat (locked?)
+  backup:   [11:16:12] WARNING: failed to copy file_0007.dat (locked?)
+  backup:   [11:16:12] WARNING: failed to copy file_0041.dat (locked?)
+  backup:   [11:16:12] WARNING: failed to copy file_0050.dat (locked?)
+  backup:   [11:16:13] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:16:13] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:16:13] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:16:13] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:16:14] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 9 backup2] wall=2.817s snapshot=backup_20261120_111611 files_copied=5 warnings=10 snapshot_duration=2.109s
+[lock100 run 9] closed 10 handles
+[lock100 run 9 latest] restore wall=1.001s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 9] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 9] temp dir deleted
+
+[lock100 run 10] seed=21171130 files=100 size=10240 bytes
+[lock100 run 10] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok
+[lock100 run 10 backup1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:16:16] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 10 backup1] wall=1.170s snapshot=backup_20261120_111616 files_copied=100 warnings=0 snapshot_duration=0.600s
+[lock100 run 10] locked edited=5 new=5 handles=10
+[lock100 run 10] lock proof: normal open() raised PermissionError
+[lock100 run 10 backup2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\recover.db"
+  backup: Resuming from previous snapshot: backup_20261120_111616
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_ozs0opok\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [11:16:19] Starting backup run #1...
+  backup:   [11:16:19] WARNING: failed to copy file_0032.dat (locked?)
+  backup:   [11:16:19] WARNING: failed to copy file_0044.dat (locked?)
+  backup:   [11:16:20] WARNING: failed to copy file_0051.dat (locked?)
+  backup:   [11:16:20] WARNING: failed to copy file_0053.dat (locked?)
+  backup:   [11:16:20] WARNING: failed to copy file_0059.dat (locked?)
+  backup:   [11:16:20] WARNING: failed to copy new_0000.dat (locked?)
+  backup:   [11:16:20] WARNING: failed to copy new_0001.dat (locked?)
+  backup:   [11:16:21] WARNING: failed to copy new_0002.dat (locked?)
+  backup:   [11:16:21] WARNING: failed to copy new_0003.dat (locked?)
+  backup:   [11:16:21] WARNING: failed to copy new_0004.dat (locked?)
+  backup:   Copied 5 file(s), 0.05 MB in 2.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[lock100 run 10 backup2] wall=2.741s snapshot=backup_20261120_111619 files_copied=5 warnings=10 snapshot_duration=2.113s
+[lock100 run 10] closed 10 handles
+[lock100 run 10 latest] restore wall=0.817s returned=restored=100;failed=0;bytes=1025024
+[lock100 run 10] backup2 warnings=10 copied=5 restored=100 failed=0 LE_old=5/5 LE_current=0 new_in_snapshot=false new_restored=0 reported=false
+[lock100 run 10] temp dir deleted
+
+==============================================================================
+EXTRA RUNS (read back from CSV)
+==============================================================================
+| scenario | run | n_files | backup1_files_copied | backup2_files_copied | backup3_files_copied | snapshot_count | backup1_wall_s | backup2_wall_s | backup3_wall_s | restore_latest_wall_s | restore_pit_wall_s | latest_matching_state2 | latest_lost_vs_pre_attack | latest_lost_expected | pit_matching_state1 | snapshot2_contains_only_changed | backup2_copy_warnings | locked_edited_files | locked_new_files | restored_total | restore_failed | locked_edited_restored_as_snapshot1_version | locked_edited_restored_as_current | locked_new_in_any_snapshot | locked_new_restored | restore_reported_warning_or_failure | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| chain100 | 1 | 100 | 100 | 10 | 10 | 3 | 1.831625 | 1.025418 | 0.707177 | 0.970475 | 0.772118 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 2 | 100 | 100 | 10 | 10 | 3 | 1.206291 | 0.571845 | 0.649758 | 0.719376 | 0.972537 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 3 | 100 | 100 | 10 | 10 | 3 | 1.433240 | 0.864683 | 0.805731 | 0.937264 | 1.017611 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 4 | 100 | 100 | 10 | 10 | 3 | 1.286711 | 0.633506 | 0.632460 | 0.737563 | 0.775869 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 5 | 100 | 100 | 10 | 10 | 3 | 1.338310 | 0.685853 | 0.665229 | 0.725012 | 0.703188 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 6 | 100 | 100 | 10 | 10 | 3 | 1.264849 | 0.698005 | 0.769602 | 0.681923 | 0.804930 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 7 | 100 | 100 | 10 | 10 | 3 | 1.406499 | 0.830762 | 0.686395 | 0.708807 | 0.745491 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 8 | 100 | 100 | 10 | 10 | 3 | 1.480266 | 0.701158 | 0.632220 | 0.819466 | 1.075431 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 9 | 100 | 100 | 10 | 10 | 3 | 1.275795 | 0.805350 | 0.694638 | 0.670441 | 0.740977 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| chain100 | 10 | 100 | 100 | 10 | 10 | 3 | 1.296553 | 0.707503 | 0.947465 | 0.700417 | 0.695298 | 100 | 10 | 10 | 100 | true |  |  |  |  |  |  |  |  |  |  | chain checks passed; sets A/B/C=10/10/10 disjoint files |
+| lock100 | 1 | 100 | 100 | 5 |  | 2 | 1.213231 | 2.736502 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 2 | 100 | 100 | 5 |  | 2 | 1.318676 | 2.846036 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 3 | 100 | 100 | 5 |  | 2 | 1.279487 | 2.725814 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 4 | 100 | 100 | 5 |  | 2 | 1.268372 | 2.785068 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 5 | 100 | 100 | 5 |  | 2 | 1.320500 | 2.733466 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 6 | 100 | 100 | 5 |  | 2 | 1.241787 | 2.864354 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 7 | 100 | 100 | 5 |  | 2 | 1.161573 | 2.716869 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 8 | 100 | 100 | 5 |  | 2 | 1.209652 | 2.762996 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 9 | 100 | 100 | 5 |  | 2 | 1.509394 | 2.817171 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+| lock100 | 10 | 100 | 100 | 5 |  | 2 | 1.169778 | 2.741499 |  |  |  |  |  |  |  |  | 10 | 5 | 5 | 100 | 0 | 5 | 0 | false | 0 | false | restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false |
+
+FINDINGS
+- chain100 run 1: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 2: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 3: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 4: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 5: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 6: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 7: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 8: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 9: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- chain100 run 10: b1/b2/b3 copied 100/10/10; snapshots 3; latest matched state_2 100/100; loss vs state_3 10 (expected 10); point-in-time matched state_1 100/100; snapshot #2 only changed=true.
+  - notes: chain checks passed; sets A/B/C=10/10/10 disjoint files
+- lock100 run 1: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 2: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 3: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 4: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 5: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 6: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 7: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 8: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 9: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+- lock100 run 10: backup #2 copied 5 with 10 copy warning(s); restored 100, failed 0; locked edited old/current 5/0; locked new in any snapshot=false, restored=0; restore reported warning/failure=false.
+  - notes: restore reported no warning/failure for the older versions or missing new files; locked edited: old=5, current=0; new: in_snapshot=false, restored=0; restore_reported=false
+
+CSV written to: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_extra_20261120_111328.csv
+MD written to:  C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_extra_20261120_111328.md

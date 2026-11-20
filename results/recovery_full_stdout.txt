@@ -1,0 +1,872 @@
+﻿==============================================================================
+git short hash: c0444da
+sha256(measure_recovery.py)[:12]: 1d9ca7cd96e1
+sha256(restore.py)[:12]: 414484acf4ac
+sha256(backup_agent.py)[:12]: 82017694c846
+git status --short:
+  ?? measure_recovery.py
+  ?? results/recovery_20261120_100729.csv
+  ?? results/recovery_20261120_100729.md
+Python: 3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]
+Python executable: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe
+Windows: Windows-10-10.0.26200-SP0 (sys.getwindowsversion: 10.0.26200)
+CPU: AMD Ryzen 5 4600G with Radeon Graphics (12 logical cores)
+RAM: 15.37 GB
+Repository drive: C:\ fixed
+Seed: 20261120
+Antivirus: record manually
+==============================================================================
+CSV: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_20261120_101210.csv
+MD:  C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_20261120_101210.md
+scenarios=files10,files100,files1000,big100 runs_per_scenario=10 seed=20261120
+
+[files10 run 1] seed=20261121 files=10 size=10240 bytes
+[files10 run 1] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y
+[files10 run 1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vmgcpo5y\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:12] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 1] backup wall=0.743s snapshot duration=0.072s copy warnings=0
+[files10 run 1] edited 1 file(s) (append=1, in-place=0)
+[files10 run 1] restore wall=0.078s returned=restored=10;failed=0;bytes=102400
+[files10 run 1] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 1] temp dir deleted
+
+[files10 run 2] seed=20261122 files=10 size=10240 bytes
+[files10 run 2] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6
+[files10 run 2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_bzeu4lt6\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:13] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 2] backup wall=0.731s snapshot duration=0.067s copy warnings=0
+[files10 run 2] edited 1 file(s) (append=1, in-place=0)
+[files10 run 2] restore wall=0.102s returned=restored=10;failed=0;bytes=102400
+[files10 run 2] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 2] temp dir deleted
+
+[files10 run 3] seed=20261123 files=10 size=10240 bytes
+[files10 run 3] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx
+[files10 run 3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u08avkfx\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:14] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 3] backup wall=0.654s snapshot duration=0.081s copy warnings=0
+[files10 run 3] edited 1 file(s) (append=1, in-place=0)
+[files10 run 3] restore wall=0.067s returned=restored=10;failed=0;bytes=102400
+[files10 run 3] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 3] temp dir deleted
+
+[files10 run 4] seed=20261124 files=10 size=10240 bytes
+[files10 run 4] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p
+[files10 run 4] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_85fg4y2p\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:15] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 4] backup wall=0.625s snapshot duration=0.062s copy warnings=0
+[files10 run 4] edited 1 file(s) (append=1, in-place=0)
+[files10 run 4] restore wall=0.053s returned=restored=10;failed=0;bytes=102400
+[files10 run 4] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 4] temp dir deleted
+
+[files10 run 5] seed=20261125 files=10 size=10240 bytes
+[files10 run 5] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w
+[files10 run 5] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_h90noq6w\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:15] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 5] backup wall=0.731s snapshot duration=0.065s copy warnings=0
+[files10 run 5] edited 1 file(s) (append=1, in-place=0)
+[files10 run 5] restore wall=0.058s returned=restored=10;failed=0;bytes=102400
+[files10 run 5] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 5] temp dir deleted
+
+[files10 run 6] seed=20261126 files=10 size=10240 bytes
+[files10 run 6] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53
+[files10 run 6] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4a68lq53\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:16] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 6] backup wall=0.724s snapshot duration=0.074s copy warnings=0
+[files10 run 6] edited 1 file(s) (append=1, in-place=0)
+[files10 run 6] restore wall=0.101s returned=restored=10;failed=0;bytes=102400
+[files10 run 6] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 6] temp dir deleted
+
+[files10 run 7] seed=20261127 files=10 size=10240 bytes
+[files10 run 7] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji
+[files10 run 7] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_an_9zaji\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:18] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 7] backup wall=0.932s snapshot duration=0.079s copy warnings=0
+[files10 run 7] edited 1 file(s) (append=1, in-place=0)
+[files10 run 7] restore wall=0.088s returned=restored=10;failed=0;bytes=102400
+[files10 run 7] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 7] temp dir deleted
+
+[files10 run 8] seed=20261128 files=10 size=10240 bytes
+[files10 run 8] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb
+[files10 run 8] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_uakd1stb\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:19] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 8] backup wall=0.841s snapshot duration=0.096s copy warnings=0
+[files10 run 8] edited 1 file(s) (append=1, in-place=0)
+[files10 run 8] restore wall=0.095s returned=restored=10;failed=0;bytes=102400
+[files10 run 8] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 8] temp dir deleted
+
+[files10 run 9] seed=20261129 files=10 size=10240 bytes
+[files10 run 9] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l
+[files10 run 9] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u_0zzp6l\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:20] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 9] backup wall=0.728s snapshot duration=0.082s copy warnings=0
+[files10 run 9] edited 1 file(s) (append=1, in-place=0)
+[files10 run 9] restore wall=0.082s returned=restored=10;failed=0;bytes=102400
+[files10 run 9] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 9] temp dir deleted
+
+[files10 run 10] seed=20261130 files=10 size=10240 bytes
+[files10 run 10] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji
+[files10 run 10] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_rdtahfji\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:21] Starting backup run #1...
+  backup:   Copied 10 file(s), 0.10 MB in 0.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files10 run 10] backup wall=0.749s snapshot duration=0.071s copy warnings=0
+[files10 run 10] edited 1 file(s) (append=1, in-place=0)
+[files10 run 10] restore wall=0.055s returned=restored=10;failed=0;bytes=102400
+[files10 run 10] matching=10/10 lost_vs_pre_attack=1 expected_edits=1 size_only_matching=9 locked_leftover=10
+[files10 run 10] temp dir deleted
+
+[files100 run 1] seed=20361121 files=100 size=10240 bytes
+[files100 run 1] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8
+[files100 run 1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_qugjmvp8\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:22] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.5s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 1] backup wall=1.101s snapshot duration=0.512s copy warnings=0
+[files100 run 1] edited 10 file(s) (append=5, in-place=5)
+[files100 run 1] restore wall=0.695s returned=restored=100;failed=0;bytes=1024000
+[files100 run 1] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 1] temp dir deleted
+
+[files100 run 2] seed=20361122 files=100 size=10240 bytes
+[files100 run 2] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv
+[files100 run 2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_88wzuaqv\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:25] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 2] backup wall=1.183s snapshot duration=0.597s copy warnings=0
+[files100 run 2] edited 10 file(s) (append=5, in-place=5)
+[files100 run 2] restore wall=0.796s returned=restored=100;failed=0;bytes=1024000
+[files100 run 2] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 2] temp dir deleted
+
+[files100 run 3] seed=20361123 files=100 size=10240 bytes
+[files100 run 3] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum
+[files100 run 3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_prg3ccum\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:29] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 3] backup wall=1.259s snapshot duration=0.602s copy warnings=0
+[files100 run 3] edited 10 file(s) (append=5, in-place=5)
+[files100 run 3] restore wall=0.926s returned=restored=100;failed=0;bytes=1024000
+[files100 run 3] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 3] temp dir deleted
+
+[files100 run 4] seed=20361124 files=100 size=10240 bytes
+[files100 run 4] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y
+[files100 run 4] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_zhaqdk5y\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:33] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 4] backup wall=1.138s snapshot duration=0.551s copy warnings=0
+[files100 run 4] edited 10 file(s) (append=5, in-place=5)
+[files100 run 4] restore wall=0.695s returned=restored=100;failed=0;bytes=1024000
+[files100 run 4] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 4] temp dir deleted
+
+[files100 run 5] seed=20361125 files=100 size=10240 bytes
+[files100 run 5] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba
+[files100 run 5] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_f8o9z8ba\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:36] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 5] backup wall=1.514s snapshot duration=0.734s copy warnings=0
+[files100 run 5] edited 10 file(s) (append=5, in-place=5)
+[files100 run 5] restore wall=0.730s returned=restored=100;failed=0;bytes=1024000
+[files100 run 5] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 5] temp dir deleted
+
+[files100 run 6] seed=20361126 files=100 size=10240 bytes
+[files100 run 6] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm
+[files100 run 6] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_5ghn55hm\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:40] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 6] backup wall=1.337s snapshot duration=0.656s copy warnings=0
+[files100 run 6] edited 10 file(s) (append=5, in-place=5)
+[files100 run 6] restore wall=0.685s returned=restored=100;failed=0;bytes=1024000
+[files100 run 6] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 6] temp dir deleted
+
+[files100 run 7] seed=20361127 files=100 size=10240 bytes
+[files100 run 7] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc
+[files100 run 7] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_vzg2m7uc\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:44] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 7] backup wall=1.236s snapshot duration=0.687s copy warnings=0
+[files100 run 7] edited 10 file(s) (append=5, in-place=5)
+[files100 run 7] restore wall=0.883s returned=restored=100;failed=0;bytes=1024000
+[files100 run 7] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 7] temp dir deleted
+
+[files100 run 8] seed=20361128 files=100 size=10240 bytes
+[files100 run 8] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp
+[files100 run 8] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z0elmccp\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:48] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.8s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 8] backup wall=1.436s snapshot duration=0.757s copy warnings=0
+[files100 run 8] edited 10 file(s) (append=5, in-place=5)
+[files100 run 8] restore wall=0.865s returned=restored=100;failed=0;bytes=1024000
+[files100 run 8] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 8] temp dir deleted
+
+[files100 run 9] seed=20361129 files=100 size=10240 bytes
+[files100 run 9] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih
+[files100 run 9] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__n5raxih\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:52] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 9] backup wall=1.173s snapshot duration=0.574s copy warnings=0
+[files100 run 9] edited 10 file(s) (append=5, in-place=5)
+[files100 run 9] restore wall=0.716s returned=restored=100;failed=0;bytes=1024000
+[files100 run 9] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 9] temp dir deleted
+
+[files100 run 10] seed=20361130 files=100 size=10240 bytes
+[files100 run 10] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s
+[files100 run 10] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_4x8q654s\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:12:55] Starting backup run #1...
+  backup:   Copied 100 file(s), 0.98 MB in 0.6s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files100 run 10] backup wall=1.263s snapshot duration=0.604s copy warnings=0
+[files100 run 10] edited 10 file(s) (append=5, in-place=5)
+[files100 run 10] restore wall=0.870s returned=restored=100;failed=0;bytes=1024000
+[files100 run 10] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[files100 run 10] temp dir deleted
+
+[files1000 run 1] seed=20461121 files=1000 size=10240 bytes
+[files1000 run 1] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu
+[files1000 run 1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_yqj2_0tu\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:13:03] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 7.2s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 1] backup wall=7.783s snapshot duration=7.170s copy warnings=0
+[files1000 run 1] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 1] restore wall=8.303s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 1] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 1] temp dir deleted
+
+[files1000 run 2] seed=20461122 files=1000 size=10240 bytes
+[files1000 run 2] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n
+[files1000 run 2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_6054t16n\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:13:38] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 6.9s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 2] backup wall=7.563s snapshot duration=6.941s copy warnings=0
+[files1000 run 2] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 2] restore wall=8.356s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 2] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 2] temp dir deleted
+
+[files1000 run 3] seed=20461123 files=1000 size=10240 bytes
+[files1000 run 3] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6
+[files1000 run 3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w5t4hfs6\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:14:13] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 6.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 3] backup wall=7.374s snapshot duration=6.681s copy warnings=0
+[files1000 run 3] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 3] restore wall=7.957s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 3] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 3] temp dir deleted
+
+[files1000 run 4] seed=20461124 files=1000 size=10240 bytes
+[files1000 run 4] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr
+[files1000 run 4] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_g9un40hr\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:14:46] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 7.0s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 4] backup wall=7.654s snapshot duration=7.017s copy warnings=0
+[files1000 run 4] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 4] restore wall=7.920s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 4] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 4] temp dir deleted
+
+[files1000 run 5] seed=20461125 files=1000 size=10240 bytes
+[files1000 run 5] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy
+[files1000 run 5] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_z9_yumzy\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:15:21] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 7.5s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 5] backup wall=8.205s snapshot duration=7.510s copy warnings=0
+[files1000 run 5] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 5] restore wall=8.814s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 5] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 5] temp dir deleted
+
+[files1000 run 6] seed=20461126 files=1000 size=10240 bytes
+[files1000 run 6] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos
+[files1000 run 6] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_9uj3zjos\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:15:58] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 7.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 6] backup wall=7.702s snapshot duration=7.111s copy warnings=0
+[files1000 run 6] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 6] restore wall=7.427s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 6] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 6] temp dir deleted
+
+[files1000 run 7] seed=20461127 files=1000 size=10240 bytes
+[files1000 run 7] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs
+[files1000 run 7] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_3bh8rnjs\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:16:32] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 7.1s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 7] backup wall=7.781s snapshot duration=7.108s copy warnings=0
+[files1000 run 7] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 7] restore wall=7.798s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 7] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 7] temp dir deleted
+
+[files1000 run 8] seed=20461128 files=1000 size=10240 bytes
+[files1000 run 8] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no
+[files1000 run 8] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_u2yjt2no\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:17:06] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 7.3s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 8] backup wall=7.955s snapshot duration=7.287s copy warnings=0
+[files1000 run 8] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 8] restore wall=7.941s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 8] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 8] temp dir deleted
+
+[files1000 run 9] seed=20461129 files=1000 size=10240 bytes
+[files1000 run 9] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs
+[files1000 run 9] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_tw9e52cs\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:17:40] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 7.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 9] backup wall=8.369s snapshot duration=7.685s copy warnings=0
+[files1000 run 9] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 9] restore wall=6.934s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 9] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 9] temp dir deleted
+
+[files1000 run 10] seed=20461130 files=1000 size=10240 bytes
+[files1000 run 10] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2
+[files1000 run 10] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mt3a2gz2\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:18:15] Starting backup run #1...
+  backup:   Copied 1000 file(s), 9.77 MB in 6.9s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[files1000 run 10] backup wall=7.596s snapshot duration=6.926s copy warnings=0
+[files1000 run 10] edited 100 file(s) (append=50, in-place=50)
+[files1000 run 10] restore wall=7.308s returned=restored=1000;failed=0;bytes=10240000
+[files1000 run 10] matching=1000/1000 lost_vs_pre_attack=100 expected_edits=100 size_only_matching=950 locked_leftover=1000
+[files1000 run 10] temp dir deleted
+
+[big100 run 1] seed=20561121 files=100 size=1048576 bytes
+[big100 run 1] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8
+[big100 run 1] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_r3kfr8g8\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:18:45] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.9s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 1] backup wall=1.734s snapshot duration=0.936s copy warnings=0
+[big100 run 1] edited 10 file(s) (append=5, in-place=5)
+[big100 run 1] restore wall=0.951s returned=restored=100;failed=0;bytes=104857600
+[big100 run 1] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 1] temp dir deleted
+
+[big100 run 2] seed=20561122 files=100 size=1048576 bytes
+[big100 run 2] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg
+[big100 run 2] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_39vv6ksg\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:18:51] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.8s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 2] backup wall=1.525s snapshot duration=0.835s copy warnings=0
+[big100 run 2] edited 10 file(s) (append=5, in-place=5)
+[big100 run 2] restore wall=1.161s returned=restored=100;failed=0;bytes=104857600
+[big100 run 2] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 2] temp dir deleted
+
+[big100 run 3] seed=20561123 files=100 size=1048576 bytes
+[big100 run 3] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi
+[big100 run 3] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_8b7ymoxi\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:18:57] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.9s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 3] backup wall=1.534s snapshot duration=0.883s copy warnings=0
+[big100 run 3] edited 10 file(s) (append=5, in-place=5)
+[big100 run 3] restore wall=1.073s returned=restored=100;failed=0;bytes=104857600
+[big100 run 3] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 3] temp dir deleted
+
+[big100 run 4] seed=20561124 files=100 size=1048576 bytes
+[big100 run 4] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i
+[big100 run 4] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_w713z21i\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:19:03] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.8s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 4] backup wall=1.445s snapshot duration=0.813s copy warnings=0
+[big100 run 4] edited 10 file(s) (append=5, in-place=5)
+[big100 run 4] restore wall=1.054s returned=restored=100;failed=0;bytes=104857600
+[big100 run 4] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 4] temp dir deleted
+
+[big100 run 5] seed=20561125 files=100 size=1048576 bytes
+[big100 run 5] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy
+[big100 run 5] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_pp0k5vgy\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:19:09] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.9s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 5] backup wall=1.641s snapshot duration=0.887s copy warnings=0
+[big100 run 5] edited 10 file(s) (append=5, in-place=5)
+[big100 run 5] restore wall=0.957s returned=restored=100;failed=0;bytes=104857600
+[big100 run 5] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 5] temp dir deleted
+
+[big100 run 6] seed=20561126 files=100 size=1048576 bytes
+[big100 run 6] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p
+[big100 run 6] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_jd3xkf3p\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:19:15] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.8s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 6] backup wall=1.454s snapshot duration=0.806s copy warnings=0
+[big100 run 6] edited 10 file(s) (append=5, in-place=5)
+[big100 run 6] restore wall=1.272s returned=restored=100;failed=0;bytes=104857600
+[big100 run 6] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 6] temp dir deleted
+
+[big100 run 7] seed=20561127 files=100 size=1048576 bytes
+[big100 run 7] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m
+[big100 run 7] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_mnhz1o6m\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:19:21] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 7] backup wall=1.383s snapshot duration=0.749s copy warnings=0
+[big100 run 7] edited 10 file(s) (append=5, in-place=5)
+[big100 run 7] restore wall=0.979s returned=restored=100;failed=0;bytes=104857600
+[big100 run 7] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 7] temp dir deleted
+
+[big100 run 8] seed=20561128 files=100 size=1048576 bytes
+[big100 run 8] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89
+[big100 run 8] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover__x0bvo89\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:19:27] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.8s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 8] backup wall=1.538s snapshot duration=0.837s copy warnings=0
+[big100 run 8] edited 10 file(s) (append=5, in-place=5)
+[big100 run 8] restore wall=0.908s returned=restored=100;failed=0;bytes=104857600
+[big100 run 8] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 8] temp dir deleted
+
+[big100 run 9] seed=20561129 files=100 size=1048576 bytes
+[big100 run 9] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj
+[big100 run 9] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_id6vywaj\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:19:32] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.7s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 9] backup wall=1.342s snapshot duration=0.733s copy warnings=0
+[big100 run 9] edited 10 file(s) (append=5, in-place=5)
+[big100 run 9] restore wall=0.917s returned=restored=100;failed=0;bytes=104857600
+[big100 run 9] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 9] temp dir deleted
+
+[big100 run 10] seed=20561130 files=100 size=1048576 bytes
+[big100 run 10] temp dir: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43
+[big100 run 10] "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\.venv\Scripts\python.exe" -u "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\backup_agent.py" "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43\source" --dest "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43\backup" --interval 1 --runs 1 --log "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43\backup_log.csv" --db "C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43\recover.db"
+  backup: Source:      C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43\source
+  backup: Destination: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43\backup
+  backup: Interval:    1 minute(s)
+  backup: Log:         C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_recover_xd7kbs43\backup_log.csv
+  backup: Runs:        1 (then exit)
+  backup: 
+  backup: [10:19:38] Starting backup run #1...
+  backup:   Copied 100 file(s), 100.00 MB in 0.8s
+  backup: 
+  backup: Completed 1 run(s). Exiting.
+[big100 run 10] backup wall=1.492s snapshot duration=0.802s copy warnings=0
+[big100 run 10] edited 10 file(s) (append=5, in-place=5)
+[big100 run 10] restore wall=0.960s returned=restored=100;failed=0;bytes=104857600
+[big100 run 10] matching=100/100 lost_vs_pre_attack=10 expected_edits=10 size_only_matching=95 locked_leftover=100
+[big100 run 10] temp dir deleted
+
+==============================================================================
+RUNS (read back from CSV)
+==============================================================================
+| scenario | run | n_files | file_size_bytes | backup_wall_s | snapshot_duration_s | restore_wall_s | restore_returned_counts | files_matching | files_lost_vs_pre_attack | files_lost_post_snapshot_edits | size_only_matching | locked_leftover | backup_copy_warnings | note |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| files10 | 1 | 10 | 10240 | 0.742668 | 0.072 | 0.077714 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 2 | 10 | 10240 | 0.730917 | 0.067 | 0.101693 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 3 | 10 | 10240 | 0.654103 | 0.081 | 0.067164 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 4 | 10 | 10240 | 0.624721 | 0.062 | 0.052656 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 5 | 10 | 10240 | 0.731486 | 0.065 | 0.058242 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 6 | 10 | 10240 | 0.723889 | 0.074 | 0.101316 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 7 | 10 | 10240 | 0.932274 | 0.079 | 0.087998 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 8 | 10 | 10240 | 0.841337 | 0.096 | 0.095057 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 9 | 10 | 10240 | 0.727805 | 0.082 | 0.081629 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files10 | 10 | 10 | 10240 | 0.749039 | 0.071 | 0.054928 | restored=10;failed=0;bytes=102400 | 10 | 1 | 1 | 9 | 10 | 0 | edited 1 file(s) after snapshot (append=1, in-place=0); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); 10 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 1 | 100 | 10240 | 1.101454 | 0.512 | 0.695181 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 2 | 100 | 10240 | 1.182733 | 0.597 | 0.795858 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 3 | 100 | 10240 | 1.258566 | 0.602 | 0.926236 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 4 | 100 | 10240 | 1.138204 | 0.551 | 0.695154 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 5 | 100 | 10240 | 1.514456 | 0.734 | 0.730143 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 6 | 100 | 10240 | 1.337372 | 0.656 | 0.684885 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 7 | 100 | 10240 | 1.235658 | 0.687 | 0.883417 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 8 | 100 | 10240 | 1.436438 | 0.757 | 0.865011 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 9 | 100 | 10240 | 1.172636 | 0.574 | 0.715808 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files100 | 10 | 100 | 10240 | 1.262675 | 0.604 | 0.870459 | restored=100;failed=0;bytes=1024000 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 1 | 1000 | 10240 | 7.783250 | 7.170 | 8.303111 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 2 | 1000 | 10240 | 7.563284 | 6.941 | 8.356152 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 3 | 1000 | 10240 | 7.374054 | 6.681 | 7.957489 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 4 | 1000 | 10240 | 7.653613 | 7.017 | 7.920231 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 5 | 1000 | 10240 | 8.205222 | 7.510 | 8.813938 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 6 | 1000 | 10240 | 7.702114 | 7.111 | 7.427013 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 7 | 1000 | 10240 | 7.780521 | 7.108 | 7.798495 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 8 | 1000 | 10240 | 7.954534 | 7.287 | 7.941100 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 9 | 1000 | 10240 | 8.368698 | 7.685 | 6.933937 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| files1000 | 10 | 1000 | 10240 | 7.595629 | 6.926 | 7.308420 | restored=1000;failed=0;bytes=10240000 | 1000 | 100 | 100 | 950 | 1000 | 0 | edited 100 file(s) after snapshot (append=50, in-place=50); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 50 file(s) whose content differs; 1000 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 1 | 100 | 1048576 | 1.734307 | 0.936 | 0.950876 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 2 | 100 | 1048576 | 1.525122 | 0.835 | 1.161327 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 3 | 100 | 1048576 | 1.534164 | 0.883 | 1.073220 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 4 | 100 | 1048576 | 1.445467 | 0.813 | 1.054101 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 5 | 100 | 1048576 | 1.640569 | 0.887 | 0.957093 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 6 | 100 | 1048576 | 1.454175 | 0.806 | 1.272124 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 7 | 100 | 1048576 | 1.383074 | 0.749 | 0.979400 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 8 | 100 | 1048576 | 1.537778 | 0.837 | 0.908031 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 9 | 100 | 1048576 | 1.342186 | 0.733 | 0.917377 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+| big100 | 10 | 100 | 1048576 | 1.491891 | 0.802 | 0.960176 | restored=100;failed=0;bytes=104857600 | 100 | 10 | 10 | 95 | 100 | 0 | edited 10 file(s) after snapshot (append=5, in-place=5); all restored files match the snapshot hash (100%); hash loss vs pre-attack equals the post-snapshot edits (as designed); size-only check vs pre-attack would accept 5 file(s) whose content differs; 100 .locked file(s) left after restore (restore does not remove them); restore stdout: size_mismatch=0, failed_copy=0, missing=0 |
+
+FINDINGS
+- files10 run 1: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 2: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 3: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 4: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 5: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 6: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 7: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 8: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 9: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files10 run 10: OK; hash matching 10/10; lost vs pre-attack 1 (expected 1); size-only matching 9/10; locked leftover 10.
+- files100 run 1: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 2: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 3: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 4: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 5: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 6: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 7: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 8: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 9: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files100 run 10: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- files1000 run 1: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 2: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 3: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 4: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 5: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 6: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 7: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 8: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 9: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- files1000 run 10: OK; hash matching 1000/1000; lost vs pre-attack 100 (expected 100); size-only matching 950/1000; locked leftover 1000.
+- big100 run 1: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 2: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 3: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 4: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 5: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 6: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 7: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 8: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 9: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+- big100 run 10: OK; hash matching 100/100; lost vs pre-attack 10 (expected 10); size-only matching 95/100; locked leftover 100.
+
+CSV written to: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_20261120_101210.csv
+MD written to:  C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\recovery_20261120_101210.md
