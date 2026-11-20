@@ -4,7 +4,7 @@ CYBERGUARD SME - PROGRESS AND RESULTS REPORT
 Title: CyberGuard SME: A Ransomware Detection and Automated Backup-Recovery
        System for Small and Medium Enterprises
 Course: IAS101 Capstone          Target platform: Windows
-Status date: 28 October 2026     Project week: about week 6 of 15
+Status date: 20 November 2026    Project week: about week 9 of 15
 Project state: WORKING PROTOTYPE. Backend modules built and tested in
 simulation. Dashboard connected to the live API; full verification and the
 Objective 4 measurements are still in progress. This is NOT a complete
@@ -245,7 +245,8 @@ Bugs found and fixed through testing (use in the methodology section):
   1. Rename race: entropy was read from the old path; now read from the
      new path on rename events
   2. Window dilution: in early tests a 5 s window missed the attack and
-     2 s worked
+     2 s worked (historical; the final N=10 set did not measure a 5 s
+     window; see 12.1)
   3. Snapshot name collision: added a counter suffix
   4. Silent truncation during copy: added a post-copy size check
   5. A stress test that never reached the race window: fixed with
@@ -262,17 +263,84 @@ record machine specs (CPU, RAM, disk type, Windows, Python, antivirus).
 
 Measure                  Method                              Result
 -----------------------  ----------------------------------  --------------
-Detection time           Attack start to alert detected_at,  (pending)
+Detection time           Attack start to alert detected_at,  Measured; see 12.1
                          with --db, harder attacks
-False-positive rate      normal_activity.py (including       (pending)
+False-positive rate      normal_activity.py (including       Measured; see 12.1
                          --benign-heavy), compared with its
                          ground-truth CSV
 Recovery time            Restore snapshots of several sizes  Measured; see 19
 Backup time              duration_sec per snapshot           (pending)
 
-Preliminary only: first detection latency of 0.2 s on a naive simulated
-attack, measured before --db existed. It must be re-measured; do not
-report it as a final result.
+12.1 Detection N=10 results (20 Nov 2026)
+
+MISS = no alert within 15 s after the attack ends (the harness --timeout
+default). latency_s = t_start to detected_at; median and range are over
+HIT rows only. files = median files_affected_at_detection over HIT rows
+for attacks and over FALSE_ALARM rows for controls. All groups N=10; the
+10 final CSVs contain 400 rows and no HARNESS_ERROR rows. Full filenames,
+per-table git hashes and the source inventory are in README section 7.3
+and results/detection_n10_summary.md.
+
+Attack scenarios
+  Scenario          Tuned HIT (miss)  Tuned median (range), s  Tuned files  Launcher HIT (miss)  Launcher median (range), s  Launcher files
+  naive             10/10 (0)          0.236 (0.212-0.290)       3            10/10 (0)            0.388 (0.328-0.467)          4
+  slow_250ms        10/10 (0)          0.623 (0.611-0.688)       3            10/10 (0)            0.988 (0.937-1.220)          4
+  slow_500ms        10/10 (0)          1.114 (1.033-1.137)       3            10/10 (0)            1.738 (1.668-1.744)          4
+  slow_1000ms       0/10 (10)          -                         -            10/10 (0)            3.242 (3.189-3.246)          4
+  few_files         10/10 (0)          0.214 (0.172-0.238)       3            8/10 (2)             0.389 (0.341-0.408)          4
+  no_rename         10/10 (0)          0.211 (0.209-0.225)       5            10/10 (0)            0.367 (0.313-0.385)          8
+  mixed_types       0/10 (10)          -                         -            0/10 (10)            -                            -
+  with_noise        0/10 (10)          -                         -            0/10 (10)            -                            -
+  bcopy_gap0        2/10 (8)           3.283 (3.104-3.463)       20           0/10 (10)            -                            -
+  bcopy_gap2        10/10 (0)          0.224 (0.213-0.967)       3            1/10 (9)             10.837 (10.837-10.837)       20
+  bcopy_gap5        10/10 (0)          0.214 (0.163-0.914)       3            5/10 (5)             10.454 (7.867-11.388)        20
+  bcopy_gap12       10/10 (0)          0.214 (0.162-0.236)       3            8/10 (2)             1.542 (0.243-6.918)          16.5
+  bcopy_long_gap0   10/10 (0)          2.004 (1.987-2.064)       22.5         9/10 (1)             13.669 (10.004-18.662)       149
+  bcopy_long_gap5   10/10 (0)          0.213 (0.211-0.965)       3            10/10 (0)            8.857 (5.029-18.596)         97
+
+Control scenarios
+  Scenario          Tuned false alarms (none)  Tuned files on FA  Launcher false alarms (none)  Launcher files on FA
+  idle              0/10 (10/10)               -                  0/10 (10/10)                  -
+  normal_only       0/10 (10/10)               -                  0/10 (10/10)                  -
+  compressed_bulk   10/10 (0/10)               5                  10/10 (0/10)                  8
+  benign_heavy_only  0/10 (10/10)              -                  0/10 (10/10)                  -
+  copy_jpg          10/10 (0/10)               4                  10/10 (0/10)                  5
+  copy_mixed        0/10 (10/10)               -                  0/10 (10/10)                  -
+
+Observed weak spots (CSV outcomes only; no cause inferred):
+  - slow_1000ms: tuned 0/10 HIT; launcher 10/10.
+  - few_files: tuned 10/10; launcher 8/10 (2 misses).
+  - mixed_types and with_noise: 0/10 HIT in both configs.
+  - bcopy_gap0: tuned 2/10; launcher 0/10.
+  - bcopy_gap2: tuned 10/10; launcher 1/10.
+  - bcopy_gap5: tuned 10/10; launcher 5/10.
+  - bcopy_gap12: tuned 10/10; launcher 8/10.
+  - bcopy_long_gap0: tuned 10/10; launcher 9/10.
+  - compressed_bulk and copy_jpg: 10/10 false alarms in both configs;
+    copy_mixed: 0/10 false alarms in both.
+  - idle, normal_only and benign_heavy_only: 0/10 false alarms in both.
+
+Old text contradicted or superseded (kept here, not deleted):
+  - "Detection time ... (pending)" is superseded: measured, see 12.1.
+  - "False-positive rate ... (pending)" is superseded: measured, see 12.1.
+  - "Preliminary only: first detection latency of 0.2 s ..." and the
+    presentation instruction to report 0.2 s only as preliminary are
+    superseded. The N=10 tuned naive median is 0.236 s and the launcher
+    median is 0.388 s; the 0.2 s figure was measured before --db and is
+    not a final result.
+  - The old README claim that a 5 s window "diluted the signal and
+    missed the attack" is not confirmed by the final N=10 set. No 5 s
+    window was measured; the shipped 10 s window hit slow_1000ms 10/10,
+    while tuned 2 s/10 missed it 10/10.
+  - The bug-list item "Window dilution: in early tests a 5 s window
+    missed the attack and 2 s worked" is historical; the final N=10 set
+    did not measure a 5 s window. It is retained in section 11 with a
+    note.
+  - The old README warning about compressed-file false positives is
+    consistent with the observed control outcomes: compressed_bulk and
+    copy_jpg each false-alarmed 10/10 in both configs; copy_mixed
+    false-alarmed 0/10. The CSV outcome alone does not establish the
+    cause.
 
 [TO FILL] Success criteria the team commits to (for example a target
 maximum detection time or false-positive rate), once the first
@@ -366,7 +434,8 @@ failsafes; multi-machine management; packaging as an executable.
   - "Working prototype modules (backend engine) plus separate test
     modules; dashboard connected to the live API and being verified."
   - Do not say "complete system" or "integration complete."
-  - Report 0.2 s detection latency only as preliminary.
+  - Do not report 0.2 s as a final detection latency; use the N=10
+    medians in 12.1.
 
 ======================================================================
 19. RECOVERY RESULTS (RQ2), 20 NOV 2026

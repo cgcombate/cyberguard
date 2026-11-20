@@ -345,17 +345,57 @@ Repeat each measurement about 10 times and report the **median and range**, not 
 | Recovery time | Restore snapshots of different data sizes | `Restored N file(s) ... MB` line from the worker, plus measured wall-clock time |
 | Backup time | Snapshots of different data sizes | `duration_sec` on each snapshot (`GET /api/snapshots`) |
 
-Detection results table to fill in (recovery results are in section 7.3.1):
+Detection results, N=10 per scenario and config (recovery results are in section 7.3.1). Measured 9-16 Nov 2026; summarized 20 Nov 2026 by `tools/summarize_detection_n10.py`. The full source inventory and notes are in `results/detection_n10_summary.md`.
 
-| Machine | Test | Runs | Median | Min–Max | Notes |
-|---|---|---|---|---|---|
-|  |  |  |  |  |  |
+**MISS definition:** no alert within 15 s after the attack ends (the harness `--timeout` default). `latency_s` is `t_start` to `detected_at`; latency medians and ranges are over HIT rows only. Control rows have blank latency by design. `files_affected_at_detection` medians are over HIT rows for attacks and over FALSE_ALARM rows for controls.
 
-**Known weak spots to test honestly:**
-- The earlier 0.2s detection latency was measured on a naive attack *before* `--db` existed. Re-measure with `--db` and harder attacks (slower rewrites, mixed file types).
-- Entropy can flag legitimately compressed files (zip, jpg, xlsx, pdf); the `compressed_bulk` control measures this.
-- A 30-second alert cooldown can suppress a second attack soon after the first.
-- In early tests, a 2-second window worked; 5 seconds diluted the signal and missed the attack.
+**Attack scenarios.** Sources: `results/n10/detection_smoke_20261109_094105.csv` (tuned 2s/10; git `7310ec1`); `results/n10/detection_smoke_20261109_100550.csv` (launcher defaults; git `a55d69e`); `results/n10_bcopy/detection_smoke_20261116_173039.csv` (tuned 2s/10; git `178d02c`); `results/n10_bcopy/detection_smoke_20261116_183120.csv` (launcher defaults; git `178d02c`); `results/n10_bcopy/detection_smoke_20261116_192734.csv` (tuned 2s/10; git `178d02c`); `results/n10_bcopy/detection_smoke_20261116_194412.csv` (launcher defaults; git `178d02c`).
+
+| Scenario | Tuned hits | Tuned misses | Tuned latency median (range), s | Tuned files affected (median) | Launcher hits | Launcher misses | Launcher latency median (range), s | Launcher files affected (median) |
+|---|---|---|---|---|---|---|---|---|
+| `naive` | 10/10 (100.0%) | 0/10 (0.0%) | 0.236 (0.212-0.290) | 3 | 10/10 (100.0%) | 0/10 (0.0%) | 0.388 (0.328-0.467) | 4 |
+| `slow_250ms` | 10/10 (100.0%) | 0/10 (0.0%) | 0.623 (0.611-0.688) | 3 | 10/10 (100.0%) | 0/10 (0.0%) | 0.988 (0.937-1.220) | 4 |
+| `slow_500ms` | 10/10 (100.0%) | 0/10 (0.0%) | 1.114 (1.033-1.137) | 3 | 10/10 (100.0%) | 0/10 (0.0%) | 1.738 (1.668-1.744) | 4 |
+| `slow_1000ms` | 0/10 (0.0%) | 10/10 (100.0%) | - | - | 10/10 (100.0%) | 0/10 (0.0%) | 3.242 (3.189-3.246) | 4 |
+| `few_files` | 10/10 (100.0%) | 0/10 (0.0%) | 0.214 (0.172-0.238) | 3 | 8/10 (80.0%) | 2/10 (20.0%) | 0.389 (0.341-0.408) | 4 |
+| `no_rename` | 10/10 (100.0%) | 0/10 (0.0%) | 0.211 (0.209-0.225) | 5 | 10/10 (100.0%) | 0/10 (0.0%) | 0.367 (0.313-0.385) | 8 |
+| `mixed_types` | 0/10 (0.0%) | 10/10 (100.0%) | - | - | 0/10 (0.0%) | 10/10 (100.0%) | - | - |
+| `with_noise` | 0/10 (0.0%) | 10/10 (100.0%) | - | - | 0/10 (0.0%) | 10/10 (100.0%) | - | - |
+| `bcopy_gap0` | 2/10 (20.0%) | 8/10 (80.0%) | 3.283 (3.104-3.463) | 20 | 0/10 (0.0%) | 10/10 (100.0%) | - | - |
+| `bcopy_gap2` | 10/10 (100.0%) | 0/10 (0.0%) | 0.224 (0.213-0.967) | 3 | 1/10 (10.0%) | 9/10 (90.0%) | 10.837 (10.837-10.837) | 20 |
+| `bcopy_gap5` | 10/10 (100.0%) | 0/10 (0.0%) | 0.214 (0.163-0.914) | 3 | 5/10 (50.0%) | 5/10 (50.0%) | 10.454 (7.867-11.388) | 20 |
+| `bcopy_gap12` | 10/10 (100.0%) | 0/10 (0.0%) | 0.214 (0.162-0.236) | 3 | 8/10 (80.0%) | 2/10 (20.0%) | 1.542 (0.243-6.918) | 16.5 |
+| `bcopy_long_gap0` | 10/10 (100.0%) | 0/10 (0.0%) | 2.004 (1.987-2.064) | 22.5 | 9/10 (90.0%) | 1/10 (10.0%) | 13.669 (10.004-18.662) | 149 |
+| `bcopy_long_gap5` | 10/10 (100.0%) | 0/10 (0.0%) | 0.213 (0.211-0.965) | 3 | 10/10 (100.0%) | 0/10 (0.0%) | 8.857 (5.029-18.596) | 97 |
+
+**Control scenarios.** Sources: `results/n10/detection_smoke_20261109_103710.csv` (tuned 2s/10; git `a55d69e`); `results/n10/detection_smoke_20261109_105511.csv` (launcher defaults; git `a55d69e`); `results/n10/detection_smoke_20261111_105944.csv` (tuned 2s/10; git `6802fbd`); `results/n10/detection_smoke_20261111_110431.csv` (launcher defaults; git `6802fbd`); `results/n10_bcopy/detection_smoke_20261116_173039.csv` (tuned 2s/10; git `178d02c`); `results/n10_bcopy/detection_smoke_20261116_183120.csv` (launcher defaults; git `178d02c`).
+
+| Scenario | Tuned false alarms | Tuned correct none | Tuned files affected on false alarm (median) | Launcher false alarms | Launcher correct none | Launcher files affected on false alarm (median) |
+|---|---|---|---|---|---|---|
+| `idle` | 0/10 (0.0%) | 10/10 (100.0%) | - | 0/10 (0.0%) | 10/10 (100.0%) | - |
+| `normal_only` | 0/10 (0.0%) | 10/10 (100.0%) | - | 0/10 (0.0%) | 10/10 (100.0%) | - |
+| `compressed_bulk` | 10/10 (100.0%) | 0/10 (0.0%) | 5 | 10/10 (100.0%) | 0/10 (0.0%) | 8 |
+| `benign_heavy_only` | 0/10 (0.0%) | 10/10 (100.0%) | - | 0/10 (0.0%) | 10/10 (100.0%) | - |
+| `copy_jpg` | 10/10 (100.0%) | 0/10 (0.0%) | 4 | 10/10 (100.0%) | 0/10 (0.0%) | 5 |
+| `copy_mixed` | 0/10 (0.0%) | 10/10 (100.0%) | - | 0/10 (0.0%) | 10/10 (100.0%) | - |
+
+`copy_jpg` and `copy_mixed` are the 11 Nov N=10 controls. They are included because they are final N=10 data; section 7.4 does not currently describe these two scenario names.
+
+**Observed weak spots (from the CSV outcomes only):**
+- `slow_1000ms`: tuned 2s/10: 0/10 (0.0%) HIT; launcher defaults: 10/10 (100.0%) HIT.
+- `few_files`: tuned 2s/10: 10/10 (100.0%) HIT; launcher defaults: 8/10 (80.0%) HIT.
+- `mixed_types`: tuned 2s/10: 0/10 (0.0%) HIT; launcher defaults: 0/10 (0.0%) HIT.
+- `with_noise`: tuned 2s/10: 0/10 (0.0%) HIT; launcher defaults: 0/10 (0.0%) HIT.
+- `bcopy_gap0`: tuned 2s/10: 2/10 (20.0%) HIT; launcher defaults: 0/10 (0.0%) HIT.
+- `bcopy_gap2`: tuned 2s/10: 10/10 (100.0%) HIT; launcher defaults: 1/10 (10.0%) HIT.
+- `bcopy_gap5`: tuned 2s/10: 10/10 (100.0%) HIT; launcher defaults: 5/10 (50.0%) HIT.
+- `bcopy_gap12`: tuned 2s/10: 10/10 (100.0%) HIT; launcher defaults: 8/10 (80.0%) HIT.
+- `bcopy_long_gap0`: tuned 2s/10: 10/10 (100.0%) HIT; launcher defaults: 9/10 (90.0%) HIT.
+- `compressed_bulk`: tuned 2s/10: 10/10 (100.0%) false alarms; launcher defaults: 10/10 (100.0%) false alarms.
+- `copy_jpg`: tuned 2s/10: 10/10 (100.0%) false alarms; launcher defaults: 10/10 (100.0%) false alarms.
+- Not re-tested here: a 30-second alert cooldown can suppress a second attack soon after the first.
+
+**Superseded claims.** The earlier 0.2 s figure was a pre-`--db` naive-attack measurement and is not the final result; the N=10 medians above replace it. The final N=10 set does not include a 5 s window, so the old claim that 5 s "diluted the signal and missed the attack" is not confirmed by these runs; the shipped 10 s window hit `slow_1000ms` 10/10, while tuned 2 s/10 missed it 10/10.
 
 ### 7.3.1 Recovery results (RQ2)
 
