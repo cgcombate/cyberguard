@@ -77,6 +77,36 @@ def load_index(snapshot_dir: Path) -> Optional[Dict[str, Tuple[int, float]]]:
         return None
 
 
+def read_failed_files(snapshot_dir: Path) -> List[str]:
+    """Return the relative paths listed in the target snapshot's failed_files.txt.
+
+    backup_agent.py writes this file only when a copy failed, so an empty list
+    means the snapshot is complete or predates the marker. Only the target
+    snapshot is consulted: a later backup retries failed files, so its list
+    would not describe this snapshot.
+    """
+    marker = Path(snapshot_dir) / "failed_files.txt"
+    if not marker.exists():
+        return []
+    try:
+        with open(marker, "r", encoding="utf-8") as f:
+            return [line.strip() for line in f if line.strip()]
+    except OSError:
+        return []
+
+
+def failed_files_warning(failed_files: List[str]) -> str:
+    """One-line warning for an incomplete snapshot ('' when nothing failed)."""
+    if not failed_files:
+        return ""
+    first_ten = ", ".join(failed_files[:10])
+    more = (f" (+{len(failed_files) - 10} more)"
+            if len(failed_files) > 10 else "")
+    return (f"WARNING: this snapshot is incomplete; {len(failed_files)} "
+            f"file(s) may have been restored from an older backup or may be "
+            f"missing: {first_ten}{more}")
+
+
 def copy_with_retry(src: Path, dst: Path, max_attempts: int = 3, delay: float = 0.1) -> bool:
     """Copies file with retries for Windows sharing violations (same as backup_agent)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -285,6 +315,10 @@ def main():
     if failed:
         print(f"  Failed:   {failed} file(s)")
     print(f"  Duration: {duration:.1f}s")
+
+    failed_files = read_failed_files(snapshot_dir)
+    if failed_files:
+        print(f"  {failed_files_warning(failed_files)}")
 
 
 if __name__ == "__main__":

@@ -233,6 +233,9 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
             mb = bytes_restored / (1024 * 1024) if bytes_restored else 0
             result = (f"Restored {restored} file(s), {failed} failed, "
                       f"{mb:.2f} MB to {target_resolved}")
+            failed_files = restore.read_failed_files(snapshot_dir)
+            if failed_files:
+                result = f"{result} {restore.failed_files_warning(failed_files)}"
             status = "done" if failed == 0 else "failed"
             state_store.update_command(db_path, cmd_id, status,
                                        result_message=result)

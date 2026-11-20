@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS snapshots (
     total_bytes    INTEGER NOT NULL,
     duration_sec   REAL NOT NULL,
     suspect        INTEGER NOT NULL DEFAULT 0,
+    files_failed   INTEGER DEFAULT 0,
     source_folder  TEXT NOT NULL,
     backup_root    TEXT NOT NULL
 );
@@ -136,6 +137,17 @@ def init_db(db_path: str = DEFAULT_DB) -> None:
         conn = connect(db_path)
         try:
             conn.executescript(SCHEMA)
+            # Additive migration for databases created before files_failed
+            # existed. Only ALTER TABLE when the column is actually missing.
+            columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(snapshots)").fetchall()
+            }
+            if "files_failed" not in columns:
+                conn.execute(
+                    "ALTER TABLE snapshots "
+                    "ADD COLUMN files_failed INTEGER DEFAULT 0"
+                )
             conn.commit()
         finally:
             conn.close()
@@ -236,17 +248,17 @@ def count_active_alerts(db_path):
 # ---------------------------------------------------------------------------
 
 def insert_snapshot(db_path, name, files_copied, total_bytes, duration_sec,
-                    suspect, source_folder, backup_root):
+                    suspect, source_folder, backup_root, files_failed=0):
     """Register a snapshot. Returns (row_id, retries)."""
     retries_out = []
     row_id = _execute(db_path, lambda conn: conn.execute(
         """INSERT INTO snapshots
            (name, created_at, files_copied, total_bytes, duration_sec,
-            suspect, source_folder, backup_root)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            suspect, source_folder, backup_root, files_failed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (name, _now(), int(files_copied), int(total_bytes),
          float(duration_sec), int(suspect), str(source_folder),
-         str(backup_root)),
+         str(backup_root), int(files_failed)),
     ).lastrowid, retries_out=retries_out)
     return row_id, (retries_out[0] if retries_out else 0)
 

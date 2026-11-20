@@ -242,6 +242,7 @@ def run_backup_cycle(
     source_files = scan_source(source_root)
     files_copied = 0
     total_bytes = 0
+    failed_files: List[str] = []
 
     for rel_path in source_files:
         src = source_root / rel_path
@@ -263,6 +264,7 @@ def run_backup_cycle(
                 files_copied += 1
                 total_bytes += size
             else:
+                failed_files.append(str(rel_path))
                 print(f"  [{_console_ts()}] WARNING: failed to copy {rel_path} (locked?)")
         else:
             # Unchanged: still record in index so restore knows it exists
@@ -277,6 +279,17 @@ def run_backup_cycle(
     new_index.save()
     duration = time.time() - start
     logger.log(snapshot_name, files_copied, total_bytes, duration)
+
+    # Make failed copies explicit: list them inside the snapshot folder and
+    # print one summary line. The snapshot is incomplete when this happens.
+    if failed_files:
+        (snapshot_dir / "failed_files.txt").write_text(
+            "\n".join(failed_files) + "\n", encoding="utf-8"
+        )
+        print(
+            f"WARNING: {len(failed_files)} file(s) failed to copy; "
+            "this snapshot is incomplete"
+        )
 
     # Optional: register this snapshot in the shared state store so the
     # dashboard and command worker can see it.  Never skip the backup
@@ -294,6 +307,7 @@ def run_backup_cycle(
                 suspect=suspect,
                 source_folder=str(source_root),
                 backup_root=str(dest_root),
+                files_failed=len(failed_files),
             )
         except Exception as exc:
             # A database problem must never abort a backup.

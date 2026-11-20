@@ -123,11 +123,19 @@
     setText($('#tile-total'), s.total_snapshots ?? '—');
     setText($('#tile-last'), s.last_backup ? fmt(s.last_backup) : 'No backup yet');
     setText($('#tile-suspect'), snaps.filter(x => x.suspect).length);
-    $('#backup-list').innerHTML = snaps.length ? snaps.slice(0, 20).map(x => `<li class="backup">
+    $('#backup-list').innerHTML = snaps.length ? snaps.slice(0, 20).map(x => {
+      const failed = Number(x.files_failed) || 0;
+      const failedLabel = failed + (failed === 1 ? ' file' : ' files');
+      const subtitle = failed > 0
+        ? `Incomplete: ${failedLabel} could not be saved`
+        : (Number(x.files_copied) === 0 ? 'No changes since the last backup'
+          : esc(x.files_copied) + (Number(x.files_copied) === 1 ? ' file' : ' files') + ' · ' + bytes(x.total_bytes));
+      return `<li class="backup">
       <span class="ico" aria-hidden="true">↓</span>
-      <div class="info"><strong>${esc(x.name)}</strong>${x.suspect ? '<em class="badge orange">Possibly affected</em>' : ''}
-        <small>${x.files_copied === 0 ? 'No changes since the last backup' : esc(x.files_copied) + ' files · ' + bytes(x.total_bytes)} · ${esc(fmt(x.created_at))} (${agoSpan(x.created_at)})</small></div>
-      <button class="btn" data-act="restore" data-name="${esc(x.name)}">Restore this backup</button></li>`).join('')
+      <div class="info"><strong>${esc(x.name)}</strong>${x.suspect ? '<em class="badge orange">Possibly affected</em>' : ''}${failed > 0 ? '<em class="badge red">' + esc(failedLabel) + ' not backed up</em>' : ''}
+        <small>${subtitle} · ${esc(fmt(x.created_at))} (${agoSpan(x.created_at)})</small></div>
+      <button class="btn" data-act="restore" data-name="${esc(x.name)}">Restore this backup</button></li>`;
+    }).join('')
       : '<li class="empty">No backups yet.</li>';
   }
 
@@ -142,7 +150,14 @@
   function renderRecent() {
     const items = [
       ...state.alerts.map(a => ({t: a.detected_at, text: `Unusual file activity in ${a.folder}`, tag: alertTag(a.status)})),
-      ...state.snapshots.map(x => ({t: x.created_at, text: `Backup saved (${x.files_copied === 0 ? 'no changes' : x.files_copied + ' files'})`, tag: x.suspect ? ['Possibly affected', 'orange'] : ['Normal', 'green']})),
+      ...state.snapshots.map(x => {
+        const failed = Number(x.files_failed) || 0;
+        if (failed > 0) {
+          return {t: x.created_at, text: `Backup incomplete (${failed} file${failed === 1 ? '' : 's'} not saved)`, tag: ['Incomplete', 'red']};
+        }
+        const copied = Number(x.files_copied) || 0;
+        return {t: x.created_at, text: `Backup saved (${copied === 0 ? 'no changes' : copied + (copied === 1 ? ' file' : ' files')})`, tag: x.suspect ? ['Possibly affected', 'orange'] : ['Normal', 'green']};
+      }),
       ...state.commands.map(c => ({t: c.created_at, text: cmdLabel(c), tag: PILL[c.status] || [c.status, 'gray']})),
     ].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, 10);
     $('#recent-activity').innerHTML = items.length ? items.map(i =>
