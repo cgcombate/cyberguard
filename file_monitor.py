@@ -9,7 +9,7 @@ This is the "File activity monitor" + first version of the "Detection
 engine" from the architecture diagram. The SuspicionTracker below is kept
 simple on purpose - it is only the starting point of the detection logic
 for Objective 1, not the final version. The right thresholds come from
-testing with your own simulated attacks (see simulate_test_activity.py)
+testing with our own simulated attacks (see simulate_attack.py)
 and adjusting the --event-threshold / --entropy-threshold values.
 
 How to use:
@@ -22,10 +22,12 @@ import csv
 import math
 import os
 import queue
+import sys
 import threading
 import time
 from collections import deque
 from datetime import datetime
+from pathlib import Path
 
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
@@ -34,6 +36,10 @@ from watchdog.events import FileSystemEventHandler
 # given, so running without --db imports nothing new and behaves exactly as
 # before.
 state_store = None
+
+# Import shared config for default paths.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from config import WATCHED_FOLDER, DATABASE_PATH  # noqa: E402
 
 
 class _AlertWriter:
@@ -326,9 +332,10 @@ def main():
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - file activity monitor prototype"
     )
-    parser.add_argument("folder", help="Folder to watch")
-    parser.add_argument("--log", default="activity_log.csv",
-                         help="CSV file to write events to")
+    parser.add_argument("folder", nargs="?", default=str(WATCHED_FOLDER),
+                        help=f"Folder to watch (default: {WATCHED_FOLDER})")
+    parser.add_argument("--log", default=str(WATCHED_FOLDER.parent / "activity_log.csv"),
+                         help=f"CSV file to write events to (default: {WATCHED_FOLDER.parent / 'activity_log.csv'})")
     parser.add_argument("--window", type=int, default=10,
                          help="Suspicion scoring window in seconds")
     parser.add_argument("--event-threshold", type=int, default=15,

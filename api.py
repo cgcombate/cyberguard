@@ -6,19 +6,24 @@ it does NOT call the detector or backup code directly.
 
 Endpoints:
     GET  /api/status              component heartbeats, active alert count,
-                                  last backup time, total snapshots
+                                  last backup time, total snapshots,
+                                  backup interval (minutes)
     GET  /api/alerts              list of alerts (newest first)
     GET  /api/snapshots           list of snapshots (newest first)
     POST /api/commands            create a command  {type, payload?}
     GET  /api/commands/<id>       check a command's status
+    GET  /api/commands            list all commands newest first
 
 Usage:
     python api.py --db cyberguard.db --port 5000 --host 127.0.0.1
 """
 
 import argparse
+import json
 import os
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 
 # Ensure the script's directory is on sys.path so `state_store` resolves
@@ -26,13 +31,28 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import state_store  # noqa: E402
-from flask import Flask, jsonify, request  # noqa: E402
+from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
+
+# Import shared config so the backup interval served by /api/status is
+# consistent with config.py (not hardcoded in the API).
+from config import BACKUP_INTERVAL_MINUTES as CONFIG_BACKUP_INTERVAL, DATABASE_PATH as CONFIG_DATABASE_PATH  # noqa: E402
 
 app = Flask(__name__)
 
-DB_PATH = state_store.DEFAULT_DB
+DB_PATH = CONFIG_DATABASE_PATH
 HOST = "127.0.0.1"
 PORT = 5000
+
+# Backup interval in minutes - sourced from config.py so the UI never sees
+# a hardcoded value. Override via config.py for demo sessions.
+BACKUP_INTERVAL_MINUTES = CONFIG_BACKUP_INTERVAL
+
+# The dashboard (UI/) is served by this same Flask app on the same origin,
+# so the UI and the JSON API share one origin and no CORS is required.
+# (No CORS "allow all" anywhere.)
+UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "UI")
+
+ADAPTERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adapters.json")
 
 
 def _row_dict(row):
@@ -50,6 +70,7 @@ def status():
         "active_alerts": active_alerts,
         "last_backup": last_backup,
         "total_snapshots": total_snapshots,
+        "backup_interval_minutes": BACKUP_INTERVAL_MINUTES,
         "server_time": datetime.now().astimezone().isoformat(timespec="milliseconds"),
     })
 
@@ -85,6 +106,58 @@ def get_command(cmd_id):
     return jsonify(row)
 
 
+@app.get("/api/commands")
+def list_commands():
+    """List all commands newest first (for the dashboard activity feed)."""
+    limit = request.args.get("limit", default=50, type=int)
+    return jsonify({"commands": state_store.list_commands(DB_PATH, limit=limit)})
+
+
+@app.get("/api/adapters")
+def get_adapters():
+    """Return detected network adapters (published by the command worker)."""
+    try:
+        with open(ADAPTERS_FILE, "r") as f:
+            adapters = json.load(f)
+        return jsonify({"adapters": adapters})
+    except FileNotFoundError:
+        return jsonify({"adapters": []})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+# --- Dashboard UI (same origin as the API; no CORS needed) ----------------
+
+@app.get("/")
+def ui_index():
+    """Serve the dashboard HTML."""
+    return send_from_directory(UI_DIR, "index.html")
+
+
+@app.get("/<path:filename>")
+def ui_static(filename):
+    """Serve dashboard assets (CSS, JS, ...) from the UI folder.
+
+    The catch-all is registered after the /api/* routes so Werkzeug's
+    static-route preference keeps /api/* working; the api/ guard below is
+    belt-and-braces.
+    """
+    if filename.startswith("api/"):
+        return jsonify({"error": "not found"}), 404
+    return send_from_directory(UI_DIR, filename)
+
+
+def _heartbeat_loop(db_path: str, interval: float = 5.0):
+    """Periodically heartbeat 'api' as 'running' so the dashboard never
+    shows a stale 'starting' state."""
+    while True:
+        try:
+            state_store.heartbeat(db_path, "api", "running")
+        except Exception:
+            pass
+        time.sleep(interval)
+
+
 def main():
     global DB_PATH, HOST, PORT
     parser = argparse.ArgumentParser(
@@ -104,6 +177,13 @@ def main():
 
     state_store.init_db(DB_PATH)
     state_store.heartbeat(DB_PATH, "api", "starting")
+
+    # Start periodic heartbeat thread so the api component shows "running"
+    # instead of being stuck at "starting" forever.
+    hb_thread = threading.Thread(
+        target=_heartbeat_loop, args=(DB_PATH, 5.0), daemon=True
+    )
+    hb_thread.start()
 
     print(f"CyberGuard API listening on http://{HOST}:{PORT}")
     print(f"  State store: {os.path.abspath(DB_PATH)}")

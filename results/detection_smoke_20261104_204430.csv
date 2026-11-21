@@ -1,0 +1,9 @@
+scenario,run,expected_alert,config_label,window_s,event_threshold,precreate_wait_s,t_start,detected_at,latency_s,latency_excl_retry_s,attack_interval_s,outcome,event_count,avg_entropy,distinct_extensions,files_affected_at_detection,total_attack_files,retries,retries_before_detection,retry_sleep_before_detection_s,note
+naive,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:44:36.055243+00:00,2026-11-04T12:44:36.271+00:00,0.215757,0.105622,0.05,HIT,10,7.956,2,3,20,17,3,0.110135,alert id=1; WinError 32 retries=17
+slow_250ms,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:44:43.722415+00:00,2026-11-04T12:44:44.337+00:00,0.614585,0.509395,0.25,HIT,10,7.955,2,3,20,19,3,0.105190,alert id=1; WinError 32 retries=19
+slow_500ms,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:44:55.128479+00:00,2026-11-04T12:44:56.244+00:00,1.115521,1.008573,0.5,HIT,10,7.955,2,3,20,18,3,0.106948,alert id=1; WinError 32 retries=18
+slow_1000ms,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:45:11.344220+00:00,,,,1.0,MISS,,,,,20,20,0,0.0,no alert within 15 s; WinError 32 retries=20
+few_files,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:45:52.145337+00:00,2026-11-04T12:45:52.363+00:00,0.217663,0.108035,0.05,HIT,10,7.954,2,3,4,4,3,0.109628,alert id=1; WinError 32 retries=4
+no_rename,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:45:58.205355+00:00,2026-11-04T12:45:58.420+00:00,0.214645,0.214645,0.05,HIT,10,7.955,1,5,20,0,0,0.000000,alert id=1
+mixed_types,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:46:04.899275+00:00,,,,0.05,MISS,,,,,20,18,0,0.0,no alert within 15 s; WinError 32 retries=18
+with_noise,1,yes,tuned 2s/10,2,10,3.0,2026-11-04T12:46:29.554011+00:00,,,,0.05,MISS,,,,,20,16,0,0.0,noise_interval_s=0.1; no alert within 15 s; WinError 32 retries=16

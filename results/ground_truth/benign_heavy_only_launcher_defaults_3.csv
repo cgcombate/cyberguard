@@ -1,0 +1,14 @@
+timestamp,action,file,details
+2026-11-16T19:05:22,ADD_REPORT,watch\reports\daily_sim_2026_11_16_7843.txt,
+2026-11-16T19:05:29,APPEND_SALE,watch\sales\sales_2026.csv,Free Range Eggs 12 x1
+2026-11-16T19:05:33,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T19:05:39,ZIP_FOLDER,watch\archive_inventory_20261116_190539.zip,zipped inventory
+2026-11-16T19:05:44,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T19:05:50,ZIP_FOLDER,watch\archive_documents_20261116_190550.zip,zipped documents
+2026-11-16T19:06:02,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 19->18
+2026-11-16T19:06:12,ADD_REPORT,watch\reports\daily_sim_2026_11_16_2536.txt,
+2026-11-16T19:06:18,APPEND_SALE,watch\sales\sales_2026.csv,Free Range Eggs 12 x2
+2026-11-16T19:06:27,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T19:06:39,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 15->17
+2026-11-16T19:06:49,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 30->30
+2026-11-16T19:06:54,DELETE_TEMP,watch\scratch_07.tmp,

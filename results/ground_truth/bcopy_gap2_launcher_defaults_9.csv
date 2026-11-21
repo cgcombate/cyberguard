@@ -1,0 +1,4 @@
+timestamp,action,file,details
+2026-11-16T18:44:55,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 18->21
+2026-11-16T18:45:07,BULK_RENAME,watch\reports,5 files renamed
+2026-11-16T18:45:17,BULK_COPY,watch\bulk_copy_20261116_184516,30 files copied

@@ -1,0 +1,588 @@
+"""
+CyberGuard SME - System Launcher (with config)
+==============================================
+Starts all five components in one command, supervised with auto-restart:
+
+  1. Flask API        (api.py)          - dashboard + JSON API, same origin
+  2. Command worker   (command_worker.py)- processes dismiss/restore/disconnect
+  3. File monitor     (file_monitor.py) - watches folder, sends heartbeats
+  4. Backup agent     (backup_agent.py) - versioned snapshots on interval
+  5. Notifier         (notifier.py)     - native Windows toast notifications
+
+All settings come from config.py (single shared config). No core modules
+are modified. One log file per component. Live status line (no mixed output).
+
+Usage:
+    python start_system.py
+
+Press Ctrl+C to stop all components cleanly.
+"""
+
+import argparse
+import math
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+# Import shared config (no hardcoded paths).
+from config import (
+    BASE_DIR,
+    WATCHED_FOLDER,
+    BACKUP_DESTINATION,
+    BACKUP_INTERVAL_MINUTES,
+    DATABASE_PATH,
+    RESTORE_ROOT,
+    API_PORT,
+    RESTORE_TARGET,
+    MONITOR_STALE_SECONDS,
+    BACKUP_HEALTH_SLACK_SECONDS,
+    MAX_RESTARTS,
+    RESTART_DELAY_SECONDS,
+    ENTROPY_HIGH_THRESHOLD,
+)
+
+PY = sys.executable
+FINAL = BASE_DIR  # alias for clarity in this launcher
+
+# Component definitions: (name, script, args_builder, auto_start)
+COMPONENTS = [
+    {
+        "name": "api",
+        "script": "api.py",
+        "args": lambda: ["--db", str(DATABASE_PATH), "--port", str(API_PORT)],
+        "auto": True,
+    },
+    {
+        "name": "worker",
+        "script": "command_worker.py",
+        "args": lambda: [
+            "--db", str(DATABASE_PATH),
+            "--poll-interval", "1",
+            "--backups-root", str(BACKUP_DESTINATION),
+            "--restore-root", str(RESTORE_ROOT),
+        ],
+        "auto": True,
+    },
+    {
+        "name": "monitor",
+        "script": "file_monitor.py",
+        "args": lambda: [str(WATCHED_FOLDER), "--db", str(DATABASE_PATH)],
+        "auto": True,
+    },
+    {
+        "name": "backup",
+        "script": "backup_agent.py",
+        "args": lambda: [
+            str(WATCHED_FOLDER),
+            "--dest", str(BACKUP_DESTINATION),
+            "--interval", str(BACKUP_INTERVAL_MINUTES),
+            "--runs", "0",  # run forever
+            "--db", str(DATABASE_PATH),
+        ],
+        "auto": True,
+    },
+    {
+        "name": "normal-activity",
+        "script": "normal_activity.py",
+        "args": lambda: [
+            "--folder", str(WATCHED_FOLDER),
+            "--seed", "7",
+            "--min-delay", "3",
+            "--max-delay", "12",
+        ],
+        "auto": False,  # only with --demo
+    },
+    {
+        "name": "notifier",
+        "script": "notifier.py",
+        "args": lambda: ["--db", str(DATABASE_PATH)],
+        "auto": True,
+    },
+]
+
+# Global state for supervision.
+procs = {}          # name -> subprocess.Popen
+restart_counts = {} # name -> int
+log_files = {}      # name -> file handle
+started_order = []  # list of names in start order
+shutting_down = False
+
+
+# ----------------------------------------------------------------------
+# Helpers
+# ----------------------------------------------------------------------
+
+def is_path_inside(child: Path, parent: Path) -> bool:
+    """True if child resolves to parent or a descendant of parent."""
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def port_free(port: int, host: str = "127.0.0.1") -> bool:
+    """True if nothing is listening on host:port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(1)
+        return s.connect_ex((host, port)) != 0
+
+
+def api_base() -> str:
+    return f"http://127.0.0.1:{API_PORT}"
+
+
+def http_get(path: str, timeout: float = 2.0):
+    return urllib.request.urlopen(f"{api_base()}{path}", timeout=timeout)
+
+
+def shannon_entropy(data: bytes) -> float:
+    """Shannon entropy of a byte string (0 = uniform, 8 = random)."""
+    if not data:
+        return 0.0
+    freq = [0] * 256
+    for b in data:
+        freq[b] += 1
+    entropy = 0.0
+    length = len(data)
+    for count in freq:
+        if count:
+            p = count / length
+            entropy -= p * math.log2(p)
+    return round(entropy, 3)
+
+
+def status_line() -> str:
+    """Short single-line status summary (overwritten with \r)."""
+    parts = []
+    for name in started_order:
+        p = procs.get(name)
+        if p is None:
+            parts.append(f"{name}=pending")
+        elif p.poll() is None:
+            parts.append(f"{name}=up")
+        else:
+            parts.append(f"{name}=down(code={p.returncode})")
+    rc = ", ".join(f"{n}={restart_counts.get(n, 0)}" for n in started_order)
+    return f"[launcher] {' | '.join(parts)} | restarts: {rc}"
+
+
+def print_status(force_newline: bool = False):
+    """Print the live status line, overwriting the previous line."""
+    line = status_line()
+    if force_newline:
+        print(line)
+    else:
+        print("\r" + line, end="", flush=True)
+
+
+# ----------------------------------------------------------------------
+# Validation
+# ----------------------------------------------------------------------
+
+def validate_config() -> list[str]:
+    """Return list of error messages (empty = valid)."""
+    errors = []
+
+    # Watched folder must exist.
+    if not WATCHED_FOLDER.exists():
+        errors.append(f"Watched folder does not exist: {WATCHED_FOLDER}")
+    elif not WATCHED_FOLDER.is_dir():
+        errors.append(f"Watched folder is not a directory: {WATCHED_FOLDER}")
+
+    # Backup destination must NOT be inside watched folder.
+    if BACKUP_DESTINATION.exists() or True:  # check regardless of existence
+        if is_path_inside(BACKUP_DESTINATION, WATCHED_FOLDER):
+            errors.append(
+                f"Backup destination ({BACKUP_DESTINATION}) is inside the "
+                f"watched folder ({WATCHED_FOLDER}). Refusing: backups would "
+                f"recursively include their own output and the monitor would "
+                f"see backup writes as file activity."
+            )
+
+    # Port must be free.
+    if not port_free(API_PORT):
+        errors.append(f"Port {API_PORT} is already in use.")
+
+    # Restore root must cover backup destination and restore target.
+    for label, path in (("backup destination", BACKUP_DESTINATION),
+                        ("restore target", RESTORE_TARGET)):
+        if not is_path_inside(path, RESTORE_ROOT):
+            errors.append(
+                f"Restore root ({RESTORE_ROOT}) does not cover {label} "
+                f"({path}). Refusing: restore target must be inside restore root."
+            )
+
+    return errors
+
+
+def baseline_check() -> tuple[bool, list[str]]:
+    """
+    Check the watched folder for signs of an already-attacked state:
+    - any .locked files
+    - any high-entropy files (>= ENTROPY_HIGH_THRESHOLD)
+
+    Returns (ok, messages). If ok is False, the caller should warn and ask.
+    """
+    messages = []
+    if not WATCHED_FOLDER.exists():
+        return True, ["watched folder does not exist yet; baseline skipped"]
+
+    for path in sorted(WATCHED_FOLDER.iterdir()):
+        if not path.is_file():
+            continue
+        name = path.name
+
+        # .locked files = ransomware rename artifact.
+        if name.endswith(".locked"):
+            messages.append(f".locked file present: {name}")
+            continue
+
+        # High-entropy file = possible encryption artifact.
+        try:
+            data = path.read_bytes()[:4096]
+            ent = shannon_entropy(data)
+            if ent >= ENTROPY_HIGH_THRESHOLD:
+                messages.append(
+                    f"high-entropy file ({ent}): {name}"
+                )
+        except OSError:
+            messages.append(f"unreadable file: {name}")
+
+    return (len(messages) == 0), messages
+
+
+# ----------------------------------------------------------------------
+# Component lifecycle
+# ----------------------------------------------------------------------
+
+def start_component(comp: dict) -> bool:
+    """Start one component. Returns True if launched."""
+    name = comp["name"]
+    script = FINAL / comp["script"]
+    cmd = [PY, str(script)] + comp["args"]()
+
+    log_path = BASE_DIR / f"{name}.log"
+    log_fh = open(log_path, "ab")
+    log_files[name] = log_fh
+
+    try:
+        p = subprocess.Popen(
+            cmd, cwd=BASE_DIR, stdout=log_fh, stderr=log_fh,
+        )
+    except Exception as exc:
+        print(f"\n[launcher] FAILED to start {name}: {exc}")
+        return False
+
+    procs[name] = p
+    if name not in restart_counts:
+        restart_counts[name] = 0
+    if name not in started_order:
+        started_order.append(name)
+    print(f"\n[launcher] Started {name} (PID {p.pid}) -> {log_path.name}")
+    return True
+
+
+def is_component_healthy(name: str) -> bool:
+    """
+    Health check using heartbeat age from GET /api/status.
+
+    - file_monitor: stale if heartbeat older than MONITOR_STALE_SECONDS.
+    - backup_agent: stale if heartbeat older than interval + slack
+      (NOT the 15-second monitor rule).
+    - api / command_worker: healthy if process is running.
+    """
+    p = procs.get(name)
+    if p is None or p.poll() is not None:
+        return False
+
+    # API and worker: process alive = healthy.
+    if name in ("api", "worker"):
+        return True
+
+    # For monitor and backup, check the heartbeat via the API.
+    try:
+        resp = http_get("/api/status")
+        import json
+        data = json.loads(resp.read())
+    except Exception:
+        # API not responding yet — assume healthy if process alive.
+        return True
+
+    components = data.get("components", [])
+    comp = next((c for c in components if c.get("component") == name), None)
+    if comp is None:
+        return True  # no heartbeat yet; give it time
+
+    last_seen = comp.get("last_seen")
+    if not last_seen:
+        return True
+
+    try:
+        from datetime import datetime, timezone
+        seen = datetime.fromisoformat(last_seen)
+        age = (datetime.now(timezone.utc) - seen).total_seconds()
+    except Exception:
+        return True
+
+    if name == "monitor":
+        return age <= MONITOR_STALE_SECONDS
+    elif name == "backup":
+        threshold = BACKUP_INTERVAL_MINUTES * 60 + BACKUP_HEALTH_SLACK_SECONDS
+        return age <= threshold
+
+    return True
+
+
+def restart_component(name: str) -> bool:
+    """Restart a crashed component. Returns True if restart attempted."""
+    count = restart_counts.get(name, 0)
+    if count >= MAX_RESTARTS:
+        print(f"\n[launcher] {name} has exceeded {MAX_RESTARTS} restarts; "
+              f"giving up (crash-loop cap).")
+        return False
+
+    comp = next(c for c in COMPONENTS if c["name"] == name)
+    print(f"\n[launcher] {name} died (code={procs[name].returncode}), "
+          f"restart #{count + 1}/{MAX_RESTARTS} in {RESTART_DELAY_SECONDS}s...")
+    time.sleep(RESTART_DELAY_SECONDS)
+    restart_counts[name] = count + 1
+    return start_component(comp)
+
+
+# ----------------------------------------------------------------------
+# API readiness
+# ----------------------------------------------------------------------
+
+def wait_for_api(timeout: float = 30.0) -> bool:
+    """Wait until GET /api/status returns HTTP 200."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            http_get("/api/status", timeout=2)
+            return True
+        except Exception:
+            time.sleep(0.5)
+    return False
+
+
+# ----------------------------------------------------------------------
+# Shutdown
+# ----------------------------------------------------------------------
+
+def stop_all() -> dict[str, int]:
+    """Terminate all components. Returns {name: exit_code}."""
+    global shutting_down
+    shutting_down = True
+    print("\n[launcher] Stopping all components...")
+
+    exit_codes = {}
+    for name in reversed(started_order):
+        p = procs.get(name)
+        if p is None:
+            continue
+        if p.poll() is None:
+            p.terminate()
+        try:
+            p.wait(timeout=5)
+            exit_codes[name] = p.returncode
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=5)
+            exit_codes[name] = p.returncode
+        # Close log file.
+        lf = log_files.get(name)
+        if lf and not lf.closed:
+            lf.close()
+
+    # Confirm port is free.
+    port_ok = port_free(API_PORT)
+    status = "free" if port_ok else "STILL IN USE"
+    print(f"[launcher] Port {API_PORT}: {status}")
+
+    # Confirm no leftover processes we started.
+    leftover = [n for n, p in procs.items() if p.poll() is None]
+    if leftover:
+        print(f"[launcher] WARNING: leftover processes: {leftover}")
+    else:
+        print(f"[launcher] All {len(started_order)} components stopped cleanly.")
+
+    return exit_codes
+
+
+# ----------------------------------------------------------------------
+# Main
+# ----------------------------------------------------------------------
+
+def main():
+    global shutting_down
+
+    parser = argparse.ArgumentParser(
+        description="CyberGuard SME - System Launcher"
+    )
+    parser.add_argument(
+        "--demo", action="store_true", default=False,
+        help="Also seed demo data and start the normal_activity simulator"
+    )
+    args = parser.parse_args()
+
+    print("=" * 60)
+    print("CyberGuard SME - System Launcher")
+    print("=" * 60)
+    print(f"Config:           config.py")
+    print(f"Database:         {DATABASE_PATH}")
+    print(f"Watched folder:   {WATCHED_FOLDER}")
+    print(f"Backup dest:      {BACKUP_DESTINATION}")
+    print(f"Backup interval:  {BACKUP_INTERVAL_MINUTES} min")
+    print(f"Restore root:     {RESTORE_ROOT}")
+    print(f"API port:         {API_PORT}")
+    print(f"Demo mode:        {args.demo}")
+    print("=" * 60)
+
+    # ---- Python version check (non-blocking warning only) ----
+    if sys.version_info < (3, 11) or sys.version_info >= (3, 14):
+        print(
+            f"[launcher] WARNING: Python {sys.version_info.major}.{sys.version_info.minor} "
+            "is outside the tested range. This project was tested on Python 3.11 "
+            "(3.11.9), and windows-toasts==1.3.1 needs wheels that are not available "
+            "on every Python version. Continuing anyway."
+        )
+
+    # ---- Create required runtime folders on first run ----
+    for label, folder in (
+        ("watched folder", WATCHED_FOLDER),
+        ("backup destination", BACKUP_DESTINATION),
+    ):
+        if not folder.exists():
+            folder.mkdir(parents=True, exist_ok=True)
+            print(f"[launcher] Created {label}: {folder}")
+
+    # ---- Validate config ----
+    errors = validate_config()
+    if errors:
+        print("\n[launcher] CONFIG VALIDATION FAILED:")
+        for e in errors:
+            print(f"  - {e}")
+        print("[launcher] Aborting. Fix config.py and retry.")
+        return 1
+
+    print("[launcher] Config validation passed.")
+
+    # ---- Demo mode: seed data + baseline check ----
+    start_backup = True
+    start_normal_activity = args.demo
+
+    if args.demo:
+        print("[launcher] Demo mode: seeding demo data...")
+        seed_cmd = [PY, str(FINAL / "seed_demo_data.py"),
+                    "--seed", "42", "--folder", str(WATCHED_FOLDER)]
+        seed = subprocess.run(seed_cmd, cwd=BASE_DIR, capture_output=True, text=True)
+        print(seed.stdout)
+        if seed.stderr:
+            print("STDERR:", seed.stderr)
+        if seed.returncode != 0:
+            print("[launcher] ERROR: seed_demo_data.py failed.")
+            return 1
+
+        # Baseline check
+        ok, messages = baseline_check()
+        if not ok:
+            print("\n[launcher] BASELINE CHECK WARNING:")
+            for m in messages:
+                print(f"  - {m}")
+            print("  The watched folder may already be in an attacked state.")
+            print("  The first backup snapshot would capture that state.")
+            try:
+                ans = input("  Start backup agent anyway? [y/N]: ").strip().lower()
+            except EOFError:
+                ans = "n"
+            if ans != "y":
+                print("[launcher] Skipping backup agent start per user choice.")
+                start_backup = False
+            else:
+                print("[launcher] Proceeding with backup agent.")
+        else:
+            print("[launcher] Baseline check passed — no attack artifacts detected.")
+
+    # ---- Start components in order: api, worker, monitor, backup ----
+    for comp in COMPONENTS:
+        if not comp["auto"]:
+            continue
+        if comp["name"] == "backup" and not start_backup:
+            continue
+        if comp["name"] == "normal-activity" and not start_normal_activity:
+            continue
+        if not start_component(comp):
+            print(f"[launcher] Aborting due to failure starting {comp['name']}.")
+            stop_all()
+            return 1
+
+    # Start normal-activity simulator if demo mode
+    if start_normal_activity:
+        # Look the component up by name instead of relying on its list index.
+        normal_activity = next(
+            comp for comp in COMPONENTS if comp["name"] == "normal-activity"
+        )
+        if not start_component(normal_activity):
+            print("[launcher] WARNING: normal_activity.py failed to start.")
+
+    # Wait for API readiness.
+    print("[launcher] Waiting for API to become ready...")
+    if not wait_for_api():
+        print("[launcher] ERROR: API did not become ready. Check api.log.")
+        stop_all()
+        return 1
+    print("[launcher] API is ready (GET /api/status -> 200).")
+
+    # Open dashboard browser.
+    dashboard_url = f"http://127.0.0.1:{API_PORT}/"
+    print(f"[launcher] Opening dashboard: {dashboard_url}")
+    try:
+        webbrowser.open(dashboard_url)
+    except Exception as exc:
+        print(f"[launcher] Could not open browser: {exc}")
+
+    print("\n[launcher] All components running. Supervising...")
+    print("[launcher] Press Ctrl+C to stop everything.\n")
+
+    # ---- Supervision loop ----
+    def handle_signal(signum, frame):
+        global shutting_down
+        shutting_down = True
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGINT, handle_signal)
+    signal.signal(signal.SIGTERM, handle_signal)
+
+    try:
+        while not shutting_down:
+            print_status()
+            time.sleep(1)
+
+            for comp in COMPONENTS:
+                name = comp["name"]
+                if comp["name"] == "backup" and not start_backup:
+                    continue
+                if comp["name"] == "normal-activity" and not start_normal_activity:
+                    continue
+                p = procs.get(name)
+                if p is None:
+                    continue
+                if p.poll() is not None:
+                    print_status(force_newline=True)
+                    if not restart_component(name):
+                        print(f"[launcher] {name} will not be restarted.")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop_all()
+        print("[launcher] All components stopped. Goodbye.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

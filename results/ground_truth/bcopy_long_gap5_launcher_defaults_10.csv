@@ -1,0 +1,6 @@
+timestamp,action,file,details
+2026-11-16T20:00:06,ADD_REPORT,watch\reports\daily_sim_2026_11_16_1893.txt,
+2026-11-16T20:00:17,BULK_COPY,watch\bulk_copy_20261116_200017,30 files copied
+2026-11-16T20:00:28,BULK_COPY,watch\bulk_copy_20261116_200028,30 files copied
+2026-11-16T20:00:32,ZIP_FOLDER,watch\archive_sales_20261116_200032.zip,zipped sales
+2026-11-16T20:00:40,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 16->13

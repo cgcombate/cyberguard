@@ -47,6 +47,10 @@ from typing import Dict, List, Optional, Tuple
 # new dependencies and behaves exactly as before.
 state_store = None
 
+# Import shared config for default paths.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from config import WATCHED_FOLDER, BACKUP_DESTINATION, DATABASE_PATH  # noqa: E402
+
 
 def _console_ts() -> str:
     """HH:MM:SS prefix for console lines - backup times readable in screenshots."""
@@ -238,6 +242,7 @@ def run_backup_cycle(
     source_files = scan_source(source_root)
     files_copied = 0
     total_bytes = 0
+    failed_files: List[str] = []
 
     for rel_path in source_files:
         src = source_root / rel_path
@@ -259,6 +264,7 @@ def run_backup_cycle(
                 files_copied += 1
                 total_bytes += size
             else:
+                failed_files.append(str(rel_path))
                 print(f"  [{_console_ts()}] WARNING: failed to copy {rel_path} (locked?)")
         else:
             # Unchanged: still record in index so restore knows it exists
@@ -273,6 +279,17 @@ def run_backup_cycle(
     new_index.save()
     duration = time.time() - start
     logger.log(snapshot_name, files_copied, total_bytes, duration)
+
+    # Make failed copies explicit: list them inside the snapshot folder and
+    # print one summary line. The snapshot is incomplete when this happens.
+    if failed_files:
+        (snapshot_dir / "failed_files.txt").write_text(
+            "\n".join(failed_files) + "\n", encoding="utf-8"
+        )
+        print(
+            f"WARNING: {len(failed_files)} file(s) failed to copy; "
+            "this snapshot is incomplete"
+        )
 
     # Optional: register this snapshot in the shared state store so the
     # dashboard and command worker can see it.  Never skip the backup
@@ -290,6 +307,7 @@ def run_backup_cycle(
                 suspect=suspect,
                 source_folder=str(source_root),
                 backup_root=str(dest_root),
+                files_failed=len(failed_files),
             )
         except Exception as exc:
             # A database problem must never abort a backup.
@@ -302,19 +320,18 @@ def main():
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - scheduled incremental backup agent"
     )
-    parser.add_argument("source", help="Source folder to back up")
-    parser.add_argument("--dest", default="backups", help="Destination root for snapshots")
+    parser.add_argument("source", nargs="?", default=str(WATCHED_FOLDER),
+                        help=f"Source folder to back up (default: {WATCHED_FOLDER})")
+    parser.add_argument("--dest", default=str(BACKUP_DESTINATION),
+                        help=f"Destination root for snapshots (default: {BACKUP_DESTINATION})")
     parser.add_argument("--interval", type=int, default=60,
                         help="Minutes between backups (default 60; use small value for testing)")
     parser.add_argument("--runs", type=int, default=0,
                         help="Number of backup runs to perform (0 = run forever)")
-    parser.add_argument("--log", default="backup_log.csv",
-                        help="CSV file to write backup run logs to")
-    parser.add_argument("--db", default=None,
-                        help="Optional SQLite state store path. When given, "
-                             "each snapshot is registered in the snapshots "
-                             "table and a heartbeat is sent. Existing CSV "
-                             "logs and folder structure are unchanged.")
+    parser.add_argument("--log", default=str(BACKUP_DESTINATION.parent / "backup_log.csv"),
+                        help=f"CSV file to write backup run logs to (default: {BACKUP_DESTINATION.parent / 'backup_log.csv'})")
+    parser.add_argument("--db", default=str(DATABASE_PATH),
+                        help=f"SQLite state store path (default: {DATABASE_PATH})")
     args = parser.parse_args()
 
     if args.db:

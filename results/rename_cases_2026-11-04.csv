@@ -1,0 +1,177 @@
+run_id,case,run_number,action,folder,monitor_stdout_file,monitor_log_file,flagged,banner_text,banner_file_changes,banner_file_types,banner_avg_entropy,seconds_to_banner,event_lines,event_line_count,file_operations_performed,error
+A1,A,1,"rename all 10 files to <name>.locked, no content change",C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\A1_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\A1_events.csv,no,,,,,,"[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_1.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_2.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_3.txt.locked  entropy=n/a
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_4.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_5.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_6.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_7.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_8.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_9.txt.locked  entropy=3.64
+[10:25:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_1_m7d6psru\note_10.txt.locked  entropy=3.75",10,10,
+A2,A,2,"rename all 10 files to <name>.locked, no content change",C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\A2_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\A2_events.csv,no,,,,,,"[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_1.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_2.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_3.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_4.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_5.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_6.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_7.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_8.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_9.txt.locked  entropy=3.64
+[10:25:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_2_y0wrmkq5\note_10.txt.locked  entropy=3.75",10,10,
+A3,A,3,"rename all 10 files to <name>.locked, no content change",C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\A3_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\A3_events.csv,no,,,,,,"[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_1.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_2.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_3.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_4.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_5.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_6.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_7.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_8.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_9.txt.locked  entropy=3.64
+[10:25:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_A_3_nqzd8yq0\note_10.txt.locked  entropy=3.75",10,10,
+B1,B,1,overwrite each file with 2048 random bytes then rename,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\B1_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\B1_events.csv,yes,"============================================================
+[2026-11-04T10:25:33] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  10 file changes in 2s
+  touching only 2 distinct file type(s)
+  average write entropy: 7.909
+============================================================",10,2,7.909,0.031,"[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt  entropy=n/a
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt.locked  entropy=7.91
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_2.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_2.txt.locked  entropy=7.92
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_3.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_3.txt.locked  entropy=7.91
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_4.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_4.txt.locked  entropy=7.90
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_5.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_5.txt.locked  entropy=7.91
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_6.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_6.txt.locked  entropy=7.91
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_7.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_7.txt.locked  entropy=7.90
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_8.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_8.txt.locked  entropy=7.89
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_9.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_9.txt.locked  entropy=7.92
+[10:25:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_10.txt  entropy=n/a
+[10:25:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_10.txt.locked  entropy=7.91",21,20,
+B2,B,2,overwrite each file with 2048 random bytes then rename,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_2_zgurqwxf,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\B2_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\B2_events.csv,no,,,,,,,0,0,PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\caitl\\AppData\\Local\\Temp\\cg_rename_B_2_zgurqwxf\\note_1.txt' -> 'C:\\Users\\caitl\\AppData\\Local\\Temp\\cg_rename_B_2_zgurqwxf\\note_1.txt.locked'
+B3,B,3,overwrite each file with 2048 random bytes then rename,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\B3_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\B3_events.csv,yes,"============================================================
+[2026-11-04T10:25:45] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  10 file changes in 2s
+  touching only 2 distinct file type(s)
+  average write entropy: 7.909
+============================================================",10,2,7.909,0.031,"[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_1.txt  entropy=n/a
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_1.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_1.txt.locked  entropy=7.90
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_2.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_2.txt.locked  entropy=7.92
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_3.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_3.txt.locked  entropy=7.91
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_4.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_4.txt.locked  entropy=7.90
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_5.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_5.txt.locked  entropy=7.92
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_6.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_6.txt.locked  entropy=7.92
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_7.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_7.txt.locked  entropy=7.91
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_8.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_8.txt.locked  entropy=7.91
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_9.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_9.txt.locked  entropy=7.92
+[10:25:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_10.txt  entropy=n/a
+[10:25:45] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_3_pw1ijcgw\note_10.txt.locked  entropy=7.92",21,20,
+C1,C,1,"rename 10 files to .locked, one per second",C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\C1_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\C1_events.csv,no,,,,,,"[10:25:54] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_1.txt.locked  entropy=3.64
+[10:25:55] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_2.txt.locked  entropy=3.64
+[10:25:56] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_3.txt.locked  entropy=3.64
+[10:25:57] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_4.txt.locked  entropy=3.64
+[10:25:58] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_5.txt.locked  entropy=3.64
+[10:25:59] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_6.txt.locked  entropy=3.64
+[10:26:00] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_7.txt.locked  entropy=3.64
+[10:26:01] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_8.txt.locked  entropy=3.64
+[10:26:02] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_9.txt.locked  entropy=3.64
+[10:26:03] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_1_x6ikmwt_\note_10.txt.locked  entropy=3.75",10,10,
+C2,C,2,"rename 10 files to .locked, one per second",C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\C2_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\C2_events.csv,no,,,,,,"[10:26:12] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_1.txt.locked  entropy=3.64
+[10:26:13] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_2.txt.locked  entropy=3.64
+[10:26:14] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_3.txt.locked  entropy=3.64
+[10:26:15] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_4.txt.locked  entropy=3.64
+[10:26:16] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_5.txt.locked  entropy=3.64
+[10:26:17] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_6.txt.locked  entropy=3.64
+[10:26:18] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_7.txt.locked  entropy=3.64
+[10:26:19] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_8.txt.locked  entropy=3.64
+[10:26:20] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_9.txt.locked  entropy=3.64
+[10:26:21] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_2_xgqlc9xk\note_10.txt.locked  entropy=3.75",10,10,
+C3,C,3,"rename 10 files to .locked, one per second",C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\C3_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\C3_events.csv,no,,,,,,"[10:26:30] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_1.txt.locked  entropy=3.64
+[10:26:31] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_2.txt.locked  entropy=3.64
+[10:26:32] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_3.txt.locked  entropy=3.64
+[10:26:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_4.txt.locked  entropy=3.64
+[10:26:34] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_5.txt.locked  entropy=3.64
+[10:26:35] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_6.txt.locked  entropy=3.64
+[10:26:36] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_7.txt.locked  entropy=3.64
+[10:26:37] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_8.txt.locked  entropy=3.64
+[10:26:38] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_9.txt.locked  entropy=3.64
+[10:26:39] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_C_3_caz4v98w\note_10.txt.locked  entropy=3.75",10,10,
+D1,D,1,create 10 NEW low-entropy .txt files at once,C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\D1_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\D1_events.csv,no,,,,,,"[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_1.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_1.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_2.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_2.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_3.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_3.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_4.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_4.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_5.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_5.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_6.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_6.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_7.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_7.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_8.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_8.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_9.txt  entropy=3.75
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_9.txt  entropy=3.75
+[10:26:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_10.txt  entropy=3.84
+[10:26:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_1_xgmx8oy7\new_10.txt  entropy=3.84",20,10,
+D2,D,2,create 10 NEW low-entropy .txt files at once,C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\D2_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\D2_events.csv,no,,,,,,"[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_1.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_1.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_2.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_2.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_3.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_3.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_4.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_4.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_5.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_5.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_6.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_6.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_7.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_7.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_8.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_8.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_9.txt  entropy=3.75
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_9.txt  entropy=3.75
+[10:26:57] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_10.txt  entropy=3.84
+[10:26:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_2_ml2ok51v\new_10.txt  entropy=3.84",20,10,
+D3,D,3,create 10 NEW low-entropy .txt files at once,C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\D3_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\D3_events.csv,no,,,,,,"[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_1.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_1.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_2.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_2.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_3.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_3.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_4.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_4.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_5.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_5.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_6.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_6.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_7.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_7.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_8.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_8.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_9.txt  entropy=3.75
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_9.txt  entropy=3.75
+[10:27:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_10.txt  entropy=3.84
+[10:27:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_rename_D_3_ooqbhc5o\new_10.txt  entropy=3.84",20,10,
+E1,E,1,control: do nothing for 10 seconds,C:\Users\caitl\AppData\Local\Temp\cg_rename_E_1_rojx8e4x,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\E1_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\E1_events.csv,no,,,,,,,0,0,
+E2,E,2,control: do nothing for 10 seconds,C:\Users\caitl\AppData\Local\Temp\cg_rename_E_2_es3b_ziz,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\E2_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\E2_events.csv,no,,,,,,,0,0,
+E3,E,3,control: do nothing for 10 seconds,C:\Users\caitl\AppData\Local\Temp\cg_rename_E_3_z50_90tg,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\E3_stdout.txt,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\E3_events.csv,no,,,,,,,0,0,

@@ -42,6 +42,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+# Import shared config for default paths.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from config import BACKUP_DESTINATION, RESTORE_TARGET  # noqa: E402
+
 
 def _console_ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
@@ -71,6 +75,36 @@ def load_index(snapshot_dir: Path) -> Optional[Dict[str, Tuple[int, float]]]:
         return entries
     except (OSError, ValueError, StopIteration):
         return None
+
+
+def read_failed_files(snapshot_dir: Path) -> List[str]:
+    """Return the relative paths listed in the target snapshot's failed_files.txt.
+
+    backup_agent.py writes this file only when a copy failed, so an empty list
+    means the snapshot is complete or predates the marker. Only the target
+    snapshot is consulted: a later backup retries failed files, so its list
+    would not describe this snapshot.
+    """
+    marker = Path(snapshot_dir) / "failed_files.txt"
+    if not marker.exists():
+        return []
+    try:
+        with open(marker, "r", encoding="utf-8") as f:
+            return [line.strip() for line in f if line.strip()]
+    except OSError:
+        return []
+
+
+def failed_files_warning(failed_files: List[str]) -> str:
+    """One-line warning for an incomplete snapshot ('' when nothing failed)."""
+    if not failed_files:
+        return ""
+    first_ten = ", ".join(failed_files[:10])
+    more = (f" (+{len(failed_files) - 10} more)"
+            if len(failed_files) > 10 else "")
+    return (f"WARNING: this snapshot is incomplete; {len(failed_files)} "
+            f"file(s) may have been restored from an older backup or may be "
+            f"missing: {first_ten}{more}")
 
 
 def copy_with_retry(src: Path, dst: Path, max_attempts: int = 3, delay: float = 0.1) -> bool:
@@ -192,9 +226,11 @@ def main():
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - restore files from a versioned backup snapshot"
     )
-    parser.add_argument("backup_root", help="Root folder containing backup_* snapshots")
+    parser.add_argument("backup_root", nargs="?", default=str(BACKUP_DESTINATION),
+                        help=f"Root folder containing backup_* snapshots (default: {BACKUP_DESTINATION})")
     parser.add_argument("--snapshot", help="Snapshot folder name to restore (e.g., backup_20260107_143000)")
-    parser.add_argument("--target", help="Target folder to restore to (default: original source location)")
+    parser.add_argument("--target", default=str(RESTORE_TARGET),
+                        help=f"Target folder to restore to (default: {RESTORE_TARGET})")
     parser.add_argument("--list", action="store_true", help="List available snapshots and exit")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be restored without copying")
     parser.add_argument("-y", "--yes", action="store_true",
@@ -279,6 +315,10 @@ def main():
     if failed:
         print(f"  Failed:   {failed} file(s)")
     print(f"  Duration: {duration:.1f}s")
+
+    failed_files = read_failed_files(snapshot_dir)
+    if failed_files:
+        print(f"  {failed_files_warning(failed_files)}")
 
 
 if __name__ == "__main__":

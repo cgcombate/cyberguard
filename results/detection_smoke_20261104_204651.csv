@@ -1,0 +1,9 @@
+scenario,run,expected_alert,config_label,window_s,event_threshold,precreate_wait_s,t_start,detected_at,latency_s,latency_excl_retry_s,attack_interval_s,outcome,event_count,avg_entropy,distinct_extensions,files_affected_at_detection,total_attack_files,retries,retries_before_detection,retry_sleep_before_detection_s,note
+naive,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:47:05.553394+00:00,2026-11-04T12:47:05.910+00:00,0.356606,0.203749,0.05,HIT,15,7.954,2,4,20,17,3,0.152857,alert id=1; WinError 32 retries=17
+slow_250ms,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:47:21.116510+00:00,2026-11-04T12:47:22.119+00:00,1.002490,0.791579,0.25,HIT,15,7.954,2,4,20,20,4,0.210911,alert id=1; WinError 32 retries=20
+slow_500ms,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:47:40.667478+00:00,2026-11-04T12:47:42.355+00:00,1.687522,1.534263,0.5,HIT,15,7.952,2,4,20,16,3,0.153259,alert id=1; WinError 32 retries=16
+slow_1000ms,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:48:04.693680+00:00,2026-11-04T12:48:07.938+00:00,3.244320,3.038715,1.0,HIT,15,7.955,2,4,20,19,4,0.205605,alert id=1; WinError 32 retries=19
+few_files,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:48:38.446855+00:00,2026-11-04T12:48:38.838+00:00,0.391145,0.188250,0.05,HIT,15,7.956,2,4,4,4,4,0.202895,alert id=1; WinError 32 retries=4
+no_rename,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:48:52.511561+00:00,2026-11-04T12:48:52.879+00:00,0.367439,0.367439,0.05,HIT,15,7.955,1,8,20,0,0,0.000000,alert id=1
+mixed_types,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:49:07.141582+00:00,,,,0.05,MISS,,,,,20,18,0,0.0,no alert within 15 s; WinError 32 retries=18
+with_noise,1,yes,launcher defaults,10,15,11.0,2026-11-04T12:49:39.872600+00:00,,,,0.05,MISS,,,,,20,20,0,0.0,noise_interval_s=0.1; no alert within 15 s; WinError 32 retries=20

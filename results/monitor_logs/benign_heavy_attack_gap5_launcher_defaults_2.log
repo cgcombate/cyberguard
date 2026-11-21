@@ -1,0 +1,85 @@
+Watching: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch
+Logging to: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_01.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_01.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_02.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_02.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_03.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_03.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_04.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_04.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_05.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_05.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_06.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_06.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_07.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_07.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_08.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_08.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_09.txt  entropy=3.64
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_09.txt  entropy=3.64
+[17:19:23] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_10.txt  entropy=3.75
+[17:19:23] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\note_10.txt  entropy=3.75
+[17:19:35] [DELETE] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\scratch_09.tmp
+[17:19:35] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=4.95
+[17:19:35] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=4.95
+[17:19:43] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_01.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_01_archived.txt  entropy=4.66
+[17:19:43] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_02.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_02_archived.txt  entropy=4.66
+[17:19:43] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04_archived.txt  entropy=4.66
+[17:19:43] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06_archived.txt  entropy=4.66
+[17:19:43] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_05.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_05_archived.txt  entropy=4.66
+[17:19:43] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.19
+[17:19:46] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\sales\sales_2026.csv  entropy=4.57
+[17:19:46] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.28
+[17:19:55] [DELETE] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\scratch_11.tmp
+[17:19:55] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.23
+[17:20:02] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\archive_reports_20261111_172002.zip  entropy=n/a
+[17:20:02] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\archive_reports_20261111_172002.zip  entropy=5.48
+[17:20:02] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.26
+[17:20:08] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632.txt  entropy=5.09
+[17:20:08] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632.txt  entropy=5.09
+[17:20:08] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.27
+[17:20:17] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\sales\sales_2026.csv  entropy=4.62
+[17:20:17] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.29
+[17:20:21] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\archive_reports_20261111_172021.zip  entropy=n/a
+[17:20:21] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\archive_reports_20261111_172021.zip  entropy=5.88
+[17:20:21] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.26
+[17:20:24] [DELETE] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\scratch_02.tmp
+[17:20:24] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.25
+[17:20:31] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\inventory\inventory_2026.csv  entropy=4.49
+[17:20:31] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\inventory\inventory_2026.csv  entropy=4.49
+[17:20:31] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.31
+[17:20:31] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.31
+[17:20:41] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_01_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_01_archived_archived.txt  entropy=4.66
+[17:20:41] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_01_archived_archived.txt  entropy=4.66
+[17:20:41] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived.txt  entropy=5.09
+[17:20:41] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived.txt  entropy=5.09
+[17:20:41] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04_archived_archived.txt  entropy=4.66
+[17:20:41] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04_archived_archived.txt  entropy=4.66
+[17:20:41] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06_archived_archived.txt  entropy=4.66
+[17:20:41] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06_archived_archived.txt  entropy=4.66
+[17:20:41] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_03.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_03_archived.txt  entropy=4.66
+[17:20:41] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_03_archived.txt  entropy=4.66
+[17:20:41] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.32
+[17:20:50] [CREATED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\archive_reports_20261111_172050.zip  entropy=n/a
+[17:20:50] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\archive_reports_20261111_172050.zip  entropy=5.86
+[17:20:50] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.31
+[17:20:57] [DELETE] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\scratch_14.tmp
+[17:20:57] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.30
+[17:21:04] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_05_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_05_archived_archived.txt  entropy=4.66
+[17:21:04] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_05_archived_archived.txt  entropy=4.66
+[17:21:04] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_02_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_02_archived_archived.txt  entropy=4.66
+[17:21:04] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_02_archived_archived.txt  entropy=4.66
+[17:21:04] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06_archived_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06_archived_archived_archived.txt  entropy=4.66
+[17:21:04] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_06_archived_archived_archived.txt  entropy=4.66
+[17:21:04] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04_archived_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04_archived_archived_archived.txt  entropy=4.66
+[17:21:04] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_seed_04_archived_archived_archived.txt  entropy=4.66
+[17:21:04] [RENAME] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived_archived.txt  entropy=5.09
+[17:21:04] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived_archived.txt  entropy=5.09
+[17:21:04] [MODIFIED] C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv  entropy=5.31
+,4.655
+2026-11-11T17:21:04.342,renamed,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived.txt -> C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived_archived.txt,.txt,5.094
+2026-11-11T17:21:04.344,modified,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\reports\daily_sim_2026_11_11_5632_archived_archived.txt,.txt,5.094
+2026-11-11T17:21:04.344,modified,C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\cg_detect_q6ozzt89\watch\activity_ground_truth.csv,.csv,5.308

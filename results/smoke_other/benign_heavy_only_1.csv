@@ -1,0 +1,3 @@
+timestamp,action,file,details
+2026-11-11T11:20:29,ZIP_SKIPPED,watch,no subfolder to zip
+2026-11-11T11:20:47,BULK_COPY,watch\bulk_copy_20261111_112047,11 files copied

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberGuard SME — Owner Dashboard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header" id="app-header">
+  <div class="header-top">
+    <div class="logo"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#1d5a4b" stroke="#2c7a66"/><circle cx="14" cy="14" r="6.5" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="14" cy="14" r="2.2" fill="#fff"/></svg><span>CyberGuard SME</span></div>
+    <div class="biz"><strong>Sky's Blooms</strong><span>Owner view</span></div>
+  </div>
+  <nav aria-label="Main"><ul>
+    <li><a href="#home" data-view="home">Home</a></li>
+    <li><a href="#alerts" data-view="alerts">Alerts</a></li>
+    <li><a href="#backups" data-view="backups">Backups</a></li>
+    <li><a href="#notifications" data-view="notifications">Notifications</a></li>
+  </ul></nav>
+</header>
+
+<main id="app-main">
+<section id="view-home" class="view">
+  <h1>Good day, Sky's Blooms</h1>
+  <p class="lead">Here is how things stand right now.</p>
+  <div class="card status-card">
+    <svg class="status-ring" viewBox="0 0 110 110" aria-hidden="true"><circle id="ring-circle" cx="55" cy="55" r="47" fill="none" stroke="#8b9d95" stroke-width="12"/><path id="ring-mark" d="" fill="none" stroke="#8b9d95" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><div class="label" id="status-label">CHECKING</div><h2 id="status-title">Checking protection…</h2>
+    <p class="muted-text" id="status-msg"></p><ul class="status-warns" id="status-warns"></ul></div>
+  </div>
+  <div class="stats">
+    <div class="card stat"><div class="val" id="stat-backup">—</div><div class="cap">Last backup</div></div>
+    <div class="card stat"><div class="val" id="stat-next">—</div><div class="cap">Next backup due</div></div>
+    <div class="card stat"><div class="val" id="stat-alerts">—</div><div class="cap">Active alerts</div></div>
+  </div>
+  <h3 class="section-label">RECENT ACTIVITY</h3>
+  <ul class="activity" id="recent-activity"></ul>
+</section>
+
+<section id="view-alerts" class="view" hidden>
+  <h1>Alerts</h1>
+  <p class="lead">If something looks like a ransomware attack, it shows up here first, with a clear next step.</p>
+  <div id="alert-list"></div>
+  <h3 class="section-label">ALERT HISTORY</h3>
+  <ul class="activity" id="alert-history"></ul>
+</section>
+
+<section id="view-backups" class="view" hidden>
+  <h1>Backups</h1>
+  <p class="lead narrow">We automatically save safe copies of your files. If something goes wrong, you can bring your files back to how they were before.</p>
+  <div class="tiles">
+    <div class="card stat"><div class="cap">TOTAL BACKUPS</div><div class="val" id="tile-total">—</div></div>
+    <div class="card stat"><div class="cap">LAST BACKUP</div><div class="val" id="tile-last">—</div></div>
+    <div class="card stat"><div class="cap">POSSIBLY AFFECTED</div><div class="val" id="tile-suspect">—</div></div>
+  </div>
+  <h3 class="section-label">SAVED COPIES OF YOUR FILES</h3>
+  <ul class="backups" id="backup-list"></ul>
+</section>
+
+<section id="view-notifications" class="view" hidden>
+  <h1>Notifications</h1>
+  <p class="lead">A history of the actions you asked for and what happened.</p>
+  <ul class="activity" id="notif-list"></ul>
+</section>
+</main>
+
+<div class="toast-region" id="toasts" role="region" aria-label="Notifications"></div>
+<div class="backdrop" id="modal-root" hidden></div>
+<script src="script.js"></script>
+</body>
+</html>

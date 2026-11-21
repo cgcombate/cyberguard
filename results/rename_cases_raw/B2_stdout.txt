@@ -1,0 +1,4 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_rename_B_2_zgurqwxf
+Logging to: C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final\results\rename_cases_raw\B2_events.csv
+Press Ctrl+C to stop.
+

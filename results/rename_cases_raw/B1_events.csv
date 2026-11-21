@@ -1,0 +1,22 @@
+timestamp,event_type,path,extension,entropy
+2026-11-04T10:25:33.210,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt,.txt,
+2026-11-04T10:25:33.211,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt,.txt,
+2026-11-04T10:25:33.211,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_1.txt.locked,.locked,7.909
+2026-11-04T10:25:33.213,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_2.txt,.txt,
+2026-11-04T10:25:33.214,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_2.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_2.txt.locked,.locked,7.917
+2026-11-04T10:25:33.216,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_3.txt,.txt,
+2026-11-04T10:25:33.216,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_3.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_3.txt.locked,.locked,7.906
+2026-11-04T10:25:33.218,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_4.txt,.txt,
+2026-11-04T10:25:33.218,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_4.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_4.txt.locked,.locked,7.903
+2026-11-04T10:25:33.219,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_5.txt,.txt,
+2026-11-04T10:25:33.220,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_5.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_5.txt.locked,.locked,7.91
+2026-11-04T10:25:33.221,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_6.txt,.txt,
+2026-11-04T10:25:33.222,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_6.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_6.txt.locked,.locked,7.911
+2026-11-04T10:25:33.222,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_7.txt,.txt,
+2026-11-04T10:25:33.224,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_7.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_7.txt.locked,.locked,7.904
+2026-11-04T10:25:33.224,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_8.txt,.txt,
+2026-11-04T10:25:33.226,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_8.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_8.txt.locked,.locked,7.893
+2026-11-04T10:25:33.227,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_9.txt,.txt,
+2026-11-04T10:25:33.227,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_9.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_9.txt.locked,.locked,7.915
+2026-11-04T10:25:33.227,modified,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_10.txt,.txt,
+2026-11-04T10:25:33.229,renamed,C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_rename_B_1_gn4dhk_x\note_10.txt.locked,.locked,7.913
