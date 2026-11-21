@@ -444,6 +444,24 @@ def main():
     print(f"Demo mode:        {args.demo}")
     print("=" * 60)
 
+    # ---- Python version check (non-blocking warning only) ----
+    if sys.version_info < (3, 11) or sys.version_info >= (3, 14):
+        print(
+            f"[launcher] WARNING: Python {sys.version_info.major}.{sys.version_info.minor} "
+            "is outside the tested range. This project was tested on Python 3.11 "
+            "(3.11.9), and windows-toasts==1.3.1 needs wheels that are not available "
+            "on every Python version. Continuing anyway."
+        )
+
+    # ---- Create required runtime folders on first run ----
+    for label, folder in (
+        ("watched folder", WATCHED_FOLDER),
+        ("backup destination", BACKUP_DESTINATION),
+    ):
+        if not folder.exists():
+            folder.mkdir(parents=True, exist_ok=True)
+            print(f"[launcher] Created {label}: {folder}")
+
     # ---- Validate config ----
     errors = validate_config()
     if errors:
