@@ -65,12 +65,12 @@ Everything else is the Python standard library (`sqlite3`, `subprocess`, `urllib
 
 ### 3.3 What a fresh clone does not contain
 
-The repository intentionally excludes generated and local files (see `.gitignore`): `.venv/`, `*.db`, `*.log`, `backups/`, `restored*/`, `test folder/`, `activity_log.csv`, `backup_log.csv`, `adapters.json`, and `test_artifacts/`.
+The repository intentionally excludes generated and local files (see `.gitignore`): `.venv/`, `*.db`, `*.log`, `backups/`, `restored*/`, `test folder/`, `activity_log.csv`, `backup_log.csv`, `adapters.json`, and the generated fixture folders under `test_artifacts/`. The small test scripts in `test_artifacts/*.py` are tracked.
 
 - `test folder/` is the watched demo folder. `start_system.py` creates it on first run; `seed_demo_data.py` creates and fills it with demo files.
 - `backups/` is created by the backup agent.
 - `adapters.json` is written by the command worker.
-- `test_artifacts/` contains the extra detector/backup unit tests and fixtures (the 24 tests beyond the 8 in a fresh clone). It is gitignored and is **not in a fresh clone**. Copy it from the original machine into the repo root if you want to run all 32 tests; the manual attack simulator is tracked as `simulate_attack.py` (section 7.5).
+- `test_artifacts/` contains the 24 extra detector and backup unit tests and the analysis/simulation scripts. The `.py` scripts are tracked in git, so a fresh clone runs all 32 tests. The large generated fixture folders (`stress_test*/`, `test_workspace*/`, about 244 MB) are ignored and are recreated by the stress scripts when needed. The manual attack simulator is tracked at the project root as `simulate_attack.py` (section 7.5).
 
 Do not copy `.venv/`, `*.db`, or logs between machines. Rebuild the environment and start with a clean database.
 
@@ -87,14 +87,14 @@ These steps assume PowerShell and the project at `C:\cyberguard`. Replace the pa
 
    On a fresh Windows machine, typing `python` often runs a Microsoft Store shortcut instead of a real Python. The symptom is: `Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.` Install Python from python.org (tick Add python.exe to PATH), then use `py -3.11`, or turn off the `python.exe` and `python3.exe` app execution aliases in Settings. If creating the virtual environment fails, every later command that starts with `.\.venv\Scripts\python.exe` fails with 'The term ... is not recognized'. That is a follow-on error; fix the first failure.
 
-2. **Clone the branch that contains the current code.** Until this branch is merged to `master`, clone `ui-integration`, which includes the tracked attack simulator `simulate_attack.py`:
+2. **Clone the repository.** `master` includes the tracked attack simulator `simulate_attack.py` and the `test_artifacts/*.py` test scripts:
 
    ```powershell
-   git clone -b ui-integration <repo-url> C:\cyberguard
+   git clone https://github.com/cgcombate/cyberguard.git C:\cyberguard
    cd C:\cyberguard
    ```
 
-   After the merge to `master`, a plain `git clone <repo-url> C:\cyberguard` will do. `test_artifacts/` is not needed for the demo.
+   The large generated fixture folders under `test_artifacts/` are not in the clone and are not needed for the demo or the 32 unit tests.
 
 3. **Create the virtual environment.**
 
@@ -127,7 +127,7 @@ These steps assume PowerShell and the project at `C:\cyberguard`. Replace the pa
    python -m pytest -q
    ```
 
-   A fresh clone collects **8 tests** and all 8 pass. The other **24 detector and backup unit tests** live in `test_artifacts\`, which is not in git because of its size (about 244 MB of generated fixtures). To run all **32**, copy `test_artifacts\` from the original machine into the repo root; it stays gitignored, so do not commit it.
+   A fresh clone collects **32 tests** and all 32 pass: the 8 API/integration/notifier tests plus the 24 detector and backup unit tests in `test_artifacts\`. The large generated fixture folders under `test_artifacts\` (about 244 MB) are not in git; the stress scripts recreate them if needed.
 
 7. **Start the system.**
 
@@ -186,7 +186,7 @@ These steps assume PowerShell and the project at `C:\cyberguard`. Replace the pa
 
     `restored_backup_*` folders are optional copies from earlier restore tests and can be removed too if you do not need them.
 
-11. **Optional: run the scripted tests.** `test_integration.py` needs `test_artifacts/simulate_test_activity.py`, which is gitignored; copy `test_artifacts/` from the original machine first. `test_integration.py` and `test_proofs.py` currently hardcode the original project path near the top of each file:
+11. **Optional: run the scripted tests.** `test_integration.py` needs `test_artifacts/simulate_test_activity.py`, which is tracked in git. `test_integration.py` and `test_proofs.py` currently hardcode the original project path near the top of each file:
 
     ```python
     FINAL = r"C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final"
@@ -265,9 +265,9 @@ python test_integration.py 2>&1 | Tee-Object results\integration_run.txt
 python test_proofs.py       2>&1 | Tee-Object results\proofs_run.txt
 ```
 
-No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. In a fresh clone (without `test_artifacts/`, which is gitignored), pytest runs 8 tests and all 8 pass (verified 17 Nov 2026). On the original machine, where `test_artifacts/` is present, pytest runs 32 tests and all 32 pass (verified 20 Nov 2026). Do not compare counts across the two setups.
+No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. A fresh clone runs 32 tests and all 32 pass: 8 API/integration/notifier tests plus 24 detector and backup tests from the tracked `test_artifacts/*.py` scripts.
 
-`test_integration.py` requires `test_artifacts/simulate_test_activity.py` and both scripted test files currently hardcode the original project path. See section 4, step 11, before running them on another machine.
+`test_integration.py` requires the tracked `test_artifacts/simulate_test_activity.py`, and both scripted test files currently hardcode the original project path. See section 4, step 11, before running them on another machine.
 
 `test_integration.py` runs the full loop: attack → exactly one alert → suspect snapshot during the alert → dismiss via the API → clean snapshot → restore → simulated disconnect → standalone tests still pass without `--db`. `test_proofs.py` covers database lock handling, alert dedupe, detection latency impact of DB writes, and restore-path validation.
 
@@ -530,7 +530,7 @@ Use `--keep-temp` to keep each run's temporary folder and database for debugging
 
 Use `--files`, `--interval`, `--size`, `--extensions`, and `--no-rename` to change the attack shape. With `--db`, the script exits 0 when a new alert appears and 2 when it does not, which makes it usable in scripts.
 
-`test_artifacts\simulate_backup_test.py`, `test_artifacts\simulate_backup_stress.py` (use `--test-copy-delay` to hit the copy-race window), `normal_activity.py`, `seed_demo_data.py`, `reset_demo.py`. Run any of them with `--help` for options. The `test_artifacts/` scripts are gitignored and must be copied from the original machine.
+`test_artifacts\simulate_backup_test.py`, `test_artifacts\simulate_backup_stress.py` (use `--test-copy-delay` to hit the copy-race window), `normal_activity.py`, `seed_demo_data.py`, `reset_demo.py`. Run any of them with `--help` for options. The `test_artifacts/*.py` scripts are tracked in git.
 
 ## 8. Troubleshooting
 
@@ -541,7 +541,7 @@ Use `--files`, `--interval`, `--size`, `--extensions`, and `--no-rename` to chan
 | `The term '.\.venv\Scripts\python.exe' is not recognized` | The virtual environment was not created (see the row above). Fix the `venv` step first, then repeat the install and test commands. |
 | `Activate.ps1 cannot be loaded` | PowerShell execution policy. Call `.\.venv\Scripts\python.exe` directly, or run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first. |
 | Launcher aborts with a config error | Port 5000 in use, the watched-folder path is a file, or the backup folder is inside the watched folder. The launcher creates a missing `test folder` and `backups` itself; fix `config.py` for the other cases. |
-| `test_integration.py` cannot find the simulator | `test_artifacts/` is gitignored. Copy it from the original machine. |
+| `test_integration.py` cannot find the simulator | Run it from the project root so it can find the tracked `test_artifacts/simulate_test_activity.py`, and fix the hardcoded `FINAL` path (section 4, step 11). |
 | Tests fail with a path from another computer | `test_integration.py` and `test_proofs.py` hardcode the original `FINAL` path. See section 4, step 11. |
 | Dashboard shows **Service unreachable** | API not running. Check `api.log`. |
 | Buttons do nothing / commands stay Waiting | Command worker not running or using a different database. Check `worker.log` and that `--db` matches. |
@@ -581,10 +581,10 @@ test_api.py          API tests                test_notifier.py  notifier tests
 README.md            project documentation    .gitignore        ignored local/generated files
 results.txt          saved raw test summary
 results/             saved raw test outputs (recovery tables: results/recovery_summary.md)
-test_artifacts/      24 extra detector/backup tests + fixtures (gitignored; copy for 32 tests)
+test_artifacts/      tracked test scripts (24 extra tests); generated fixture folders ignored
 ```
 
-A fresh clone runs the 8 tests in `test_api.py`, `test_integration.py`, and `test_notifier.py`. Copying `test_artifacts/` into the repo root adds the other 24 detector and backup tests, for 32 total.
+A fresh clone runs 32 tests: the 8 in `test_api.py`, `test_integration.py`, and `test_notifier.py`, plus the 24 detector and backup tests in `test_artifacts/*.py`.
 
 ## 11. Known limitations
 
