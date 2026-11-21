@@ -67,10 +67,10 @@ Everything else is the Python standard library (`sqlite3`, `subprocess`, `urllib
 
 The repository intentionally excludes generated and local files (see `.gitignore`): `.venv/`, `*.db`, `*.log`, `backups/`, `restored*/`, `test folder/`, `activity_log.csv`, `backup_log.csv`, `adapters.json`, and `test_artifacts/`.
 
-- `test folder/` is the watched demo folder. Create it or run `seed_demo_data.py` (section 4.3).
+- `test folder/` is the watched demo folder. `start_system.py` creates it on first run; `seed_demo_data.py` creates and fills it with demo files.
 - `backups/` is created by the backup agent.
 - `adapters.json` is written by the command worker.
-- `test_artifacts/` contains extra test scripts and fixtures. It is gitignored and is **not in a fresh clone** (until it is un-ignored). Copy it from the original machine only if you want `test_integration.py`, the extra tests, or the backup simulators there; the manual attack simulator is tracked as `simulate_attack.py` (section 7.5).
+- `test_artifacts/` contains the extra detector/backup unit tests and fixtures (the 24 tests beyond the 8 in a fresh clone). It is gitignored and is **not in a fresh clone**. Copy it from the original machine into the repo root if you want to run all 32 tests; the manual attack simulator is tracked as `simulate_attack.py` (section 7.5).
 
 Do not copy `.venv/`, `*.db`, or logs between machines. Rebuild the environment and start with a clean database.
 
@@ -78,39 +78,7 @@ Do not copy `.venv/`, `*.db`, or logs between machines. Rebuild the environment 
 
 These steps assume PowerShell and the project at `C:\cyberguard`. Replace the path if yours differs, and run every command from the project folder. The examples call the virtual environment's Python directly, so activating the environment is optional.
 
-### 4.0 Quick start (Python already installed)
-
-```powershell
-git clone -b ui-integration "PASTE_REPO_URL_HERE" C:\cyberguard
-cd C:\cyberguard
-py -0p                       # lists installed Pythons. If this fails, install Python from python.org first (section 4.1)
-py -3.11 -m venv .venv       # Python 3.11 required; 3.15 fails on windows-toasts
-.\.venv\Scripts\python.exe --version
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe seed_demo_data.py
-.\.venv\Scripts\python.exe start_system.py
-```
-
-Replace the quoted URL with your repository URL. If a command prints 'Python was not found', see section 4.1.
-
-**Python 3.11 is required.** `pip install -r requirements.txt` fails on Python 3.15 while building `windows-toasts==1.3.1`; `py -3.11 -m venv .venv` avoids that. If the watched folder does not exist yet, `seed_demo_data.py` creates and fills it; `start_system.py` aborts when the folder is missing.
-
-> **Branch note.** `simulate_attack.py` (the demo attack simulator) lives on the `ui-integration` branch. If you cloned `master` instead, run `git fetch origin` and `git switch ui-integration` before the demo. `test_artifacts/` is not needed for the demo.
-
-With the system running, the attack step is:
-
-```powershell
-.\.venv\Scripts\python.exe simulate_attack.py "test folder" --yes --db cyberguard_demo.db
-```
-
-The full walkthrough (alert, snapshot, false alarm, restore) is in section 7.2, and the tool's options are in section 7.5.
-
-The rest of this section explains each step and how to verify it.
-
-### 4.1 Install Python and get the project
-
-1. Install 64-bit Python 3.11 from [python.org](https://www.python.org/downloads/windows/). Tick **Add python.exe to PATH** during installation. Do not use Python 3.15: installing `windows-toasts==1.3.1` fails on it.
-2. Verify Python and pip:
+1. **Install Python 3.11.** Install 64-bit Python 3.11 from [python.org](https://www.python.org/downloads/windows/) and tick **Add python.exe to PATH**. This project is tested on **3.11.9**; Python 3.15 fails while installing `windows-toasts==1.3.1`, so use 3.11. Verify:
 
    ```powershell
    py --version
@@ -119,125 +87,119 @@ The rest of this section explains each step and how to verify it.
 
    On a fresh Windows machine, typing `python` often runs a Microsoft Store shortcut instead of a real Python. The symptom is: `Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.` Install Python from python.org (tick Add python.exe to PATH), then use `py -3.11`, or turn off the `python.exe` and `python3.exe` app execution aliases in Settings. If creating the virtual environment fails, every later command that starts with `.\.venv\Scripts\python.exe` fails with 'The term ... is not recognized'. That is a follow-on error; fix the first failure.
 
-3. Get the project:
+2. **Clone the branch that contains the current code.** Until this branch is merged to `master`, clone `ui-integration`, which includes the tracked attack simulator `simulate_attack.py`:
 
    ```powershell
-   git clone <repo-url> C:\cyberguard
+   git clone -b ui-integration <repo-url> C:\cyberguard
    cd C:\cyberguard
    ```
 
-   Or copy the source folder without `.venv/`, `*.db`, logs, `backups/`, `restored*/`, and `test folder/`.
+   After the merge to `master`, a plain `git clone <repo-url> C:\cyberguard` will do. `test_artifacts/` is not needed for the demo.
 
-### 4.2 Create the virtual environment and install dependencies
+3. **Create the virtual environment.**
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
+   ```powershell
+   py -3.11 -m venv .venv
+   ```
 
-Use `py -3.11`. Python 3.15 fails during the `windows-toasts==1.3.1` install, so do not create the venv with it. Do not copy `.venv` from another machine; create it locally.
+   Do not create the venv with Python 3.15, and do not copy `.venv` from another machine.
 
-If PowerShell blocks activation scripts, you do not need to activate anything: call `.\.venv\Scripts\python.exe` directly as shown above. Alternatively, allow activation for the current session first:
+4. **Activate the environment (optional).**
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-```
+   ```powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   .\.venv\Scripts\Activate.ps1
+   ```
 
-Verify the dependencies:
+   If PowerShell blocks activation, skip it and call `.\.venv\Scripts\python.exe` directly in every later command.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -c "import flask, watchdog, pytest; print('dependencies OK')"
-```
+5. **Install the dependencies.**
 
-### 4.3 Prepare the watched folder
+   ```powershell
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements.txt
+   python -m pip check
+   ```
 
-```powershell
-.\.venv\Scripts\python.exe seed_demo_data.py
-```
+6. **Run the tests.**
 
-This creates and cleans `test folder`, then fills it with low-entropy demo files. A fresh clone does not contain the folder, and the launcher aborts if it is missing. To start with an empty watched folder instead:
+   ```powershell
+   python -m pytest -q
+   ```
 
-```powershell
-New-Item -ItemType Directory -Force "test folder" | Out-Null
-```
+   A fresh clone collects **8 tests** and all 8 pass. The other **24 detector and backup unit tests** live in `test_artifacts\`, which is not in git because of its size (about 244 MB of generated fixtures). To run all **32**, copy `test_artifacts\` from the original machine into the repo root; it stays gitignored, so do not commit it.
 
-All default paths in `config.py` are relative to the project folder, so moving the project does not require path edits. If you want a different watched folder, backup destination, restore folder, database, interval, or port, edit `config.py` (section 5.1).
+7. **Start the system.**
 
-### 4.4 Start the system and confirm it works
+   ```powershell
+   python start_system.py
+   ```
 
-```powershell
-.\.venv\Scripts\python.exe start_system.py
-```
+   On first run the launcher creates `test folder\` (the watched folder) and `backups\`, then passes config validation, starts `api`, `worker`, `monitor`, `backup`, and `notifier`, waits for **API is ready**, and opens **http://127.0.0.1:5000/**. Press **Ctrl+C** to stop everything. Demo mode (seeds demo files and starts background normal activity) is:
 
-Demo mode (seeds demo files and starts background normal activity):
+   ```powershell
+   python start_system.py --demo
+   ```
 
-```powershell
-.\.venv\Scripts\python.exe start_system.py --demo
-```
+   All default paths in `config.py` are relative to the project folder, so moving the project does not require path edits. To use a different watched folder, backup destination, restore folder, database, interval, or port, edit `config.py` (section 5.1).
 
-A successful start prints the config summary, **Config validation passed**, starts `api`, `worker`, `monitor`, `backup`, and `notifier`, waits for **API is ready**, and opens **http://127.0.0.1:5000/**. Press **Ctrl+C** to stop everything.
+8. **Confirm it works.** From a second PowerShell window:
 
-Check the API from a second PowerShell window:
+   ```powershell
+   Invoke-RestMethod http://127.0.0.1:5000/api/status | ConvertTo-Json -Depth 5
+   ```
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:5000/api/status | ConvertTo-Json -Depth 5
-```
+   Expect `active_alerts` to be `0`, the components to have recent `last_seen` values, and the dashboard to show **Protected**. The first backup runs immediately and appears in `backups/` within a few seconds; later snapshots run every `BACKUP_INTERVAL_MINUTES` (5 minutes by default). Each component writes its own log in the project folder: `api.log`, `worker.log`, `monitor.log`, `backup.log`, and `notifier.log`.
 
-Expect `active_alerts` to be `0`, the four components to have recent `last_seen` values, and the dashboard to show **Protected**. The first backup runs immediately and appears in `backups/` within a few seconds; later snapshots run every `BACKUP_INTERVAL_MINUTES` (5 minutes by default). Each component writes its own log in the project folder: `api.log`, `worker.log`, `monitor.log`, `backup.log`, and `notifier.log`.
+   To stop cleanly, press **Ctrl+C** once and wait for **All components stopped**. Then confirm port 5000 is free:
 
-To stop cleanly, press **Ctrl+C** once and wait for **All components stopped**. Then confirm port 5000 is free:
+   ```powershell
+   Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue
+   ```
 
-```powershell
-Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue
-```
+   No output means the port is free.
 
-No output means the port is free. Restart with the same `start_system.py` command.
+9. **Pass `--db` when running tools by hand.** The launcher uses `cyberguard_demo.db` (`config.DATABASE_PATH`), but standalone tools default to `cyberguard.db` (`state_store.DEFAULT_DB`). Without `--db`, a hand-run tool reads or writes a different database than the launcher. For example:
 
-### 4.5 Reset between runs
+   ```powershell
+   python simulate_attack.py "test folder" --yes --db cyberguard_demo.db
+   python api.py --db cyberguard_demo.db
+   python command_worker.py --db cyberguard_demo.db --restore-root .
+   python file_monitor.py "test folder" --db cyberguard_demo.db
+   ```
 
-After an attack test, the watched folder contains `.locked` files. Reset it to a clean, seeded baseline before starting backups again:
+10. **Respect the restore boundary and the destructive scripts.** Restores are limited to `--restore-root`: the launcher passes the project folder, and `command_worker.py` rejects any restore target outside it. The attack and seed/reset scripts are destructive and must only be run against a demo folder: `seed_demo_data.py` and `reset_demo.py` delete every file in the watched folder, and `simulate_attack.py` creates and renames files there. Never point them at real data.
 
-```powershell
-.\.venv\Scripts\python.exe reset_demo.py
-```
+    After an attack test, reset the watched folder to a clean seeded baseline:
 
-For a completely fresh start, stop the system and delete the generated state:
+    ```powershell
+    python reset_demo.py
+    ```
 
-```powershell
-Remove-Item -Force cyberguard_demo.db* -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force backups, restored, "test folder" -ErrorAction SilentlyContinue
-.\.venv\Scripts\python.exe seed_demo_data.py
-```
+    For a completely fresh start, stop the system and delete the generated state:
 
-`restored_backup_*` folders are optional copies from earlier restore tests and can be removed too if you do not need them.
+    ```powershell
+    Remove-Item -Force cyberguard_demo.db* -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force backups, restored, "test folder" -ErrorAction SilentlyContinue
+    python seed_demo_data.py
+    ```
 
-### 4.6 Optional: run the tests on the new machine
+    `restored_backup_*` folders are optional copies from earlier restore tests and can be removed too if you do not need them.
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe test_integration.py
-.\.venv\Scripts\python.exe test_proofs.py
-```
+11. **Optional: run the scripted tests.** `test_integration.py` needs `test_artifacts/simulate_test_activity.py`, which is gitignored; copy `test_artifacts/` from the original machine first. `test_integration.py` and `test_proofs.py` currently hardcode the original project path near the top of each file:
 
-`test_integration.py` needs `test_artifacts/simulate_test_activity.py`, which is gitignored. Copy `test_artifacts/` from the original machine before running it.
+    ```python
+    FINAL = r"C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final"
+    ```
 
-`test_integration.py` and `test_proofs.py` currently hardcode the original project path near the top of each file:
+    On another machine, change that line to your project folder, for example:
 
-```python
-FINAL = r"C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final"
-```
+    ```python
+    from pathlib import Path
+    FINAL = str(Path(__file__).resolve().parent)
+    ```
 
-On another machine, change that line to your project folder, for example:
-
-```python
-from pathlib import Path
-FINAL = str(Path(__file__).resolve().parent)
-```
-
-The main system (`start_system.py` and all four components) has no hardcoded absolute paths.
+    The main system (`start_system.py` and all components) has no hardcoded absolute paths.
 
 ## 5. Running the system
 
@@ -252,7 +214,7 @@ If the venv is activated, plain `python start_system.py` works too. Do not run t
 
 The launcher validates `config.py`, starts the components, opens the dashboard at **http://127.0.0.1:5000/**, and restarts a crashed component up to 5 times. Each component writes its own log (`api.log`, `worker.log`, `monitor.log`, `backup.log`, `notifier.log`). Press **Ctrl+C** to stop everything.
 
-The watched folder must exist before the launcher's config validation. Run `seed_demo_data.py` or create `test folder` first (section 4.3). `--demo` seeds files into that folder, but it does not create the folder before validation.
+The launcher creates the watched folder (`test folder`) and the backup destination (`backups`) before config validation if they do not exist. `--demo` then seeds files into the watched folder.
 
 `--demo` will ask before starting backups if the watched folder already contains `.locked` or high-entropy files (a contaminated baseline). Answer `n`, run `reset_demo.py`, and restart.
 
@@ -305,7 +267,7 @@ python test_proofs.py       2>&1 | Tee-Object results\proofs_run.txt
 
 No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. In a fresh clone (without `test_artifacts/`, which is gitignored), pytest runs 8 tests and all 8 pass (verified 17 Nov 2026). On the original machine, where `test_artifacts/` is present, pytest runs 32 tests and all 32 pass (verified 20 Nov 2026). Do not compare counts across the two setups.
 
-`test_integration.py` requires `test_artifacts/simulate_test_activity.py` and both scripted test files currently hardcode the original project path. See section 4.6 before running them on another machine.
+`test_integration.py` requires `test_artifacts/simulate_test_activity.py` and both scripted test files currently hardcode the original project path. See section 4, step 11, before running them on another machine.
 
 `test_integration.py` runs the full loop: attack → exactly one alert → suspect snapshot during the alert → dismiss via the API → clean snapshot → restore → simulated disconnect → standalone tests still pass without `--db`. `test_proofs.py` covers database lock handling, alert dedupe, detection latency impact of DB writes, and restore-path validation.
 
@@ -578,9 +540,9 @@ Use `--files`, `--interval`, `--size`, `--extensions`, and `--no-rename` to chan
 | `Python was not found; run without arguments to install from the Microsoft Store...` | `python` is the Windows Store shortcut, so no venv is created. Install Python from python.org, run `py -0p` to see what is installed, and use `py -3.11 -m venv .venv`. |
 | `The term '.\.venv\Scripts\python.exe' is not recognized` | The virtual environment was not created (see the row above). Fix the `venv` step first, then repeat the install and test commands. |
 | `Activate.ps1 cannot be loaded` | PowerShell execution policy. Call `.\.venv\Scripts\python.exe` directly, or run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first. |
-| Launcher aborts with a config error | Watched folder missing, port 5000 in use, or backup folder inside the watched folder. Run `seed_demo_data.py` to create `test folder`, or fix `config.py`. |
+| Launcher aborts with a config error | Port 5000 in use, the watched-folder path is a file, or the backup folder is inside the watched folder. The launcher creates a missing `test folder` and `backups` itself; fix `config.py` for the other cases. |
 | `test_integration.py` cannot find the simulator | `test_artifacts/` is gitignored. Copy it from the original machine. |
-| Tests fail with a path from another computer | `test_integration.py` and `test_proofs.py` hardcode the original `FINAL` path. See section 4.6. |
+| Tests fail with a path from another computer | `test_integration.py` and `test_proofs.py` hardcode the original `FINAL` path. See section 4, step 11. |
 | Dashboard shows **Service unreachable** | API not running. Check `api.log`. |
 | Buttons do nothing / commands stay Waiting | Command worker not running or using a different database. Check `worker.log` and that `--db` matches. |
 | Restore is rejected | Target outside `--restore-root`. The safe folder `restored/<snapshot>` is relative to the worker's working folder, so start the worker from the project folder (the launcher does). |
@@ -619,8 +581,10 @@ test_api.py          API tests                test_notifier.py  notifier tests
 README.md            project documentation    .gitignore        ignored local/generated files
 results.txt          saved raw test summary
 results/             saved raw test outputs (recovery tables: results/recovery_summary.md)
-test_artifacts/      local-only simulators and extra tests (gitignored; copy separately)
+test_artifacts/      24 extra detector/backup tests + fixtures (gitignored; copy for 32 tests)
 ```
+
+A fresh clone runs the 8 tests in `test_api.py`, `test_integration.py`, and `test_notifier.py`. Copying `test_artifacts/` into the repo root adds the other 24 detector and backup tests, for 32 total.
 
 ## 11. Known limitations
 
