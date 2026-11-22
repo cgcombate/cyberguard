@@ -478,10 +478,14 @@ def resolve_settings(args, parser) -> dict:
         event_threshold = int(args.event_threshold)
         config_label = f"tuned {window_s}s/{event_threshold}"
 
+    if args.evidence_mode != "all":
+        config_label += " +hi"
+
     return {
         "config_label": config_label,
         "window_s": window_s,
         "event_threshold": event_threshold,
+        "evidence_mode": args.evidence_mode,
         "precreate_wait_s": float(window_s) + 1.0,
         "monitor_defaults": monitor_defaults,
         "launcher_defaults": bool(args.launcher_defaults),
@@ -1368,6 +1372,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 "monitor does not write the repo activity_log.csv"
             )
 
+        if settings["evidence_mode"] != "all":
+            cmd += ["--evidence-mode", settings["evidence_mode"]]
+
         print(f"\n[{scenario} run {run_no}] {format_command(cmd)}")
         print(f"[{scenario} run {run_no}] temp dir: {temp_root}")
 
@@ -2210,6 +2217,14 @@ def main() -> int:
             "Launch file_monitor.py with its own argparse defaults "
             "(omit --window/--event-threshold/--entropy-threshold/"
             "--max-extensions), as start_system.py does"
+        ),
+    )
+    parser.add_argument(
+        "--evidence-mode", choices=["all", "high_entropy"], default="all",
+        help=(
+            "Experimental file_monitor.py evidence mode; when not 'all', "
+            "passes --evidence-mode and appends ' +hi' to the config label "
+            "(default: all)"
         ),
     )
     parser.add_argument(

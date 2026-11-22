@@ -177,7 +177,14 @@ class SuspicionTracker:
     """
 
     def __init__(self, window_seconds: int = 10, event_threshold: int = 15,
-                 entropy_threshold: float = 7.5, max_extensions: int = 3):
+                 entropy_threshold: float = 7.5, max_extensions: int = 3,
+                 evidence_mode: str = "all"):
+        if evidence_mode not in ("all", "high_entropy"):
+            raise ValueError(
+                f"evidence_mode must be 'all' or 'high_entropy', "
+                f"got {evidence_mode!r}"
+            )
+        self.evidence_mode = evidence_mode
         self.window_seconds = window_seconds
         self.event_threshold = event_threshold
         self.entropy_threshold = entropy_threshold
@@ -203,6 +210,8 @@ class SuspicionTracker:
             self.recent_events.popleft()
 
     def _evaluate(self):
+        if self.evidence_mode == "high_entropy":
+            return self._evaluate_high_entropy()
         count = len(self.recent_events)
         if count < self.event_threshold:
             self._alerted = False  # burst left the window - re-armed for the next one
@@ -226,6 +235,26 @@ class SuspicionTracker:
                 "avg_entropy": round(avg_entropy, 3),
             }
         return None
+
+    def _evaluate_high_entropy(self):
+        evidence = [e for e in self.recent_events
+                    if e[2] is None or e[2] >= self.entropy_threshold]
+        count = len(evidence)
+        if count < self.event_threshold:
+            self._alerted = False
+            return None
+        high = [e for e in evidence if e[2] is not None]
+        if len(high) * 2 < count:
+            return None
+        extensions = {e[1] for e in high}
+        if len(extensions) > self.max_extensions:
+            return None
+        if self._alerted:
+            return None
+        self._alerted = True
+        return {"event_count": count, "window_seconds": self.window_seconds,
+                "distinct_extensions": len(extensions),
+                "avg_entropy": round(sum(e[2] for e in high) / len(high), 3)}
 
 
 class WatchedFolderHandler(FileSystemEventHandler):
@@ -345,6 +374,11 @@ def main():
     parser.add_argument("--max-extensions", type=int, default=3,
                         help="Alert only if this many or fewer distinct file "
                              "types were touched in the window")
+    parser.add_argument("--evidence-mode", choices=["all", "high_entropy"],
+                        default=None,
+                        help="Experimental. 'high_entropy' counts only "
+                             "unreadable or high-entropy events as evidence. "
+                             "If omitted, CG_EVIDENCE_MODE is used, else 'all'.")
     parser.add_argument("--db", default=None,
                         help="Optional SQLite state store path. When given, "
                              "each alert is written to the alerts table and "
@@ -356,6 +390,9 @@ def main():
                              "already enforced by the detection latch). "
                              "Default 30s when --db is given, 0s otherwise.")
     args = parser.parse_args()
+    evidence_mode = args.evidence_mode or os.environ.get(
+        "CG_EVIDENCE_MODE", "all"
+    )
 
     if not os.path.isdir(args.folder):
         raise SystemExit(f"Folder not found: {args.folder}")
@@ -381,6 +418,7 @@ def main():
         event_threshold=args.event_threshold,
         entropy_threshold=args.entropy_threshold,
         max_extensions=args.max_extensions,
+        evidence_mode=evidence_mode,
     )
     handler = WatchedFolderHandler(
         logger, tracker,
@@ -395,6 +433,8 @@ def main():
     observer.start()
 
     print(f"Watching: {os.path.abspath(args.folder)}")
+    if evidence_mode != "all":
+        print(f"Evidence mode: {evidence_mode}")
     print(f"Logging to: {args.log}")
     print("Press Ctrl+C to stop.\n")
 
