@@ -1,0 +1,114 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch
+Logging to: C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_01.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_01.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_02.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_02.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_03.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_03.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_04.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_04.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_05.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_05.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_06.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_06.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_07.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_07.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_08.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_08.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_09.txt  entropy=3.64
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_09.txt  entropy=3.64
+[11:08:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_10.txt  entropy=3.75
+[11:08:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\note_10.txt  entropy=3.75
+[11:08:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_01.txt  entropy=7.96
+[11:08:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_01.txt  entropy=7.96
+[11:08:19] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_01.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_01.txt.locked  entropy=7.96
+[11:08:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_01.txt.locked  entropy=7.96
+[11:08:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_02.txt  entropy=7.95
+[11:08:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_02.txt  entropy=7.95
+[11:08:19] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_02.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_02.txt.locked  entropy=7.95
+[11:08:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_02.txt.locked  entropy=7.95
+[11:08:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_03.txt  entropy=7.96
+[11:08:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_03.txt  entropy=7.96
+
+============================================================
+[2026-11-23T11:08:19] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  10 file changes in 2s
+  touching only 2 distinct file type(s)
+  average write entropy: 7.955
+============================================================
+
+[11:08:19] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_03.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_03.txt.locked  entropy=7.96
+[11:08:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_03.txt.locked  entropy=7.96
+[11:08:20] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_04.txt  entropy=7.95
+[11:08:20] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_04.txt  entropy=7.95
+[11:08:20] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_04.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_04.txt.locked  entropy=7.95
+[11:08:20] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_04.txt.locked  entropy=7.95
+[11:08:20] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_05.txt  entropy=7.95
+[11:08:20] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_05.txt  entropy=n/a
+[11:08:20] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_05.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_05.txt.locked  entropy=7.95
+[11:08:20] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_05.txt.locked  entropy=7.95
+[11:08:20] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_06.txt  entropy=7.96
+[11:08:20] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_06.txt  entropy=7.96
+[11:08:20] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_06.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_06.txt.locked  entropy=7.96
+[11:08:20] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_06.txt.locked  entropy=7.96
+[11:08:21] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_07.txt  entropy=7.96
+[11:08:21] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_07.txt  entropy=7.96
+[11:08:21] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_07.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_07.txt.locked  entropy=7.96
+[11:08:21] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_07.txt.locked  entropy=7.96
+[11:08:21] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_08.txt  entropy=7.96
+[11:08:21] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_08.txt  entropy=7.96
+[11:08:21] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_08.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_08.txt.locked  entropy=7.96
+[11:08:21] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_08.txt.locked  entropy=7.96
+[11:08:21] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_09.txt  entropy=7.96
+[11:08:21] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_09.txt  entropy=7.96
+[11:08:21] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_09.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_09.txt.locked  entropy=7.96
+[11:08:21] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_09.txt.locked  entropy=7.96
+[11:08:21] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_10.txt  entropy=7.95
+[11:08:21] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_10.txt  entropy=7.95
+[11:08:22] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_10.txt.locked  entropy=7.95
+[11:08:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_10.txt.locked  entropy=7.95
+[11:08:22] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_11.txt  entropy=7.96
+[11:08:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_11.txt  entropy=7.96
+[11:08:22] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_11.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_11.txt.locked  entropy=7.96
+[11:08:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_11.txt.locked  entropy=7.96
+[11:08:22] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_12.txt  entropy=7.95
+[11:08:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_12.txt  entropy=7.95
+[11:08:22] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_12.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_12.txt.locked  entropy=7.95
+[11:08:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_12.txt.locked  entropy=7.95
+[11:08:22] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_13.txt  entropy=7.95
+[11:08:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_13.txt  entropy=7.95
+[11:08:22] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_13.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_13.txt.locked  entropy=7.95
+[11:08:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_13.txt.locked  entropy=7.95
+[11:08:23] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_14.txt  entropy=7.96
+[11:08:23] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_14.txt  entropy=7.96
+[11:08:23] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_14.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_14.txt.locked  entropy=7.96
+[11:08:23] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_14.txt.locked  entropy=7.96
+[11:08:23] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_15.txt  entropy=7.96
+[11:08:23] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_15.txt  entropy=7.96
+[11:08:23] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_15.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_15.txt.locked  entropy=7.96
+[11:08:23] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_15.txt.locked  entropy=7.96
+[11:08:23] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_16.txt  entropy=7.95
+[11:08:23] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_16.txt  entropy=7.95
+[11:08:23] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_16.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_16.txt.locked  entropy=7.95
+[11:08:23] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_16.txt.locked  entropy=7.95
+[11:08:24] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_17.txt  entropy=7.96
+[11:08:24] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_17.txt  entropy=7.96
+[11:08:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_17.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_17.txt.locked  entropy=7.96
+[11:08:24] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_18.txt  entropy=7.96
+[11:08:24] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_18.txt  entropy=7.96
+[11:08:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_18.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_18.txt.locked  entropy=7.96
+[11:08:24] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_18.txt.locked  entropy=7.96
+[11:08:24] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt  entropy=7.96
+[11:08:24] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt  entropy=7.96
+[11:08:24] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt.locked  entropy=7.96
+[11:08:24] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt.locked  entropy=7.96
+[11:08:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_20.txt  entropy=7.96
+[11:08:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_20.txt  entropy=7.96
+g_detect_wf10mxdn\watch\slow_250ms_19.txt,.txt,7.96
+2026-11-23T11:08:24.809,renamed,C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt.locked,.locked,7.96
+2026-11-23T11:08:24.809,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_19.txt.locked,.locked,7.96
+2026-11-23T11:08:25.041,created,C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_20.txt,.txt,7.956
+2026-11-23T11:08:25.041,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_wf10mxdn\watch\slow_250ms_20.txt,.txt,7.956

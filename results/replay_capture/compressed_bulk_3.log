@@ -1,0 +1,75 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch
+Logging to: C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_01.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_01.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_02.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_02.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_03.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_03.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_04.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_04.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_05.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_05.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_06.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_06.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_07.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_07.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_08.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_08.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_09.txt  entropy=3.64
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_09.txt  entropy=3.64
+[11:04:45] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_10.txt  entropy=3.75
+[11:04:45] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\note_10.txt  entropy=3.75
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_01.jpg  entropy=7.95
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_01.jpg  entropy=7.95
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_02.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_02.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_03.jpg  entropy=7.95
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_03.jpg  entropy=7.95
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_04.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_04.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_05.jpg  entropy=7.95
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_05.jpg  entropy=7.95
+
+============================================================
+[2026-11-23T11:04:48] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  10 file changes in 2s
+  touching only 1 distinct file type(s)
+  average write entropy: 7.954
+============================================================
+
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_06.jpg  entropy=7.95
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_06.jpg  entropy=7.95
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_07.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_07.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_08.jpg  entropy=7.95
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_08.jpg  entropy=7.95
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_09.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_09.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_10.jpg  entropy=7.95
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_10.jpg  entropy=7.95
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_11.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_11.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_12.jpg  entropy=7.95
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_12.jpg  entropy=7.95
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_13.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_13.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_14.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_14.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_15.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_15.jpg  entropy=7.96
+[11:04:48] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_16.jpg  entropy=7.96
+[11:04:48] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_16.jpg  entropy=7.96
+[11:04:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_17.jpg  entropy=7.96
+[11:04:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_17.jpg  entropy=7.96
+[11:04:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_18.jpg  entropy=7.95
+[11:04:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_18.jpg  entropy=7.95
+[11:04:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_19.jpg  entropy=7.96
+[11:04:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_19.jpg  entropy=7.96
+[11:04:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_20.jpg  entropy=7.96
+[11:04:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_20.jpg  entropy=7.96
+7.955
+2026-11-23T11:04:49.196,created,C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_20.jpg,.jpg,7.962
+2026-11-23T11:04:49.198,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_fgc48olm\watch\photo_20.jpg,.jpg,7.962
