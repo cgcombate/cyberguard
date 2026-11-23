@@ -478,14 +478,20 @@ def resolve_settings(args, parser) -> dict:
         event_threshold = int(args.event_threshold)
         config_label = f"tuned {window_s}s/{event_threshold}"
 
-    if args.evidence_mode != "all":
+    if args.evidence_mode == "high_entropy":
         config_label += " +hi"
+    elif args.evidence_mode == "high_entropy_grace":
+        config_label += " +hg"
+        if (args.grace_seconds is not None
+                and float(args.grace_seconds) != 2.0):
+            config_label += f"G{float(args.grace_seconds):g}"
 
     return {
         "config_label": config_label,
         "window_s": window_s,
         "event_threshold": event_threshold,
         "evidence_mode": args.evidence_mode,
+        "grace_seconds": args.grace_seconds,
         "precreate_wait_s": float(window_s) + 1.0,
         "monitor_defaults": monitor_defaults,
         "launcher_defaults": bool(args.launcher_defaults),
@@ -1374,6 +1380,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
 
         if settings["evidence_mode"] != "all":
             cmd += ["--evidence-mode", settings["evidence_mode"]]
+        if settings["grace_seconds"] is not None:
+            cmd += ["--grace-seconds",
+                    f"{float(settings['grace_seconds']):g}"]
 
         print(f"\n[{scenario} run {run_no}] {format_command(cmd)}")
         print(f"[{scenario} run {run_no}] temp dir: {temp_root}")
@@ -2220,11 +2229,20 @@ def main() -> int:
         ),
     )
     parser.add_argument(
-        "--evidence-mode", choices=["all", "high_entropy"], default="all",
+        "--evidence-mode",
+        choices=["all", "high_entropy", "high_entropy_grace"], default="all",
         help=(
             "Experimental file_monitor.py evidence mode; when not 'all', "
-            "passes --evidence-mode and appends ' +hi' to the config label "
+            "passes --evidence-mode and appends ' +hi' (high_entropy) or "
+            "' +hg' (high_entropy_grace) to the config label "
             "(default: all)"
+        ),
+    )
+    parser.add_argument(
+        "--grace-seconds", type=float, default=None,
+        help=(
+            "Passed to file_monitor.py --grace-seconds only when set; "
+            "used by high_entropy_grace (monitor default: 2.0)"
         ),
     )
     parser.add_argument(
