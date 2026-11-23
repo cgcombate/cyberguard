@@ -1,0 +1,6 @@
+timestamp,action,file,details
+2026-11-22T15:44:58,APPEND_SALE,watch\sales\sales_2026.csv,Fairtrade Coffee 250g x1
+2026-11-22T15:45:08,BULK_RENAME,watch\reports,5 files renamed
+2026-11-22T15:45:15,BULK_COPY,watch\bulk_copy_20261122_154515,30 files copied
+2026-11-22T15:45:21,APPEND_SALE,watch\sales\sales_2026.csv,Organic Apples 1kg x3
+2026-11-22T15:45:25,BULK_RENAME,watch\reports,5 files renamed
