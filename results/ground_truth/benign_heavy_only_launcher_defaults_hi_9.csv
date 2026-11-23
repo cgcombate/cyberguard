@@ -1,0 +1,10 @@
+timestamp,action,file,details
+2026-11-22T19:14:53,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 18->21
+2026-11-22T19:15:05,BULK_RENAME,watch\reports,5 files renamed
+2026-11-22T19:15:15,BULK_COPY,watch\bulk_copy_20261122_191515,30 files copied
+2026-11-22T19:15:27,BULK_RENAME,watch\reports,5 files renamed
+2026-11-22T19:15:38,ZIP_FOLDER,watch\archive_sales_20261122_191538.zip,zipped sales
+2026-11-22T19:15:50,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 14->14
+2026-11-22T19:16:01,BULK_COPY,watch\bulk_copy_20261122_191601,30 files copied
+2026-11-22T19:16:12,ADD_REPORT,watch\reports\daily_sim_2026_11_22_4684.txt,
+2026-11-22T19:16:23,DELETE_TEMP,watch\scratch_10.tmp,

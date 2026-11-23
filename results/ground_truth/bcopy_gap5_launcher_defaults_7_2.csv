@@ -1,0 +1,5 @@
+timestamp,action,file,details
+2026-11-22T16:42:06,APPEND_SALE,watch\sales\sales_2026.csv,Sourdough Loaf x1
+2026-11-22T16:42:14,APPEND_SALE,watch\sales\sales_2026.csv,Fairtrade Coffee 250g x2
+2026-11-22T16:42:22,BULK_COPY,watch\bulk_copy_20261122_164222,30 files copied
+2026-11-22T16:42:34,DELETE_TEMP,watch\scratch_12.tmp,

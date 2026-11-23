@@ -1,0 +1,15 @@
+timestamp,action,file,details
+2026-11-22T17:50:15,ADD_REPORT,watch\reports\daily_sim_2026_11_22_1893.txt,
+2026-11-22T17:50:26,BULK_COPY,watch\bulk_copy_20261122_175026,30 files copied
+2026-11-22T17:50:37,BULK_COPY,watch\bulk_copy_20261122_175037,30 files copied
+2026-11-22T17:50:41,ZIP_FOLDER,watch\archive_inventory_20261122_175041.zip,zipped inventory
+2026-11-22T17:50:47,BULK_COPY,watch\bulk_copy_20261122_175047,30 files copied
+2026-11-22T17:50:58,ADD_REPORT,watch\reports\daily_sim_2026_11_22_5290.txt,
+2026-11-22T17:51:02,APPEND_SALE,watch\sales\sales_2026.csv,Organic Apples 1kg x1
+2026-11-22T17:51:08,BULK_RENAME,watch\reports,5 files renamed
+2026-11-22T17:51:13,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 15->12
+2026-11-22T17:51:22,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 17->16
+2026-11-22T17:51:27,BULK_RENAME,watch\reports,5 files renamed
+2026-11-22T17:51:38,BULK_RENAME,watch\reports,5 files renamed
+2026-11-22T17:51:45,ADD_REPORT,watch\reports\daily_sim_2026_11_22_5833.txt,
+2026-11-22T17:51:48,ZIP_FOLDER,watch\archive_sales_20261122_175148.zip,zipped sales
