@@ -1,0 +1,113 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch
+Logging to: C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_01.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_01.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_01.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_02.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_02.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_03.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_03.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_04.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_04.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_05.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_05.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_06.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_06.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_07.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_07.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_08.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_08.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_09.txt  entropy=3.64
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_09.txt  entropy=3.64
+[09:13:53] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_10.txt  entropy=3.75
+[09:13:53] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\note_10.txt  entropy=3.75
+[09:13:56] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_01.txt  entropy=7.96
+[09:13:56] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_01.txt  entropy=7.96
+[09:13:56] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_01.txt  entropy=7.96
+[09:13:57] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_01.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_01.txt.locked  entropy=7.96
+[09:13:57] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_01.txt.locked  entropy=7.96
+[09:13:58] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_02.txt  entropy=7.96
+[09:13:58] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_02.txt  entropy=7.96
+[09:13:58] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_02.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_02.txt.locked  entropy=7.96
+[09:13:58] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_02.txt.locked  entropy=7.96
+[09:13:59] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_03.txt  entropy=7.96
+[09:13:59] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_03.txt  entropy=7.96
+[09:13:59] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_03.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_03.txt.locked  entropy=7.96
+[09:13:59] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_03.txt.locked  entropy=7.96
+[09:14:00] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_04.txt  entropy=7.96
+[09:14:00] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_04.txt  entropy=7.96
+[09:14:00] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_04.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_04.txt.locked  entropy=7.96
+[09:14:00] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_04.txt.locked  entropy=7.96
+[09:14:01] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_05.txt  entropy=7.96
+[09:14:01] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_05.txt  entropy=7.96
+[09:14:01] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_05.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_05.txt.locked  entropy=7.96
+[09:14:01] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_05.txt.locked  entropy=7.96
+[09:14:02] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_06.txt  entropy=7.96
+[09:14:02] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_06.txt  entropy=7.96
+[09:14:02] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_06.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_06.txt.locked  entropy=7.96
+[09:14:02] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_06.txt.locked  entropy=7.96
+[09:14:03] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_07.txt  entropy=7.96
+[09:14:03] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_07.txt  entropy=7.96
+[09:14:03] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_07.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_07.txt.locked  entropy=7.96
+[09:14:03] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_07.txt.locked  entropy=7.96
+[09:14:04] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_08.txt  entropy=7.96
+[09:14:04] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_08.txt  entropy=7.96
+[09:14:04] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_08.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_08.txt.locked  entropy=7.96
+[09:14:04] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_08.txt.locked  entropy=7.96
+[09:14:05] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_09.txt  entropy=7.95
+[09:14:05] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_09.txt  entropy=7.95
+[09:14:05] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_09.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_09.txt.locked  entropy=7.95
+[09:14:05] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_09.txt.locked  entropy=7.95
+[09:14:06] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_10.txt  entropy=7.95
+[09:14:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_10.txt  entropy=7.95
+[09:14:06] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_10.txt.locked  entropy=7.95
+[09:14:06] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_10.txt.locked  entropy=7.95
+[09:14:07] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_11.txt  entropy=7.96
+[09:14:07] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_11.txt  entropy=7.96
+[09:14:07] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_11.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_11.txt.locked  entropy=7.96
+[09:14:07] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_11.txt.locked  entropy=7.96
+[09:14:08] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_12.txt  entropy=7.96
+[09:14:08] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_12.txt  entropy=7.96
+[09:14:08] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_12.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_12.txt.locked  entropy=7.96
+[09:14:08] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_12.txt.locked  entropy=7.96
+[09:14:09] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_13.txt  entropy=7.96
+[09:14:09] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_13.txt  entropy=7.96
+[09:14:09] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_13.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_13.txt.locked  entropy=7.96
+[09:14:09] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_13.txt.locked  entropy=7.96
+[09:14:10] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_14.txt  entropy=7.96
+[09:14:10] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_14.txt  entropy=7.96
+[09:14:10] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_14.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_14.txt.locked  entropy=7.96
+[09:14:10] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_14.txt.locked  entropy=7.96
+[09:14:11] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_15.txt  entropy=7.95
+[09:14:11] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_15.txt  entropy=7.95
+[09:14:11] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_15.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_15.txt.locked  entropy=7.95
+[09:14:11] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_15.txt.locked  entropy=7.95
+[09:14:12] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_16.txt  entropy=7.96
+[09:14:12] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_16.txt  entropy=7.96
+[09:14:12] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_16.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_16.txt.locked  entropy=7.96
+[09:14:12] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_16.txt.locked  entropy=7.96
+[09:14:13] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_17.txt  entropy=7.96
+[09:14:13] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_17.txt  entropy=7.96
+[09:14:13] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_17.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_17.txt.locked  entropy=7.96
+[09:14:13] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_17.txt.locked  entropy=7.96
+[09:14:14] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_18.txt  entropy=7.96
+[09:14:14] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_18.txt  entropy=7.96
+[09:14:14] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_18.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_18.txt.locked  entropy=7.96
+[09:14:14] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_18.txt.locked  entropy=7.96
+[09:14:15] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt  entropy=7.95
+[09:14:15] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt  entropy=7.95
+[09:14:16] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt.locked  entropy=7.95
+[09:14:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt.locked  entropy=7.95
+[09:14:16] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt  entropy=7.95
+[09:14:16] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt  entropy=7.95
+[09:14:17] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt.locked  entropy=7.95
+[09:14:17] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt.locked  entropy=7.95
+xt,.txt,7.952
+2026-11-25T09:14:16.008,renamed,C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt.locked,.locked,7.952
+2026-11-25T09:14:16.009,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_19.txt.locked,.locked,7.952
+2026-11-25T09:14:16.990,created,C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt,.txt,7.95
+2026-11-25T09:14:16.991,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt,.txt,7.95
+2026-11-25T09:14:17.062,renamed,C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt.locked,.locked,7.95
+2026-11-25T09:14:17.063,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_icnfmjnr\watch\slow_1000ms_20.txt.locked,.locked,7.95

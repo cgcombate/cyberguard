@@ -1,0 +1,119 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch
+Logging to: C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_01.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_01.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_02.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_02.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_03.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_03.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_04.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_04.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_05.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_05.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_06.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_06.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_07.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_07.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_08.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_08.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_09.txt  entropy=3.64
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_09.txt  entropy=3.64
+[09:12:25] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_10.txt  entropy=3.75
+[09:12:25] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\note_10.txt  entropy=3.75
+[09:12:28] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_01.txt  entropy=7.96
+[09:12:28] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_01.txt  entropy=7.96
+[09:12:28] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_01.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_01.txt.locked  entropy=7.96
+[09:12:28] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_01.txt.locked  entropy=7.96
+[09:12:28] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_02.txt  entropy=7.95
+[09:12:28] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_02.txt  entropy=7.95
+[09:12:28] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_02.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_02.txt.locked  entropy=7.95
+[09:12:28] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_02.txt.locked  entropy=7.95
+[09:12:29] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_03.txt  entropy=7.95
+[09:12:29] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_03.txt  entropy=7.95
+
+============================================================
+[2026-11-25T09:12:29] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  10 file changes in 2s
+  touching only 2 distinct file type(s)
+  average write entropy: 7.953
+============================================================
+
+[09:12:29] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_03.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_03.txt.locked  entropy=7.95
+[09:12:29] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_03.txt.locked  entropy=7.95
+[09:12:29] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_04.txt  entropy=7.95
+[09:12:29] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_04.txt  entropy=7.95
+[09:12:29] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_04.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_04.txt.locked  entropy=7.95
+[09:12:29] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_04.txt.locked  entropy=7.95
+[09:12:30] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_05.txt  entropy=7.95
+[09:12:30] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_05.txt  entropy=7.95
+[09:12:30] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_05.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_05.txt.locked  entropy=7.95
+[09:12:30] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_05.txt.locked  entropy=7.95
+[09:12:30] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_06.txt  entropy=7.96
+[09:12:30] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_06.txt  entropy=7.96
+[09:12:31] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_06.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_06.txt.locked  entropy=7.96
+[09:12:31] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_06.txt.locked  entropy=7.96
+[09:12:31] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_07.txt  entropy=7.96
+[09:12:31] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_07.txt  entropy=7.96
+[09:12:31] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_07.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_07.txt.locked  entropy=7.96
+[09:12:31] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_07.txt.locked  entropy=7.96
+[09:12:32] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_08.txt  entropy=7.96
+[09:12:32] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_08.txt  entropy=7.96
+[09:12:32] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_08.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_08.txt.locked  entropy=7.96
+[09:12:32] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_08.txt.locked  entropy=7.96
+[09:12:32] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_09.txt  entropy=7.94
+[09:12:32] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_09.txt  entropy=7.94
+[09:12:32] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_09.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_09.txt.locked  entropy=7.94
+[09:12:32] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_09.txt.locked  entropy=7.94
+[09:12:33] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_10.txt  entropy=7.95
+[09:12:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_10.txt  entropy=7.95
+[09:12:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_10.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_10.txt.locked  entropy=7.95
+[09:12:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_10.txt.locked  entropy=7.95
+[09:12:33] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_11.txt  entropy=7.96
+[09:12:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_11.txt  entropy=7.96
+[09:12:33] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_11.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_11.txt.locked  entropy=7.96
+[09:12:33] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_11.txt.locked  entropy=7.96
+[09:12:34] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_12.txt  entropy=7.95
+[09:12:34] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_12.txt  entropy=7.95
+[09:12:34] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_12.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_12.txt.locked  entropy=7.95
+[09:12:34] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_12.txt.locked  entropy=7.95
+[09:12:34] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_13.txt  entropy=7.95
+[09:12:34] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_13.txt  entropy=7.95
+[09:12:34] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_13.txt  entropy=7.95
+[09:12:34] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_13.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_13.txt.locked  entropy=7.95
+[09:12:34] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_13.txt.locked  entropy=7.95
+[09:12:35] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_14.txt  entropy=7.95
+[09:12:35] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_14.txt  entropy=7.95
+[09:12:35] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_14.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_14.txt.locked  entropy=7.95
+[09:12:35] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_14.txt.locked  entropy=7.95
+[09:12:35] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_15.txt  entropy=7.96
+[09:12:35] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_15.txt  entropy=7.96
+[09:12:35] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_15.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_15.txt.locked  entropy=7.96
+[09:12:35] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_15.txt.locked  entropy=7.96
+[09:12:36] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_16.txt  entropy=7.95
+[09:12:36] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_16.txt  entropy=7.95
+[09:12:36] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_16.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_16.txt.locked  entropy=7.95
+[09:12:36] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_16.txt.locked  entropy=7.95
+[09:12:37] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_17.txt  entropy=7.95
+[09:12:37] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_17.txt  entropy=7.95
+[09:12:37] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_17.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_17.txt.locked  entropy=7.95
+[09:12:37] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_17.txt.locked  entropy=7.95
+[09:12:37] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_18.txt  entropy=7.96
+[09:12:37] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_18.txt  entropy=7.96
+[09:12:37] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_18.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_18.txt.locked  entropy=7.96
+[09:12:37] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_18.txt.locked  entropy=7.96
+[09:12:38] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_19.txt  entropy=7.95
+[09:12:38] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_19.txt  entropy=7.95
+[09:12:38] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_19.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_19.txt.locked  entropy=7.95
+[09:12:38] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_19.txt.locked  entropy=7.95
+[09:12:38] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt  entropy=7.95
+[09:12:38] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt  entropy=7.95
+[09:12:38] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt  entropy=7.95
+[09:12:38] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt.locked  entropy=7.95
+[09:12:38] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt.locked  entropy=7.95
+T09:12:38.689,created,C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt,.txt,7.951
+2026-11-25T09:12:38.690,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt,.txt,7.951
+2026-11-25T09:12:38.691,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt,.txt,7.951
+2026-11-25T09:12:38.746,renamed,C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt.locked,.locked,7.951
+2026-11-25T09:12:38.747,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_iox4a6bl\watch\slow_500ms_20.txt.locked,.locked,7.951

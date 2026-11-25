@@ -1,0 +1,46 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch
+Logging to: C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_01.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_01.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_02.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_02.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_03.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_03.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_04.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_04.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_05.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_05.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_06.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_06.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_07.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_07.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_08.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_08.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_09.txt  entropy=3.64
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_09.txt  entropy=3.64
+[09:12:19] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_10.txt  entropy=3.75
+[09:12:19] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\note_10.txt  entropy=3.75
+[09:12:22] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_01.txt  entropy=n/a
+[09:12:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_01.txt  entropy=n/a
+[09:12:22] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_01.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_01.txt.locked  entropy=7.96
+[09:12:22] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_02.txt  entropy=7.96
+[09:12:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_02.txt  entropy=7.96
+[09:12:22] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_02.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_02.txt.locked  entropy=7.96
+[09:12:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_02.txt.locked  entropy=7.96
+[09:12:22] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_03.txt  entropy=7.96
+[09:12:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_03.txt  entropy=7.96
+[09:12:22] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_03.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_03.txt.locked  entropy=7.96
+
+============================================================
+[2026-11-25T09:12:22] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  10 file changes in 2s
+  touching only 2 distinct file type(s)
+  average write entropy: 7.955
+============================================================
+
+[09:12:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_03.txt.locked  entropy=7.96
+[09:12:22] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_04.txt  entropy=7.96
+[09:12:22] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_6y2k04s4\watch\few_files_04.txt  entropy=7.96
+w_files_04.txt,.txt,7.957

@@ -34,11 +34,19 @@ no CREATED was seen); every RENAME counts.  G = 1 (R6g1) and G = 2 (R6g2).
 Because timestamps are whole seconds, the test is `ts_modified - ts_created
 > G`, e.g. G=1 means a gap of 2 s or more.  R7 = R6g1 or R5a; R7b = R6g2 or
 R5a.
+
+R8a/R8b keep the R6g2 evidence definition but count DISTINCT PATHS with
+evidence in the window instead of events (a RENAME's path is its source).
+R8a needs ceil(threshold/3) distinct paths (4 at 2s/10, 5 at 10s/15); R8b
+needs ceil(threshold/2) (5 at 2s/10, 8 at 10s/15).  Both then apply the same
+high-entropy filter as R1: at least half of the evidence scored high and at
+most 3 distinct extensions among the scored-high events.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from collections import Counter, defaultdict, deque
@@ -52,7 +60,13 @@ ENTROPY_MARK = "  entropy="
 CONFIGS = [("2s/10", 2, 10), ("10s/15", 10, 15)]
 ENTROPY_THRESHOLD = 7.5
 MAX_EXTENSIONS = 3
-RULES = ["R0", "R1", "R3", "R4", "R5a", "R5b", "R6g1", "R6g2", "R7", "R7b"]
+RULES = ["R0", "R1", "R3", "R4", "R5a", "R5b", "R6g1", "R6g2", "R7", "R7b",
+         "R8a", "R8b"]
+R8_DIVISORS = {"R8a": 3, "R8b": 2}
+BENIGN_OR_CONTROL_STEMS = (
+    "idle", "normal_only", "benign_heavy_only",
+    "compressed_bulk", "copy_jpg", "copy_mixed",
+)
 
 
 class Event:
@@ -212,6 +226,24 @@ def _r6_evidence(evidence: list[Event], grace: int) -> list[Event]:
     return out
 
 
+def _r8_required(threshold: int, divisor: int) -> int:
+    return math.ceil(threshold / divisor)
+
+
+def _r8_ok(evidence: list[Event], threshold: int, divisor: int) -> bool:
+    """R6g2 evidence, counted as distinct paths instead of events."""
+    ev = [e for e in _r6_evidence(evidence, 2)
+          if e.entropy is None or e.entropy >= ENTROPY_THRESHOLD]
+    if len({e.path for e in ev}) < _r8_required(threshold, divisor):
+        return False
+    high = [e for e in ev if e.entropy is not None]
+    if len(high) * 2 < len(ev):
+        return False
+    if len({e.ext for e in high}) > MAX_EXTENSIONS:
+        return False
+    return True
+
+
 def _rule_hit(rule, evidence, destructive, threshold):
     ev_list = list(evidence)
     if rule == "R0":
@@ -227,6 +259,8 @@ def _rule_hit(rule, evidence, destructive, threshold):
         return _high_entropy_ok(_r6_evidence(ev_list, 1), threshold)
     if rule == "R6g2":
         return _high_entropy_ok(_r6_evidence(ev_list, 2), threshold)
+    if rule in R8_DIVISORS:
+        return _r8_ok(ev_list, threshold, R8_DIVISORS[rule])
     if rule in ("R7", "R7b"):
         grace = 1 if rule == "R7" else 2
         r6 = _high_entropy_ok(_r6_evidence(ev_list, grace), threshold)
@@ -256,6 +290,47 @@ def fires_detail(events, rule, window, threshold):
 
 def fires(events: list[Event], rule: str, window: int, threshold: int) -> bool:
     return fires_detail(events, rule, window, threshold)[0]
+
+
+def max_distinct_paths(events: list[Event], window: int) -> tuple[int, int]:
+    """Largest number of distinct R6g2 evidence paths in any single window."""
+    evidence: deque[Event] = deque()
+    best = 0
+    at_idx = None
+    for e in events:
+        if e.type == "DELETE":
+            continue
+        evidence.append(e)
+        _trim(evidence, e.ts, window)
+        count = len({x.path for x in _r6_evidence(list(evidence), 2)})
+        if count > best:
+            best = count
+            at_idx = e.idx
+    return best, at_idx
+
+
+def max_alert_distinct_paths(events: list[Event],
+                            window: int) -> tuple[int, int]:
+    """Largest distinct-path count the R8 alert condition actually sees.
+
+    Same as max_distinct_paths but keeps only scored-high or unscored (n/a)
+    evidence, i.e. the set R8 counts after its high-entropy filter.
+    """
+    evidence: deque[Event] = deque()
+    best = 0
+    at_idx = None
+    for e in events:
+        if e.type == "DELETE":
+            continue
+        evidence.append(e)
+        _trim(evidence, e.ts, window)
+        ev = [x for x in _r6_evidence(list(evidence), 2)
+              if x.entropy is None or x.entropy >= ENTROPY_THRESHOLD]
+        count = len({x.path for x in ev})
+        if count > best:
+            best = count
+            at_idx = e.idx
+    return best, at_idx
 
 
 def shapes(events: list[Event]) -> Counter:
@@ -347,6 +422,12 @@ def summarize_tracked(tracked_dir: Path):
                 cells[(label, rule)][1] += 1
                 if fires(events, rule, window, threshold):
                     cells[(label, rule)][0] += 1
+            best, _ = max_distinct_paths(events, window)
+            alert_best, _ = max_alert_distinct_paths(events, window)
+            key = ("maxdist", label)
+            cells[key] = max(cells.get(key, 0), best)
+            key = ("maxalert", label)
+            cells[key] = max(cells.get(key, 0), alert_best)
         # R5 on the benign prefix only (events before the first destructive one)
         if fires(prefix, "R5a", 2, 10):
             cells["prefix_r5a"] += 1
@@ -384,9 +465,10 @@ def main() -> int:
         print(f"\n{stem}  events={len(events)}  rename={rename}  delete={delete}")
         print(f"  shapes: {fmt_shapes(shapes(events))}")
 
-    benign_stems = ("idle", "normal_only", "benign_heavy_only")
+    benign_stems = BENIGN_OR_CONTROL_STEMS
     print("\n" + "=" * 78)
-    print("BENIGN CAPTURE DETAIL (RENAME/DELETE and MODIFIED-after-CREATED gaps)")
+    print("BENIGN + COPY-CONTROL CAPTURE DETAIL "
+          "(RENAME/DELETE and MODIFIED-after-CREATED gaps)")
     print("=" * 78)
     print(f"{'log':28s} {'ev':>4s} {'cre':>4s} {'mod':>4s} {'ren':>4s} "
           f"{'del':>4s} {'gap0':>5s} {'gap1':>5s} {'gap2':>5s} {'gap3+':>6s} "
@@ -412,7 +494,7 @@ def main() -> int:
               f"{rename:4d} {delete:4d} {buckets['0']:5d} {buckets['1']:5d} "
               f"{buckets['2']:5d} {buckets['3+']:6d} {buckets['none']:6d}")
 
-    print("\nBenign logs: firing rules and the window lines at the first fire")
+    print("\nBenign/control logs: firing rules and the window lines at the first fire")
     for stem, _, events in captured:
         if not stem.startswith(benign_stems):
             continue
@@ -439,6 +521,27 @@ def main() -> int:
                 print("    " + ev.raw)
         if not any_fire:
             print(f"  {stem}: no rule fired on either config")
+
+    print("\n" + "=" * 78)
+    print("CAPTURED BENIGN + COPY-CONTROL R8 DISTINCT-PATH MARGIN")
+    print("=" * 78)
+    print("maxR6 = largest number of distinct R6g2 evidence paths in any single")
+    print("window; maxAlert = the same count after R8's high-entropy filter")
+    print("(scored-high or n/a only), i.e. the value R8 compares to its need.")
+    print(f"{'log':26s} {'config':10s} {'maxR6':>6s} {'maxAlert':>8s} "
+          f"{'R8a need':>8s} {'R8b need':>8s} {'R8a':>5s} {'R8b':>5s}")
+    for stem, _, events in captured:
+        if not stem.startswith(BENIGN_OR_CONTROL_STEMS):
+            continue
+        for label, window, threshold in CONFIGS:
+            best, _ = max_distinct_paths(events, window)
+            alert_best, _ = max_alert_distinct_paths(events, window)
+            need_a = _r8_required(threshold, 3)
+            need_b = _r8_required(threshold, 2)
+            fire_a = "FIRE" if fires(events, "R8a", window, threshold) else "not"
+            fire_b = "FIRE" if fires(events, "R8b", window, threshold) else "not"
+            print(f"{stem:26s} {label:10s} {best:6d} {alert_best:8d} "
+                  f"{need_a:8d} {need_b:8d} {fire_a:>5s} {fire_b:>5s}")
 
     captured_rows = summarize_captured(captured)
     print_matrix("CAPTURED RULE MATRIX (FIRE count / logs)", captured_rows)
@@ -467,16 +570,38 @@ def main() -> int:
     print_matrix("TRACKED RULE MATRIX (FIRE count / logs)", tracked_rows)
 
     print("\n" + "=" * 78)
+    print("TRACKED R8 DISTINCT-PATH MARGIN (max over the family's logs)")
+    print("=" * 78)
+    print("results/monitor_logs holds attack logs only (benign_heavy_attack*,")
+    print("bcopy*); there is no pure benign or control log in this set. The")
+    print("bcopy* logs do contain a benign copy prefix before the attack.")
+    print(f"{'family':44s} {'config':16s} {'maxR6':>6s} {'maxAlert':>8s} "
+          f"{'R8a need':>8s} {'R8b need':>8s} {'R8a':>9s} {'R8b':>9s}")
+    for name, cells in sorted(families.items()):
+        for label, window, threshold in CONFIGS:
+            best = cells[("maxdist", label)]
+            alert_best = cells[("maxalert", label)]
+            need_a = _r8_required(threshold, 3)
+            need_b = _r8_required(threshold, 2)
+            fire_a, total_a = cells[(label, "R8a")]
+            fire_b, total_b = cells[(label, "R8b")]
+            print(f"{name:44s} {label:16s} {best:6d} {alert_best:8d} "
+                  f"{need_a:8d} {need_b:8d} "
+                  f"{fire_a:4d}/{total_a:<4d} {fire_b:4d}/{total_b:<4d}")
+
+    print("\n" + "=" * 78)
     print("PLAIN SUMMARY")
     print("=" * 78)
     print("Captured scenarios: FIRE means the rule would alert somewhere in "
           "the log.")
     for name, cells in captured_rows:
-        parts = []
-        for rule in RULES:
-            fire, total = cells[("2s/10", rule)]
-            parts.append(f"{rule}={'FIRE' if fire == total and total else 'NOT'}")
-        print(f"  {name:20s} 2s/10: " + "  ".join(parts))
+        for label, _window, _threshold in CONFIGS:
+            parts = []
+            for rule in RULES:
+                fire, total = cells[(label, rule)]
+                parts.append(
+                    f"{rule}={'FIRE' if fire == total and total else 'NOT'}")
+            print(f"  {name:20s} {label}: " + "  ".join(parts))
     return 0
 
 
