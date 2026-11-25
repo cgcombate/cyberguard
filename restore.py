@@ -34,6 +34,7 @@ How to use:
 
 import argparse
 import csv
+import hashlib
 import os
 import shutil
 import sys
@@ -107,6 +108,44 @@ def failed_files_warning(failed_files: List[str]) -> str:
             f"missing: {first_ten}{more}")
 
 
+def sha256_file(path: Path, chunk_size: int = 65536) -> str:
+    """Streaming SHA-256 hex digest (lowercase) of a file on disk."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(chunk_size)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_hashes(snapshot_dir: Path) -> Optional[Dict[str, str]]:
+    """Loads the SHA-256 hash manifest (hashes.csv) from a snapshot folder.
+
+    Returns a dict of rel_path -> sha256 hex digest, or None when the
+    manifest is missing or malformed (bad header or bad digest).
+    """
+    hashes_path = Path(snapshot_dir) / "hashes.csv"
+    if not hashes_path.exists():
+        return None
+    hashes: Dict[str, str] = {}
+    try:
+        with open(hashes_path, "r", newline="") as handle:
+            reader = csv.reader(handle)
+            header = next(reader, None)
+            if header != ["rel_path", "sha256"]:
+                return None
+            for row in reader:
+                if len(row) == 2:
+                    rel_path, digest = row
+                    if len(digest) == 64 and all(c in "0123456789abcdef" for c in digest):
+                        hashes[rel_path] = digest
+    except (OSError, ValueError, StopIteration):
+        return None
+    return hashes
+
+
 def copy_with_retry(src: Path, dst: Path, max_attempts: int = 3, delay: float = 0.1) -> bool:
     """Copies file with retries for Windows sharing violations (same as backup_agent)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -151,12 +190,15 @@ def restore_snapshot(
     dry_run: bool = False,
     all_snapshots: Optional[List[Path]] = None,
     target_snapshot_name: Optional[str] = None,
+    verify_hashes: bool = False,
 ) -> Tuple[int, int, int]:
     """
     Restores all files from snapshot_dir to target_root.
     For incremental backups, searches backwards through all_snapshots to find each file.
     Returns: (files_restored, files_failed, bytes_restored)
     If index provided, verifies each file after copy.
+    If verify_hashes is True, verifies each restored file against the
+    snapshot's SHA-256 manifest (hashes.csv) after the copy + size check.
     """
     restored = 0
     failed = 0
@@ -169,12 +211,19 @@ def restore_snapshot(
         file_list = []
         for root, _, files in os.walk(snapshot_dir):
             for name in files:
-                if name == "index.csv":
+                if name in {"index.csv", "hashes.csv", "failed_files.txt"}:
                     continue
                 full = Path(root) / name
                 rel = full.relative_to(snapshot_dir)
                 file_list.append(str(rel))
         file_list.sort()
+
+    expected_hashes: Optional[Dict[str, str]] = None
+    if verify_hashes:
+        expected_hashes = load_hashes(snapshot_dir)
+        if expected_hashes is None:
+            print(f"  [{_console_ts()}] HASH MANIFEST MISSING: {snapshot_dir / 'hashes.csv'}")
+            return (0, max(len(file_list), 1), 0)
 
     for rel_path in file_list:
         # Find the file in the snapshot chain (for incremental backups)
@@ -213,6 +262,16 @@ def restore_snapshot(
                     # mtime check is best-effort (filesystem precision varies)
                 except OSError:
                     pass
+            # Optional SHA-256 verification against the snapshot manifest
+            if verify_hashes and expected_hashes is not None:
+                if rel_path not in expected_hashes:
+                    print(f"  [{_console_ts()}] HASH MISSING: {rel_path}")
+                    failed += 1
+                    continue
+                if sha256_file(dst) != expected_hashes[rel_path]:
+                    print(f"  [{_console_ts()}] HASH MISMATCH: {rel_path}")
+                    failed += 1
+                    continue
             restored += 1
             total_bytes += src.stat().st_size
         else:
@@ -235,7 +294,14 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Show what would be restored without copying")
     parser.add_argument("-y", "--yes", action="store_true",
                         help="Skip confirmation prompt (for scripted runs)")
+    parser.add_argument("--verify-sha256", action="store_true", default=False,
+                        help="Verify restored files against the snapshot's SHA-256 manifest (hashes.csv)")
     args = parser.parse_args()
+
+    verify_enabled = (
+        args.verify_sha256
+        or os.environ.get("CG_VERIFY_SHA256") in {"1", "true", "TRUE", "yes"}
+    )
 
     backup_root = Path(args.backup_root).resolve()
     if not backup_root.is_dir():
@@ -305,7 +371,8 @@ def main():
     start = time.time()
     restored, failed, total_bytes = restore_snapshot(
         snapshot_dir, target_root, index, args.dry_run,
-        all_snapshots=all_snapshots, target_snapshot_name=args.snapshot
+        all_snapshots=all_snapshots, target_snapshot_name=args.snapshot,
+        verify_hashes=verify_enabled,
     )
     duration = time.time() - start
 
@@ -315,6 +382,14 @@ def main():
     if failed:
         print(f"  Failed:   {failed} file(s)")
     print(f"  Duration: {duration:.1f}s")
+
+    if verify_enabled:
+        print(
+            f"  [{_console_ts()}] SHA-256 verification summary: "
+            f"restored={restored} failed={failed} total_bytes={total_bytes}"
+        )
+        if failed > 0:
+            sys.exit(1)
 
     failed_files = read_failed_files(snapshot_dir)
     if failed_files:
