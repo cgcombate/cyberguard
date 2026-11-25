@@ -1,0 +1,4 @@
+timestamp,action,file,details
+2026-11-24T21:16:38,DELETE_TEMP,watch\scratch_14.tmp,
+2026-11-24T21:16:44,ZIP_FOLDER,watch\archive_inventory_20261124_211644.zip,zipped inventory
+2026-11-24T21:16:53,BULK_RENAME,watch\reports,5 files renamed

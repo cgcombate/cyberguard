@@ -54,6 +54,21 @@ Scenarios:
                 folder, --copy-interval apart. Expect no alert.
   copy_mixed  - same, using --mixed-dir. Expect no alert.
 
+Holdout scenarios (frozen evaluation workloads, not for tuning):
+  holdout_large_copy - control: 20 x 1 MiB already-compressed .zip/.bin
+                payloads staged outside the watched tree and bulk-copied in.
+  holdout_bulk_rename - control: 30 old high-entropy .jpg/.zip files renamed
+                to <name>_archived; no content writes.
+  holdout_office_save - control: 20 old .docx/.xlsx files saved atomically
+                (write ~$name.tmp, os.replace over target, clean up temp)
+                with fresh compressed high-entropy payloads.
+  holdout_text_copy - control: 25 low-entropy .txt files copied into an
+                archive subfolder, then the old source files appended to.
+  holdout_preexisting_attack - attack: 20 old low-entropy .txt/.docx files
+                overwritten in place with os.urandom(4096), no rename.
+  holdout_attack_e - attack: 20 old high-entropy .dat files renamed to .enc
+                without writing; a rename-only extension-scramble attack.
+
 Every run gets its own temp folder, temp SQLite DB, and fresh monitor
 process so the detector's alert latch and cooldown never carry over.
 
@@ -64,8 +79,8 @@ cyberguard_demo.db. It writes only:
   results/ground_truth/<scenario>_<config_slug>_<run>.csv  (copied out of the
       benign-heavy runs' temp folder before it is deleted; never overwritten)
   results/monitor_logs/<scenario>_<config_slug>_<run>.log  (benign_heavy_attack*,
-      bcopy_gap*/bcopy1*/bcopyq*/bcopy1q* and bcopy_long_gap* only, same deal;
-      never overwritten)
+      bcopy_gap*/bcopy1*/bcopyq*/bcopy1q*, bcopy_long_gap* and holdout_* only,
+      same deal; never overwritten)
 
 The benign-heavy scenarios run normal_activity.py, whose _safe_folder()
 refuses any --folder outside the project root, so their per-run temp root is
@@ -95,6 +110,8 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -220,6 +237,47 @@ PAYLOAD_READ_RETRY_DELAY = 0.02
 
 MIXED_EXTENSIONS = (".txt", ".docx", ".xlsx", ".pdf", ".jpg")
 
+# Holdout suite. These are frozen evaluation workloads: do not tune detector
+# parameters against them. Old-file scenarios precreate their targets before
+# the monitor starts and wait at least max(precreate_wait, G + 2) before acting
+# so the targets are genuinely older than the grace window.
+HOLDOUT_LARGE_FILES = 20
+HOLDOUT_LARGE_BYTES = 1024 * 1024
+HOLDOUT_LARGE_INTERVAL = 0.05
+HOLDOUT_BULK_RENAME_FILES = 30
+HOLDOUT_BULK_RENAME_INTERVAL = 0.05
+HOLDOUT_OFFICE_FILES = 20
+HOLDOUT_OFFICE_INTERVAL = 0.05
+HOLDOUT_TEXT_FILES = 25
+HOLDOUT_TEXT_INTERVAL = 0.03
+HOLDOUT_PREEXISTING_FILES = 20
+HOLDOUT_PREEXISTING_INTERVAL = 0.05
+HOLDOUT_ATTACK_E_FILES = 20
+HOLDOUT_ATTACK_E_INTERVAL = 0.05
+HOLDOUT_OLD_GRACE_MARGIN = 2.0
+HOLDOUT_LARGE_EXTENSIONS = (".zip", ".bin")
+HOLDOUT_BULK_RENAME_EXTENSIONS = (".jpg", ".zip")
+HOLDOUT_OFFICE_EXTENSIONS = (".docx", ".xlsx")
+HOLDOUT_PREEXISTING_EXTENSIONS = (".txt", ".docx")
+HOLDOUT_ATTACK_SCENARIOS = (
+    "holdout_preexisting_attack",
+    "holdout_attack_e",
+)
+HOLDOUT_CONTROL_SCENARIOS = (
+    "holdout_large_copy",
+    "holdout_bulk_rename",
+    "holdout_office_save",
+    "holdout_text_copy",
+)
+HOLDOUT_OLD_SCENARIOS = (
+    "holdout_bulk_rename",
+    "holdout_office_save",
+    "holdout_text_copy",
+    "holdout_preexisting_attack",
+    "holdout_attack_e",
+)
+HOLDOUT_SCENARIOS = HOLDOUT_CONTROL_SCENARIOS + HOLDOUT_ATTACK_SCENARIOS
+
 ATTACK_SPECS = {
     "naive": {
         "files": ATTACK_FILES,
@@ -240,6 +298,16 @@ ATTACK_SPECS = {
     "with_noise": {
         "files": ATTACK_FILES,
         "interval": ATTACK_INTERVAL,
+        "rename": True,
+    },
+    "holdout_preexisting_attack": {
+        "files": HOLDOUT_PREEXISTING_FILES,
+        "interval": HOLDOUT_PREEXISTING_INTERVAL,
+        "rename": False,
+    },
+    "holdout_attack_e": {
+        "files": HOLDOUT_ATTACK_E_FILES,
+        "interval": HOLDOUT_ATTACK_E_INTERVAL,
         "rename": True,
     },
 }
@@ -284,6 +352,7 @@ ATTACK_SCENARIOS = (
     *BENIGN_HEAVY_ATTACK_SCENARIOS,
     *BCOPY_SCENARIOS,
     *BCOPY_LONG_SCENARIOS,
+    *HOLDOUT_ATTACK_SCENARIOS,
 )
 CONTROL_SCENARIOS = (
     "idle",
@@ -292,6 +361,7 @@ CONTROL_SCENARIOS = (
     "copy_jpg",
     "copy_mixed",
     "benign_heavy_only",
+    *HOLDOUT_CONTROL_SCENARIOS,
 )
 SCENARIO_NAMES = ATTACK_SCENARIOS + CONTROL_SCENARIOS
 EXPECTED_ALERT = {name: "yes" for name in ATTACK_SCENARIOS}
@@ -478,14 +548,20 @@ def resolve_settings(args, parser) -> dict:
         event_threshold = int(args.event_threshold)
         config_label = f"tuned {window_s}s/{event_threshold}"
 
-    if args.evidence_mode != "all":
+    if args.evidence_mode == "high_entropy":
         config_label += " +hi"
+    elif args.evidence_mode == "high_entropy_grace":
+        config_label += " +hg"
+        if (args.grace_seconds is not None
+                and float(args.grace_seconds) != 2.0):
+            config_label += f"G{float(args.grace_seconds):g}"
 
     return {
         "config_label": config_label,
         "window_s": window_s,
         "event_threshold": event_threshold,
         "evidence_mode": args.evidence_mode,
+        "grace_seconds": args.grace_seconds,
         "precreate_wait_s": float(window_s) + 1.0,
         "monitor_defaults": monitor_defaults,
         "launcher_defaults": bool(args.launcher_defaults),
@@ -493,6 +569,24 @@ def resolve_settings(args, parser) -> dict:
         "mixed_dir": args.mixed_dir,
         "copy_interval": float(args.copy_interval),
     }
+
+
+def effective_grace_seconds(settings: dict) -> float:
+    """Grace duration (seconds) actually active in file_monitor.py."""
+    if settings["grace_seconds"] is not None:
+        return float(settings["grace_seconds"])
+    if settings["evidence_mode"] == "high_entropy_grace":
+        return 2.0
+    return 0.0
+
+
+def precreate_wait_for_scenario(scenario: str, settings: dict) -> float:
+    """Wait after precreate; old-file holdouts must exceed G."""
+    wait_s = float(settings["precreate_wait_s"])
+    if scenario in HOLDOUT_OLD_SCENARIOS:
+        grace_s = effective_grace_seconds(settings)
+        wait_s = max(wait_s, grace_s + HOLDOUT_OLD_GRACE_MARGIN)
+    return wait_s
 
 
 def build_header_lines(settings: dict) -> list:
@@ -789,8 +883,8 @@ def copy_monitor_log(log_src: Path, scenario: str, config_label: str,
                      run_no: int):
     """Copy the monitor's stdout log out before the temp folder is deleted.
 
-    benign_heavy_attack*, bcopy_gap* and bcopy_long_gap* only. Never
-    overwrites: a counter is added when the name is taken. Returns
+    benign_heavy_attack*, bcopy_gap*, bcopy_long_gap* and holdout_* only.
+    Never overwrites: a counter is added when the name is taken. Returns
     (destination or None, byte size).
     """
     if not log_src.exists():
@@ -932,6 +1026,253 @@ def precreate_benign(folder: Path, counter: dict,
             write_note, counter, f"precreate {path.name}",
             retry_log=retry_log,
         )
+
+
+def seed_holdout_bulk_rename(watched: Path) -> None:
+    """Old high-entropy files renamed by the benign bulk-rename control."""
+    for index in range(1, HOLDOUT_BULK_RENAME_FILES + 1):
+        ext = HOLDOUT_BULK_RENAME_EXTENSIONS[
+            (index - 1) % len(HOLDOUT_BULK_RENAME_EXTENSIONS)
+        ]
+        path = watched / f"holdout_bulk_{index:02d}{ext}"
+        path.write_bytes(os.urandom(8192))
+
+
+def _holdout_office_payload(index: int) -> bytes:
+    """A compressed stand-in for an old Office document."""
+    body = (f"Old office document {index}\n" * 40).encode("utf-8")
+    return zlib.compress(body, 6)
+
+
+def seed_holdout_office(watched: Path) -> None:
+    """Old .docx/.xlsx targets for the atomic-save control."""
+    for index in range(1, HOLDOUT_OFFICE_FILES + 1):
+        ext = HOLDOUT_OFFICE_EXTENSIONS[
+            (index - 1) % len(HOLDOUT_OFFICE_EXTENSIONS)
+        ]
+        path = watched / f"holdout_office_{index:02d}{ext}"
+        path.write_bytes(_holdout_office_payload(index))
+
+
+def seed_holdout_text_sources(watched: Path) -> None:
+    """Old low-entropy text files used by the text-copy control."""
+    for index in range(1, HOLDOUT_TEXT_FILES + 1):
+        path = watched / f"holdout_text_{index:02d}.txt"
+        path.write_text(
+            "\n".join(
+                f"Original text {index} line {line}" for line in range(1, 21)
+            ) + "\n",
+            encoding="utf-8",
+        )
+
+
+def seed_holdout_preexisting_targets(watched: Path) -> None:
+    """Old low-entropy files attacked without a fresh CREATED event."""
+    for index in range(1, HOLDOUT_PREEXISTING_FILES + 1):
+        ext = HOLDOUT_PREEXISTING_EXTENSIONS[
+            (index - 1) % len(HOLDOUT_PREEXISTING_EXTENSIONS)
+        ]
+        path = watched / f"holdout_pre_{index:02d}{ext}"
+        path.write_text(
+            "\n".join(
+                f"Preexisting target {index} line {line}"
+                for line in range(1, 21)
+            ) + "\n",
+            encoding="utf-8",
+        )
+
+
+def seed_holdout_attack_e_targets(watched: Path) -> None:
+    """Old high-entropy .dat files for the rename-only attack."""
+    for index in range(1, HOLDOUT_ATTACK_E_FILES + 1):
+        path = watched / f"holdout_attack_e_{index:02d}.dat"
+        path.write_bytes(os.urandom(8192))
+
+
+def build_holdout_large_staging(staging: Path) -> None:
+    """20 x 1 MiB already-compressed payloads, built outside the watch tree."""
+    staging.mkdir(parents=True, exist_ok=True)
+    payload = os.urandom(HOLDOUT_LARGE_BYTES)
+    for index in range(1, HOLDOUT_LARGE_FILES + 1):
+        ext = HOLDOUT_LARGE_EXTENSIONS[
+            (index - 1) % len(HOLDOUT_LARGE_EXTENSIONS)
+        ]
+        path = staging / f"holdout_large_{index:02d}{ext}"
+        if ext == ".zip":
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(f"payload_{index:02d}.bin", payload)
+        else:
+            path.write_bytes(payload)
+
+
+def build_holdout_text_staging(staging: Path, run_no: int) -> None:
+    """25 low-entropy .txt copy payloads, built outside the watch tree."""
+    staging.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(4000 + run_no)
+    for index in range(1, HOLDOUT_TEXT_FILES + 1):
+        path = staging / f"holdout_text_{index:02d}.txt"
+        lines = []
+        for _ in range(20):
+            words = [rng.choice(BCOPY_WORDS) for _ in range(rng.randint(4, 8))]
+            lines.append(" ".join(words))
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def copy_holdout_large(staging: Path, watched: Path, counter: dict,
+                       retry_log: list) -> list:
+    dest_dir = watched / "holdout_large"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    staged = sorted(
+        (path for path in staging.iterdir() if path.is_file()),
+        key=lambda path: path.name,
+    )
+    edit_times = []
+    for index, src in enumerate(staged, 1):
+        if index > 1:
+            time.sleep(HOLDOUT_LARGE_INTERVAL)
+        completed_at = copy_staged_file(src, dest_dir, counter, retry_log)
+        edit_times.append((index, completed_at))
+    return edit_times
+
+
+def rename_holdout_bulk(watched: Path, counter: dict,
+                        retry_log: list) -> list:
+    edit_times = []
+    for index in range(1, HOLDOUT_BULK_RENAME_FILES + 1):
+        ext = HOLDOUT_BULK_RENAME_EXTENSIONS[
+            (index - 1) % len(HOLDOUT_BULK_RENAME_EXTENSIONS)
+        ]
+        src = watched / f"holdout_bulk_{index:02d}{ext}"
+        dst = src.with_name(f"{src.stem}_archived{src.suffix}")
+        if index > 1:
+            time.sleep(HOLDOUT_BULK_RENAME_INTERVAL)
+
+        def do_rename(src=src, dst=dst):
+            os.replace(str(src), str(dst))
+
+        retry_winerror32(
+            do_rename, counter, f"rename {src.name}", retry_log=retry_log,
+        )
+        edit_times.append((index, datetime.now(timezone.utc)))
+    return edit_times
+
+
+def run_holdout_office_save(watched: Path, counter: dict,
+                            retry_log: list) -> list:
+    edit_times = []
+    for index in range(1, HOLDOUT_OFFICE_FILES + 1):
+        ext = HOLDOUT_OFFICE_EXTENSIONS[
+            (index - 1) % len(HOLDOUT_OFFICE_EXTENSIONS)
+        ]
+        target = watched / f"holdout_office_{index:02d}{ext}"
+        temp = watched / f"~${target.name}.tmp"
+        payload = zlib.compress(os.urandom(8192), 6)
+        if index > 1:
+            time.sleep(HOLDOUT_OFFICE_INTERVAL)
+
+        def do_write():
+            with open(temp, "wb") as handle:
+                handle.write(payload)
+
+        retry_winerror32(
+            do_write, counter, f"write {temp.name}", retry_log=retry_log,
+        )
+
+        def do_replace():
+            os.replace(str(temp), str(target))
+
+        retry_winerror32(
+            do_replace, counter, f"save {target.name}", retry_log=retry_log,
+        )
+        completed_at = datetime.now(timezone.utc)
+
+        def cleanup_temp():
+            try:
+                temp.unlink()
+            except FileNotFoundError:
+                pass
+
+        retry_winerror32(
+            cleanup_temp, counter, f"cleanup {temp.name}",
+            retry_log=retry_log,
+        )
+        edit_times.append((index, completed_at))
+    return edit_times
+
+
+def run_holdout_text_copy(staging: Path, watched: Path, counter: dict,
+                          retry_log: list) -> list:
+    archive = watched / "holdout_text_archive"
+    archive.mkdir(parents=True, exist_ok=True)
+    staged = sorted(
+        (path for path in staging.iterdir() if path.is_file()),
+        key=lambda path: path.name,
+    )
+    edit_times = []
+    for index, src in enumerate(staged, 1):
+        if index > 1:
+            time.sleep(HOLDOUT_TEXT_INTERVAL)
+        copy_staged_file(src, archive, counter, retry_log)
+        source = watched / src.name
+        line = f"appended line {index}\n".encode("utf-8")
+
+        def do_append(source=source, line=line):
+            with open(source, "ab") as handle:
+                handle.write(line)
+
+        retry_winerror32(
+            do_append, counter, f"append {source.name}", retry_log=retry_log,
+        )
+        edit_times.append((index, datetime.now(timezone.utc)))
+    return edit_times
+
+
+def run_holdout_preexisting_attack(watched: Path, counter: dict,
+                                   retry_log: list) -> tuple:
+    overwrite_times = []
+    attack_end = None
+    for index in range(1, HOLDOUT_PREEXISTING_FILES + 1):
+        ext = HOLDOUT_PREEXISTING_EXTENSIONS[
+            (index - 1) % len(HOLDOUT_PREEXISTING_EXTENSIONS)
+        ]
+        path = watched / f"holdout_pre_{index:02d}{ext}"
+        data = os.urandom(4096)
+        if index > 1:
+            time.sleep(HOLDOUT_PREEXISTING_INTERVAL)
+
+        def do_write(path=path, data=data):
+            with open(path, "wb") as handle:
+                handle.write(data)
+
+        retry_winerror32(
+            do_write, counter, f"overwrite {path.name}", retry_log=retry_log,
+        )
+        completed_at = datetime.now(timezone.utc)
+        overwrite_times.append((index, completed_at))
+        attack_end = completed_at
+    return overwrite_times, attack_end
+
+
+def run_holdout_attack_e(watched: Path, counter: dict,
+                         retry_log: list) -> tuple:
+    overwrite_times = []
+    attack_end = None
+    for index in range(1, HOLDOUT_ATTACK_E_FILES + 1):
+        src = watched / f"holdout_attack_e_{index:02d}.dat"
+        dst = watched / f"holdout_attack_e_{index:02d}.enc"
+        if index > 1:
+            time.sleep(HOLDOUT_ATTACK_E_INTERVAL)
+
+        def do_rename(src=src, dst=dst):
+            os.replace(str(src), str(dst))
+
+        retry_winerror32(
+            do_rename, counter, f"rename {src.name}", retry_log=retry_log,
+        )
+        completed_at = datetime.now(timezone.utc)
+        overwrite_times.append((index, completed_at))
+        attack_end = completed_at
+    return overwrite_times, attack_end
 
 
 def write_and_rename(folder: Path, index: int, counter: dict,
@@ -1321,6 +1662,19 @@ def run_once(scenario: str, run_no: int, timeout: float,
     if scenario in BCOPY_SCENARIOS or scenario in BCOPY_LONG_SCENARIOS:
         # Sibling of the watched folder, also built before the monitor exists.
         build_bulk_staging(staging, run_no, bcopy_extensions(scenario))
+    if scenario == "holdout_large_copy":
+        build_holdout_large_staging(staging)
+    elif scenario == "holdout_bulk_rename":
+        seed_holdout_bulk_rename(watched)
+    elif scenario == "holdout_office_save":
+        seed_holdout_office(watched)
+    elif scenario == "holdout_text_copy":
+        seed_holdout_text_sources(watched)
+        build_holdout_text_staging(staging, run_no)
+    elif scenario == "holdout_preexisting_attack":
+        seed_holdout_preexisting_targets(watched)
+    elif scenario == "holdout_attack_e":
+        seed_holdout_attack_e_targets(watched)
 
     proc = None
     log_handle = None
@@ -1374,6 +1728,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
 
         if settings["evidence_mode"] != "all":
             cmd += ["--evidence-mode", settings["evidence_mode"]]
+        if settings["grace_seconds"] is not None:
+            cmd += ["--grace-seconds",
+                    f"{float(settings['grace_seconds']):g}"]
 
         print(f"\n[{scenario} run {run_no}] {format_command(cmd)}")
         print(f"[{scenario} run {run_no}] temp dir: {temp_root}")
@@ -1394,7 +1751,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
             precreate_noise(watched, counter, retry_log)
         elif scenario == "no_rename":
             precreate_no_rename(watched, counter, retry_log)
-        time.sleep(settings["precreate_wait_s"])
+        precreate_wait_s = precreate_wait_for_scenario(scenario, settings)
+        row["precreate_wait_s"] = f"{precreate_wait_s:.1f}"
+        time.sleep(precreate_wait_s)
 
         if scenario == "idle":
             t_start = datetime.now(timezone.utc)
@@ -1651,6 +2010,38 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     row, alert, t_start, notes, edit_times
                 )
                 notes.append(f"unexpected alert on {scenario} control")
+        elif scenario in HOLDOUT_CONTROL_SCENARIOS:
+            note_alert_before_t_start(db_path, notes)
+            t_start = datetime.now(timezone.utc)
+            row["t_start"] = t_start.isoformat()
+            if scenario == "holdout_large_copy":
+                edit_times = copy_holdout_large(
+                    staging, watched, counter, retry_log
+                )
+            elif scenario == "holdout_bulk_rename":
+                edit_times = rename_holdout_bulk(
+                    watched, counter, retry_log
+                )
+            elif scenario == "holdout_office_save":
+                edit_times = run_holdout_office_save(
+                    watched, counter, retry_log
+                )
+            elif scenario == "holdout_text_copy":
+                edit_times = run_holdout_text_copy(
+                    staging, watched, counter, retry_log
+                )
+            else:
+                raise AssertionError(f"unhandled holdout control: {scenario}")
+            alert = poll_for_alert(db_path, timeout, proc)
+            if alert is None:
+                row["outcome"] = "CORRECT_NONE"
+                notes.append(f"no alert within {timeout:g} s")
+            else:
+                row["outcome"] = "FALSE_ALARM"
+                apply_control_alert(
+                    row, alert, t_start, notes, edit_times
+                )
+                notes.append(f"unexpected alert on {scenario} control")
         else:
             if scenario == "naive":
                 note_alert_before_t_start(db_path, notes)
@@ -1879,6 +2270,20 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 overwrite_times, attack_end = run_attack_scenario(
                     scenario, watched, spec, counter, retry_log
                 )
+            elif scenario == "holdout_preexisting_attack":
+                note_alert_before_t_start(db_path, notes)
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                overwrite_times, attack_end = run_holdout_preexisting_attack(
+                    watched, counter, retry_log
+                )
+            elif scenario == "holdout_attack_e":
+                note_alert_before_t_start(db_path, notes)
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                overwrite_times, attack_end = run_holdout_attack_e(
+                    watched, counter, retry_log
+                )
             else:
                 spec = ATTACK_SPECS[scenario]
                 note_alert_before_t_start(db_path, notes)
@@ -2073,7 +2478,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
 
         if (scenario in BENIGN_HEAVY_ATTACK_SCENARIOS
                 or scenario in BCOPY_SCENARIOS
-                or scenario in BCOPY_LONG_SCENARIOS):
+                or scenario in BCOPY_LONG_SCENARIOS
+                or scenario in HOLDOUT_SCENARIOS):
             try:
                 log_dst, log_bytes = copy_monitor_log(
                     log_path, scenario, settings["config_label"], run_no
@@ -2220,11 +2626,20 @@ def main() -> int:
         ),
     )
     parser.add_argument(
-        "--evidence-mode", choices=["all", "high_entropy"], default="all",
+        "--evidence-mode",
+        choices=["all", "high_entropy", "high_entropy_grace"], default="all",
         help=(
             "Experimental file_monitor.py evidence mode; when not 'all', "
-            "passes --evidence-mode and appends ' +hi' to the config label "
+            "passes --evidence-mode and appends ' +hi' (high_entropy) or "
+            "' +hg' (high_entropy_grace) to the config label "
             "(default: all)"
+        ),
+    )
+    parser.add_argument(
+        "--grace-seconds", type=float, default=None,
+        help=(
+            "Passed to file_monitor.py --grace-seconds only when set; "
+            "used by high_entropy_grace (monitor default: 2.0)"
         ),
     )
     parser.add_argument(

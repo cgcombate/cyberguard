@@ -178,39 +178,86 @@ class SuspicionTracker:
 
     def __init__(self, window_seconds: int = 10, event_threshold: int = 15,
                  entropy_threshold: float = 7.5, max_extensions: int = 3,
-                 evidence_mode: str = "all"):
-        if evidence_mode not in ("all", "high_entropy"):
+                 evidence_mode: str = "all", grace_seconds: float = 2.0):
+        if evidence_mode not in ("all", "high_entropy",
+                                 "high_entropy_grace"):
             raise ValueError(
-                f"evidence_mode must be 'all' or 'high_entropy', "
-                f"got {evidence_mode!r}"
+                f"evidence_mode must be 'all', 'high_entropy' or "
+                f"'high_entropy_grace', got {evidence_mode!r}"
+            )
+        if grace_seconds <= 0:
+            raise ValueError(
+                f"grace_seconds must be > 0, got {grace_seconds!r}"
             )
         self.evidence_mode = evidence_mode
         self.window_seconds = window_seconds
         self.event_threshold = event_threshold
         self.entropy_threshold = entropy_threshold
         self.max_extensions = max_extensions
+        self.grace_seconds = float(grace_seconds)
         self.recent_events = deque()  # (timestamp, extension, entropy)
+        # high_entropy_grace only: path -> creation timestamp, plus an
+        # insertion-ordered deque used to prune the dict in O(1) amortized.
+        self.created = {}
+        self._created_order = deque()  # (timestamp, path)
         self._alerted = False  # latch: one alert per burst
 
-    def record(self, extension: str, entropy, ts: float = None):
+    def record(self, extension: str, entropy, ts: float = None,
+               event_kind: str = None, path: str = None):
         """entropy may be None when the file could not be read - the event
         still counts toward the rate; None entries are skipped when
         averaging entropy.
 
         ts is the event time in epoch seconds; it defaults to "right now"
         for live monitoring. The log analyzer passes the LOGGED event time
-        instead, so replaying an old log ages events out correctly."""
+        instead, so replaying an old log ages events out correctly.
+
+        event_kind and path are optional so existing callers keep working
+        unchanged. They are only used by evidence_mode
+        "high_entropy_grace":
+          - "created": remember when the path was created; not evidence.
+          - "renamed": always evidence.
+          - "modified" (or None): evidence only when the path is unknown or
+            was created more than grace_seconds before this event.
+        """
         now = ts if ts is not None else time.time()
+        if self.evidence_mode == "high_entropy_grace":
+            self._prune_created(now)
+            if event_kind == "created":
+                if path is not None:
+                    self.created[path] = now
+                    self._created_order.append((now, path))
+                self._trim(now)
+                return self._evaluate()
+            if event_kind != "renamed":
+                recent_creation = (
+                    path is not None
+                    and path in self.created
+                    and now - self.created[path] <= self.grace_seconds
+                )
+                if recent_creation:
+                    # The file was written within the grace period of its
+                    # creation - the copy signature, not attack evidence.
+                    self._trim(now)
+                    return self._evaluate()
         self.recent_events.append((now, extension, entropy))
         self._trim(now)
         return self._evaluate()
+
+    def _prune_created(self, now: float):
+        """Drop creation records older than grace_seconds (bounded memory)."""
+        while (self._created_order
+               and now - self._created_order[0][0] > self.grace_seconds):
+            created_ts, path = self._created_order.popleft()
+            if self.created.get(path) == created_ts:
+                del self.created[path]
 
     def _trim(self, now: float):
         while self.recent_events and now - self.recent_events[0][0] > self.window_seconds:
             self.recent_events.popleft()
 
     def _evaluate(self):
-        if self.evidence_mode == "high_entropy":
+        if self.evidence_mode in ("high_entropy", "high_entropy_grace"):
             return self._evaluate_high_entropy()
         count = len(self.recent_events)
         if count < self.event_threshold:
@@ -304,7 +351,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
         ext = os.path.splitext(event.dest_path)[1].lower() or "(none)"
         # Always record, even when the entropy read failed: the rename itself
         # is a rate signal, and _evaluate averages only over scored events.
-        self._maybe_alert(self.tracker.record(ext, entropy))
+        self._maybe_alert(self.tracker.record(
+            ext, entropy, event_kind="renamed", path=event.dest_path))
 
     def on_deleted(self, event):
         if event.is_directory:
@@ -324,7 +372,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
 
         # Always record, even when the entropy read failed (file already
         # renamed or locked): the change still counts toward the rate.
-        self._maybe_alert(self.tracker.record(ext, entropy))
+        self._maybe_alert(self.tracker.record(
+            ext, entropy, event_kind=event_type, path=path))
 
     def _maybe_alert(self, alert):
         if not alert:
@@ -374,11 +423,19 @@ def main():
     parser.add_argument("--max-extensions", type=int, default=3,
                         help="Alert only if this many or fewer distinct file "
                              "types were touched in the window")
-    parser.add_argument("--evidence-mode", choices=["all", "high_entropy"],
+    parser.add_argument("--evidence-mode",
+                        choices=["all", "high_entropy",
+                                 "high_entropy_grace"],
                         default=None,
                         help="Experimental. 'high_entropy' counts only "
                              "unreadable or high-entropy events as evidence. "
-                             "If omitted, CG_EVIDENCE_MODE is used, else 'all'.")
+                             "'high_entropy_grace' also ignores MODIFIED "
+                             "events on paths created within --grace-seconds. "
+                             "If omitted, CG_EVIDENCE_MODE is used, else "
+                             "'all'.")
+    parser.add_argument("--grace-seconds", type=float, default=None,
+                        help="Grace period in seconds for evidence mode "
+                             "high_entropy_grace (default: 2.0).")
     parser.add_argument("--db", default=None,
                         help="Optional SQLite state store path. When given, "
                              "each alert is written to the alerts table and "
@@ -393,6 +450,7 @@ def main():
     evidence_mode = args.evidence_mode or os.environ.get(
         "CG_EVIDENCE_MODE", "all"
     )
+    grace_seconds = 2.0 if args.grace_seconds is None else args.grace_seconds
 
     if not os.path.isdir(args.folder):
         raise SystemExit(f"Folder not found: {args.folder}")
@@ -419,6 +477,7 @@ def main():
         entropy_threshold=args.entropy_threshold,
         max_extensions=args.max_extensions,
         evidence_mode=evidence_mode,
+        grace_seconds=grace_seconds,
     )
     handler = WatchedFolderHandler(
         logger, tracker,
@@ -433,7 +492,10 @@ def main():
     observer.start()
 
     print(f"Watching: {os.path.abspath(args.folder)}")
-    if evidence_mode != "all":
+    if evidence_mode == "high_entropy_grace":
+        print(f"Evidence mode: high_entropy_grace "
+              f"(grace {grace_seconds} s)")
+    elif evidence_mode != "all":
         print(f"Evidence mode: {evidence_mode}")
     print(f"Logging to: {args.log}")
     print("Press Ctrl+C to stop.\n")

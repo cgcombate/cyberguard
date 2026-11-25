@@ -1,0 +1,93 @@
+Watching: C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch
+Evidence mode: high_entropy_grace (grace 2.0 s)
+Logging to: C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_01.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_01.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_02.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_02.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_03.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_03.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_04.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_04.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_05.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_05.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_06.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_06.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_07.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_07.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_08.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_08.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_09.txt  entropy=3.64
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_09.txt  entropy=3.64
+[10:20:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_10.txt  entropy=3.75
+[10:20:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\note_10.txt  entropy=3.75
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_01.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_01_archived.jpg  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_01_archived.jpg  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_02.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_02_archived.zip  entropy=7.95
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_02_archived.zip  entropy=7.95
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_03.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_03_archived.jpg  entropy=7.95
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_03_archived.jpg  entropy=7.95
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_04.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_04_archived.zip  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_04_archived.zip  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_05.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_05_archived.jpg  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_05_archived.jpg  entropy=7.96
+
+============================================================
+[2026-11-25T10:20:14] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  10 file changes in 2s
+  touching only 2 distinct file type(s)
+  average write entropy: 7.955
+============================================================
+
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_06.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_06_archived.zip  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_06_archived.zip  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_07.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_07_archived.jpg  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_07_archived.jpg  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_08.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_08_archived.zip  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_08_archived.zip  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_09.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_09_archived.jpg  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_09_archived.jpg  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_10.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_10_archived.zip  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_10_archived.zip  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_11.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_11_archived.jpg  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_11_archived.jpg  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_12.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_12_archived.zip  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_12_archived.zip  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_13.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_13_archived.jpg  entropy=7.95
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_13_archived.jpg  entropy=7.95
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_14.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_14_archived.zip  entropy=7.96
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_14_archived.zip  entropy=7.96
+[10:20:14] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_15.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_15_archived.jpg  entropy=7.95
+[10:20:14] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_15_archived.jpg  entropy=7.95
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_16.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_16_archived.zip  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_16_archived.zip  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_17.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_17_archived.jpg  entropy=7.95
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_17_archived.jpg  entropy=7.95
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_18.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_18_archived.zip  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_18_archived.zip  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_19.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_19_archived.jpg  entropy=7.95
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_19_archived.jpg  entropy=7.95
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_20.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_20_archived.zip  entropy=7.95
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_20_archived.zip  entropy=7.95
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_21.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_21_archived.jpg  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_21_archived.jpg  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_22.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_22_archived.zip  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_22_archived.zip  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_23.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_23_archived.jpg  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_23_archived.jpg  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_24.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_24_archived.zip  entropy=7.95
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_24_archived.zip  entropy=7.95
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_25.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_25_archived.jpg  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_25_archived.jpg  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_26.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_26_archived.zip  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_26_archived.zip  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_27.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_27_archived.jpg  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_27_archived.jpg  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_28.zip -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_28_archived.zip  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_28_archived.zip  entropy=7.96
+[10:20:15] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_29.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_29_archived.jpg  entropy=7.96
+[10:20:15] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_29_archived.jpg  entropy=7.96
+l\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_29.jpg -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_29_archived.jpg,.jpg,7.956
+2026-11-25T10:20:15.679,modified,C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_wv3jhoji\watch\holdout_bulk_29_archived.jpg,.jpg,7.956

@@ -1,0 +1,5 @@
+timestamp,action,file,details
+2026-11-24T23:25:22,ADD_REPORT,watch\reports\daily_sim_2026_11_24_1893.txt,
+2026-11-24T23:25:33,BULK_COPY,watch\bulk_copy_20261124_232533,30 files copied
+2026-11-24T23:25:44,BULK_COPY,watch\bulk_copy_20261124_232544,30 files copied
+2026-11-24T23:25:49,ZIP_FOLDER,watch\archive_sales_20261124_232549.zip,zipped sales

@@ -1,0 +1,108 @@
+Watching: C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch
+Logging to: C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_01.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_01.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_02.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_02.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_03.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_03.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_04.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_04.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_05.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_05.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_06.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_06.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_07.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_07.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_08.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_08.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_09.txt  entropy=3.64
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_09.txt  entropy=3.64
+[11:06:46] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_10.txt  entropy=3.75
+[11:06:46] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\note_10.txt  entropy=3.75
+[11:06:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_01.txt  entropy=7.95
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_01.txt  entropy=7.95
+[11:06:49] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_01.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_01.txt.locked  entropy=7.95
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_01.txt.locked  entropy=7.95
+[11:06:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_02.docx  entropy=7.96
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_02.docx  entropy=7.96
+[11:06:49] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_02.docx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_02.docx.locked  entropy=7.96
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_02.docx.locked  entropy=7.96
+[11:06:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_03.xlsx  entropy=7.95
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_03.xlsx  entropy=7.95
+[11:06:49] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_03.xlsx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_03.xlsx.locked  entropy=7.95
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_03.xlsx.locked  entropy=7.95
+[11:06:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_04.pdf  entropy=7.96
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_04.pdf  entropy=7.96
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_04.pdf  entropy=n/a
+[11:06:49] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_04.pdf -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_04.pdf.locked  entropy=7.96
+[11:06:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_05.jpg  entropy=7.96
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_05.jpg  entropy=7.96
+[11:06:49] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_05.jpg -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_05.jpg.locked  entropy=7.96
+[11:06:49] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_06.txt  entropy=7.96
+[11:06:49] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_06.txt  entropy=7.96
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_06.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_06.txt.locked  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_06.txt.locked  entropy=7.96
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_07.docx  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_07.docx  entropy=7.95
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_07.docx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_07.docx.locked  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_07.docx.locked  entropy=7.95
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_08.xlsx  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_08.xlsx  entropy=7.96
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_08.xlsx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_08.xlsx.locked  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_08.xlsx.locked  entropy=7.96
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_09.pdf  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_09.pdf  entropy=7.95
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_09.pdf -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_09.pdf.locked  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_09.pdf.locked  entropy=7.95
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_10.jpg  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_10.jpg  entropy=7.96
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_10.jpg -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_10.jpg.locked  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_10.jpg.locked  entropy=7.96
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_11.txt  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_11.txt  entropy=7.95
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_11.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_11.txt.locked  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_11.txt.locked  entropy=7.95
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_12.docx  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_12.docx  entropy=7.96
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_12.docx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_12.docx.locked  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_12.docx.locked  entropy=7.96
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_13.xlsx  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_13.xlsx  entropy=n/a
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_13.xlsx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_13.xlsx.locked  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_13.xlsx.locked  entropy=7.95
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_14.pdf  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_14.pdf  entropy=7.95
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_14.pdf -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_14.pdf.locked  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_14.pdf.locked  entropy=7.95
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_15.jpg  entropy=7.96
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_15.jpg  entropy=n/a
+[11:06:50] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_15.jpg -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_15.jpg.locked  entropy=7.96
+[11:06:50] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_16.txt  entropy=7.95
+[11:06:50] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_16.txt  entropy=7.95
+[11:06:51] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_16.txt -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_16.txt.locked  entropy=7.95
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_16.txt.locked  entropy=7.95
+[11:06:51] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_17.docx  entropy=7.96
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_17.docx  entropy=n/a
+[11:06:51] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_17.docx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_17.docx.locked  entropy=7.96
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_17.docx.locked  entropy=7.96
+[11:06:51] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_18.xlsx  entropy=7.95
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_18.xlsx  entropy=7.95
+[11:06:51] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_18.xlsx -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_18.xlsx.locked  entropy=7.95
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_18.xlsx.locked  entropy=7.95
+[11:06:51] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf  entropy=7.95
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf  entropy=7.95
+[11:06:51] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf.locked  entropy=7.95
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf.locked  entropy=7.95
+[11:06:51] [CREATED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg  entropy=7.95
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg  entropy=7.95
+[11:06:51] [RENAME] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg.locked  entropy=7.95
+[11:06:51] [MODIFIED] C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg.locked  entropy=7.95
+named,C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf.locked,.locked,7.953
+2026-11-23T11:06:51.289,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_19.pdf.locked,.locked,7.953
+2026-11-23T11:06:51.321,created,C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg,.jpg,7.954
+2026-11-23T11:06:51.321,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg,.jpg,7.954
+2026-11-23T11:06:51.393,renamed,C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg -> C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg.locked,.locked,7.954
+2026-11-23T11:06:51.394,modified,C:\Users\caitl\AppData\Local\Temp\cg_detect_9f4ub5gf\watch\mixed_types_20.jpg.locked,.locked,7.954
