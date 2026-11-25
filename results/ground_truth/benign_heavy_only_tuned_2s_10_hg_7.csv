@@ -1,0 +1,13 @@
+timestamp,action,file,details
+2026-11-24T22:13:18,APPEND_SALE,watch\sales\sales_2026.csv,Sourdough Loaf x1
+2026-11-24T22:13:25,APPEND_SALE,watch\sales\sales_2026.csv,Fairtrade Coffee 250g x2
+2026-11-24T22:13:34,BULK_COPY,watch\bulk_copy_20261124_221334,30 files copied
+2026-11-24T22:13:41,BULK_COPY,watch\bulk_copy_20261124_221341,30 files copied
+2026-11-24T22:13:45,DELETE_TEMP,watch\scratch_08.tmp,
+2026-11-24T22:13:56,ZIP_FOLDER,watch\archive_documents_20261124_221356.zip,zipped documents
+2026-11-24T22:14:08,BULK_COPY,watch\bulk_copy_20261124_221407,30 files copied
+2026-11-24T22:14:17,DELETE_TEMP,watch\scratch_15.tmp,
+2026-11-24T22:14:26,ZIP_FOLDER,watch\archive_sales_20261124_221426.zip,zipped sales
+2026-11-24T22:14:34,ADD_REPORT,watch\reports\daily_sim_2026_11_24_9379.txt,
+2026-11-24T22:14:38,BULK_COPY,watch\bulk_copy_20261124_221438,30 files copied
+2026-11-24T22:14:44,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 29->27

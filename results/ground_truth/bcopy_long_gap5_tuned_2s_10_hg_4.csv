@@ -1,0 +1,5 @@
+timestamp,action,file,details
+2026-11-24T21:36:04,APPEND_SALE,watch\sales\sales_2026.csv,Fresh Baguette x3
+2026-11-24T21:36:12,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 11->8
+2026-11-24T21:36:23,ZIP_FOLDER,watch\archive_documents_20261124_213622.zip,zipped documents
+2026-11-24T21:36:33,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 27->26
