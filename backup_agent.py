@@ -132,6 +132,62 @@ class FileIndex:
         self.entries.pop(rel_path, None)
 
 
+HASHES_FILENAME = "hashes.csv"
+
+
+def sha256_file(path: Path, chunk_size: int = 65536) -> str:
+    """Streaming SHA-256 hex digest (lowercase) of a file on disk."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(chunk_size)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_hashes(snapshot_dir: Path) -> Optional[Dict[str, str]]:
+    """Loads the SHA-256 hash manifest (hashes.csv) from a snapshot folder.
+
+    Returns a dict of rel_path -> sha256 hex digest, or None when the
+    manifest is missing / malformed (bad header or bad digest).
+    """
+    hashes_path = Path(snapshot_dir) / HASHES_FILENAME
+    if not hashes_path.exists():
+        return None
+    hashes: Dict[str, str] = {}
+    try:
+        with open(hashes_path, "r", newline="") as handle:
+            reader = csv.reader(handle)
+            header = next(reader, None)
+            if header != ["rel_path", "sha256"]:
+                return None
+            for row in reader:
+                if len(row) == 2:
+                    rel_path, digest = row
+                    if len(digest) == 64 and all(c in "0123456789abcdef" for c in digest):
+                        hashes[rel_path] = digest
+    except (OSError, ValueError, StopIteration):
+        return None
+    return hashes
+
+
+def save_hashes(snapshot_dir: Path, hashes: Dict[str, str]) -> None:
+    """Writes the SHA-256 hash manifest (hashes.csv) into a snapshot folder.
+
+    Atomic write via a `hashes.tmp` sibling -> replace, sorted by rel_path.
+    """
+    hashes_path = Path(snapshot_dir) / HASHES_FILENAME
+    tmp_path = Path(snapshot_dir) / "hashes.tmp"
+    with open(tmp_path, "w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["rel_path", "sha256"])
+        for rel_path in sorted(hashes.keys()):
+            writer.writerow([rel_path, hashes[rel_path]])
+    tmp_path.replace(hashes_path)
+
+
 class BackupLogger:
     """
     Logs each backup run to a CSV for later analysis (Objective 4 metrics:
@@ -224,6 +280,7 @@ def run_backup_cycle(
     logger: BackupLogger,
     run_number: int,
     db_path: str = None,  # optional shared state store (additive)
+    write_hashes: bool = False,  # optional SHA-256 manifest (off by default)
 ) -> Tuple[FileIndex, int, int, float]:
     """
     Performs one incremental backup cycle.
@@ -243,6 +300,7 @@ def run_backup_cycle(
     files_copied = 0
     total_bytes = 0
     failed_files: List[str] = []
+    copied_hashes: Dict[str, str] = {}
 
     for rel_path in source_files:
         src = source_root / rel_path
@@ -263,6 +321,7 @@ def run_backup_cycle(
                 new_index.set_file_info(str(rel_path), size, mtime)
                 files_copied += 1
                 total_bytes += size
+                copied_hashes[str(rel_path)] = sha256_file(dst)
             else:
                 failed_files.append(str(rel_path))
                 print(f"  [{_console_ts()}] WARNING: failed to copy {rel_path} (locked?)")
@@ -313,6 +372,35 @@ def run_backup_cycle(
             # A database problem must never abort a backup.
             print(f"  [!] Failed to register snapshot in state store: {exc}")
 
+    # Optional: write the SHA-256 hash manifest (hashes.csv) for this snapshot.
+    # Strictly OFF by default. When enabled: load the previous snapshot's
+    # manifest if available, hash newly copied files, carry forward unchanged
+    # files' hashes, skip failed copies, and save the manifest atomically.
+    if write_hashes:
+        hashes: Dict[str, str] = {}
+        if prev_index is not None:
+            prev_hashes = load_hashes(prev_index.snapshot_dir)
+            if prev_hashes is not None:
+                hashes = dict(prev_hashes)
+        failed_set = set(failed_files)
+        for rel_str in sorted(new_index.entries):
+            if rel_str in failed_set:
+                # Never write hashes for files that failed to copy; drop any
+                # carried-forward or fallback hash for them.
+                hashes.pop(rel_str, None)
+                continue
+            if rel_str in copied_hashes:
+                hashes[rel_str] = copied_hashes[rel_str]
+            elif rel_str in hashes:
+                # Unchanged file: hash was carried forward from the previous
+                # snapshot's manifest.
+                continue
+            else:
+                src_path = source_root / rel_str
+                if src_path.is_file():
+                    hashes[rel_str] = sha256_file(src_path)
+        save_hashes(snapshot_dir, hashes)
+
     return new_index, files_copied, total_bytes, duration
 
 
@@ -332,7 +420,14 @@ def main():
                         help=f"CSV file to write backup run logs to (default: {BACKUP_DESTINATION.parent / 'backup_log.csv'})")
     parser.add_argument("--db", default=str(DATABASE_PATH),
                         help=f"SQLite state store path (default: {DATABASE_PATH})")
+    parser.add_argument("--sha256", action="store_true", default=False,
+                        help="Write a SHA-256 hash manifest (hashes.csv) into each snapshot")
     args = parser.parse_args()
+
+    sha256_enabled = (
+        args.sha256
+        or os.environ.get("CG_ENABLE_SHA256") in {"1", "true", "TRUE", "yes"}
+    )
 
     if args.db:
         import state_store  # noqa: WPS433 (optional, only used with --db)
@@ -381,6 +476,7 @@ def main():
             prev_index, copied, bytes_copied, duration = run_backup_cycle(
                 source_root, dest_root, prev_index, logger, run_count,
                 db_path=args.db,
+                write_hashes=sha256_enabled,
             )
             if copied:
                 mb = bytes_copied / (1024 * 1024)
