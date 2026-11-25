@@ -1,0 +1,133 @@
+Watching: C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch
+Logging to: C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\monitor_stdout.log
+Press Ctrl+C to stop.
+
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_01.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_01.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_02.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_02.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_03.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_03.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_04.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_04.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_05.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_05.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_06.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_06.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_07.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_07.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_08.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_08.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_09.txt  entropy=3.64
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_09.txt  entropy=3.64
+[10:33:59] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_10.txt  entropy=3.75
+[10:33:59] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\note_10.txt  entropy=3.75
+[10:34:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_01.docx.tmp  entropy=7.96
+[10:34:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_01.docx.tmp  entropy=7.96
+[10:34:10] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_01.docx
+[10:34:10] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_01.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_01.docx  entropy=7.96
+[10:34:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_01.docx  entropy=7.96
+[10:34:10] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_02.xlsx.tmp  entropy=7.96
+[10:34:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_02.xlsx.tmp  entropy=7.96
+[10:34:10] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_02.xlsx
+[10:34:10] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_02.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_02.xlsx  entropy=7.96
+[10:34:10] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_02.xlsx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_03.docx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_03.docx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_03.docx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_03.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_03.docx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_03.docx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_04.xlsx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_04.xlsx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_04.xlsx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_04.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_04.xlsx  entropy=7.96
+
+============================================================
+[2026-11-25T10:34:11] POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED
+  15 file changes in 10s
+  touching only 3 distinct file type(s)
+  average write entropy: 7.958
+============================================================
+
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_04.xlsx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_05.docx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_05.docx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_05.docx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_05.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_05.docx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_05.docx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_06.xlsx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_06.xlsx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_06.xlsx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_06.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_06.xlsx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_06.xlsx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_07.docx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_07.docx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_07.docx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_07.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_07.docx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_07.docx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_08.xlsx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_08.xlsx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_08.xlsx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_08.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_08.xlsx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_08.xlsx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_09.docx.tmp  entropy=n/a
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_09.docx.tmp  entropy=n/a
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_09.docx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_09.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_09.docx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_10.xlsx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_10.xlsx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_10.xlsx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_10.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_10.xlsx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_10.xlsx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_11.docx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_11.docx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_11.docx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_11.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_11.docx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_11.docx  entropy=7.96
+[10:34:11] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_12.xlsx.tmp  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_12.xlsx.tmp  entropy=7.96
+[10:34:11] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_12.xlsx
+[10:34:11] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_12.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_12.xlsx  entropy=7.96
+[10:34:11] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_12.xlsx  entropy=7.96
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_13.docx.tmp  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_13.docx.tmp  entropy=7.95
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_13.docx
+[10:34:12] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_13.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_13.docx  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_13.docx  entropy=7.95
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_14.xlsx.tmp  entropy=7.96
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_14.xlsx.tmp  entropy=7.96
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_14.xlsx
+[10:34:12] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_14.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_14.xlsx  entropy=7.96
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_14.xlsx  entropy=7.96
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_15.docx.tmp  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_15.docx.tmp  entropy=7.95
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_15.docx
+[10:34:12] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_15.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_15.docx  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_15.docx  entropy=7.95
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_16.xlsx.tmp  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_16.xlsx.tmp  entropy=7.95
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_16.xlsx
+[10:34:12] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_16.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_16.xlsx  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_16.xlsx  entropy=7.95
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_17.docx.tmp  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_17.docx.tmp  entropy=7.95
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_17.docx
+[10:34:12] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_17.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_17.docx  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_17.docx  entropy=7.95
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_18.xlsx.tmp  entropy=n/a
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_18.xlsx.tmp  entropy=n/a
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_18.xlsx
+[10:34:12] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_18.xlsx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_18.xlsx  entropy=7.95
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_19.docx.tmp  entropy=7.96
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_19.docx.tmp  entropy=7.96
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_19.docx
+[10:34:12] [RENAME] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_19.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_19.docx  entropy=7.96
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_19.docx  entropy=7.96
+[10:34:12] [CREATED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_20.xlsx.tmp  entropy=7.95
+[10:34:12] [MODIFIED] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_20.xlsx.tmp  entropy=7.95
+[10:34:12] [DELETE] C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_20.xlsx
+ata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_19.docx.tmp -> C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_19.docx,.docx,7.962
+2026-11-25T10:34:12.675,modified,C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_19.docx,.docx,7.962
+2026-11-25T10:34:12.702,created,C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_20.xlsx.tmp,.tmp,7.95
+2026-11-25T10:34:12.703,modified,C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\~$holdout_office_20.xlsx.tmp,.tmp,7.95
+2026-11-25T10:34:12.753,deleted,C:\Users\caitl\.t3\userdata\antigravity-tmp\ac0a3dfd6ddd\run-sctHQ8\cg_detect_4zh31q9o\watch\holdout_office_20.xlsx,.xlsx,
