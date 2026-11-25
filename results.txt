@@ -233,9 +233,10 @@ Focused proofs, 23 Oct 2026 status report:
     stalled 5.10 s but the queued insert took 36.1 microseconds
   - Restore path validation: inside root accepted, outside root rejected
 
-Test counts: the 23 Oct report lists 25 passed for the full suite; the 28
-Oct run shows 24 passed for three test files. Re-run "python -m pytest -q"
-and record the current count.
+Current test count: `.\.venv\Scripts\python.exe -m pytest -q` on master
+(1f0b9b9) reports **63 passed** (detection, evidence modes, grace mode,
+recovery, SHA-256 verification, plus API/integration/notifier). The 23 Oct
+(25 passed) and 28 Oct (24 passed) figures below are historical.
 
 Dashboard: logic was checked in a simulated browser with sample data (17
 of 17 checks passed: status rules, in-place updates, restore modal, one
@@ -451,6 +452,9 @@ results/recovery_summary.md).
 Main scenarios
 Source: results/recovery_20261120_101210.csv
 backup_agent.py 82017694c846
+Baseline note: this 20 Nov data is the pre-SHA-256 baseline. The harness
+hashed source and restored files itself; the flag-gated hashes.csv manifest
+and restore verification did not exist in that build (see section 20).
 
 Scenario    Files  Size  Runs  Snapshot median (range)  Restore median (range)
 ----------  -----  ----  ----  -----------------------  ----------------------
@@ -529,3 +533,49 @@ Known limitations (RQ2):
     background load from normal_activity.py.
   - One machine only, Python 3.11.9.
   - Other applications were running during the measurement.
+
+======================================================================
+20. GRACE MODE AND SHA-256 OVERHEAD (25 NOV 2026)
+======================================================================
+Detection grace mode (merge 570ccb3):
+  - file_monitor.py: --evidence-mode {all (default), high_entropy,
+    high_entropy_grace}; --grace-seconds default 2.0; CG_EVIDENCE_MODE env
+    alternative. Off by default: start_system.py passes no flag, so the
+    live stack runs evidence_mode="all".
+  - results/grace_mode_summary.md (git 8673918, grace 2.0 s, N=10):
+    (a) PASS - 0/10 false alarms for all six controls under +hg in both
+        configs.
+    (b) FAIL - slow_500ms 0/10 vs 10/10 baseline (tuned); few_files 0/10
+        vs 10/10 tuned / 8/10 launcher.
+    (c) PASS - no_rename, mixed_types, with_noise and all six bcopy_*
+        scenarios at 10/10 under +hg.
+
+SHA-256 snapshot hashing and restore verification (commit f5ab4e8):
+  - backup_agent.py --sha256 or CG_ENABLE_SHA256 writes hashes.csv
+    (header ["rel_path","sha256"], sorted, atomic hashes.tmp -> replace).
+  - restore.py --verify-sha256 or CG_VERIFY_SHA256 verifies restored files
+    against hashes.csv; HASH MISMATCH lines are counted as failures.
+  - Both OFF by default; neither the launcher nor the dashboard/worker path
+    enables them. index.csv header remains ["rel_path","size","mtime"].
+
+N=10 SHA-256 benchmark, branch measure-sha256 commit 89477b3, 25 Nov 2026.
+Same machine as section 19; measure_recovery.py --hash / --verify. Median
+with min-max range:
+
+Scenario  Snapshot OFF        Snapshot ON               Restore OFF        Restore ON
+--------  ------------------  ------------------------  -----------------  -----------------------
+files100  0.3085 (0.3000-     0.3120 (0.3010-0.3410),   0.2942 (0.2821-    0.3227 (0.3147-0.3347)
+          0.3320)             1.01x                     0.3214)            1.10x
+files1000 3.0705 (2.9880-     3.0965 (2.9690-3.2090),   2.9167 (2.8636-    3.3232 (3.2389-3.6689)
+          3.3980)             1.01x                     2.9714)            1.14x
+big100    0.4885 (0.4790-     0.4905 (0.4780-0.5110),   0.3798 (0.3708-    0.5049 (0.4946-0.5200)
+          0.5110)             1.00x                     0.4069)            1.33x, n=9 valid
+
+big100 ON had one synthetic attack_folder Errno 22 harness error in 10
+runs; the 9 valid runs are used.
+
+corrupt100 (N=10, 5 same-size byte-flipped files in a 100-file snapshot):
+  - Verification OFF: silently restored all 100 files, failed=0,
+    wrong_files=5; wall median 0.3104 s (0.3006-0.3772).
+  - Verification ON: reported all 5 HASH MISMATCH files in every run,
+    failed=5, restored=95; wall median 0.3479 s (0.3052-0.3841), 1.12x.

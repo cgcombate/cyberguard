@@ -70,7 +70,7 @@ The repository intentionally excludes generated and local files (see `.gitignore
 - `test folder/` is the watched demo folder. `start_system.py` creates it on first run; `seed_demo_data.py` creates and fills it with demo files.
 - `backups/` is created by the backup agent.
 - `adapters.json` is written by the command worker.
-- `test_artifacts/` contains the 24 extra detector and backup unit tests and the analysis/simulation scripts. The `.py` scripts are tracked in git, so a fresh clone runs all 32 tests. The large generated fixture folders (`stress_test*/`, `test_workspace*/`, about 244 MB) are ignored and are recreated by the stress scripts when needed. The manual attack simulator is tracked at the project root as `simulate_attack.py` (section 7.5).
+- `test_artifacts/` contains the detector, backup, evidence-mode, grace-mode, recovery, and SHA-256 unit tests and the analysis/simulation scripts. The `.py` scripts are tracked in git, so a fresh clone runs all 63 tests and all pass (`63 passed`). The large generated fixture folders (`stress_test*/`, `test_workspace*/`, about 244 MB) are ignored and are recreated by the stress scripts when needed. The manual attack simulator is tracked at the project root as `simulate_attack.py` (section 7.5).
 
 Do not copy `.venv/`, `*.db`, or logs between machines. Rebuild the environment and start with a clean database.
 
@@ -127,7 +127,7 @@ These steps assume PowerShell and the project at `C:\cyberguard`. Replace the pa
    python -m pytest -q
    ```
 
-   A fresh clone collects **32 tests** and all 32 pass: the 8 API/integration/notifier tests plus the 24 detector and backup unit tests in `test_artifacts\`. The large generated fixture folders under `test_artifacts\` (about 244 MB) are not in git; the stress scripts recreate them if needed.
+   A fresh clone collects **63 tests** and all 63 pass (`63 passed`): detection, evidence modes, grace mode, recovery, SHA-256 verification, and the API/integration/notifier tests in `test_artifacts\`. The large generated fixture folders under `test_artifacts\` (about 244 MB) are not in git; the stress scripts recreate them if needed.
 
 7. **Start the system.**
 
@@ -265,7 +265,7 @@ python test_integration.py 2>&1 | Tee-Object results\integration_run.txt
 python test_proofs.py       2>&1 | Tee-Object results\proofs_run.txt
 ```
 
-No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. A fresh clone runs 32 tests and all 32 pass: 8 API/integration/notifier tests plus 24 detector and backup tests from the tracked `test_artifacts/*.py` scripts.
+No `pytest.ini` is required; the tests add the project folder to `sys.path` themselves. Run pytest from the project root and check the printed pass count yourself. A fresh clone runs **63 tests** and all 63 pass (`63 passed`): detection, evidence modes, grace mode, recovery, SHA-256 verification, plus the API/integration/notifier tests.
 
 `test_integration.py` requires the tracked `test_artifacts/simulate_test_activity.py`, and both scripted test files currently hardcode the original project path. See section 4, step 11, before running them on another machine.
 
@@ -363,6 +363,8 @@ Detection results, N=10 per scenario and config (recovery results are in section
 
 Measured on 20 Nov 2026 with `measure_recovery.py`: 10 runs per scenario, each against a fresh temporary watched folder, snapshot store, and database. The machine was the same one described in section 3.1 (AMD Ryzen 5 4600G, 15.37 GB RAM, Windows 11 build 26200, Python 3.11.9). Other applications were running during the measurement. Every number below is regenerated from the named CSVs by `tools/summarize_recovery.py`; the same tables are written to `results/recovery_summary.md`.
 
+**Baseline note:** These 20 Nov results use `backup_agent.py` `82017694c846` and reflect the **pre-SHA-256 baseline**. The harness did its own SHA-256 comparison of source and restored files; neither the optional snapshot hash manifest nor the flag-gated restore verification existed in that build. The SHA-256 feature is documented in section 7.3.2.
+
 **Main scenarios** — source `results/recovery_20261120_101210.csv` (`backup_agent.py` `82017694c846`)
 
 | Scenario | Files | File size | Runs | Snapshot median (range), s | Restore median (range), s |
@@ -408,6 +410,22 @@ The counters are identical before and after the fix; only the `backup_agent.py` 
 - Backups were written to the same drive as the watched folder, with no background load from `normal_activity.py`. The times are a quiet-machine baseline, not a concurrent-workload result.
 - All runs used one machine and Python 3.11.9.
 - Other applications were running during the measurement, so the times include normal desktop load.
+
+### 7.3.2 Grace mode and SHA-256 restore verification
+
+**Detection grace mode (merge `570ccb3`).** `file_monitor.py` accepts `--evidence-mode` with values `all` (default), `high_entropy`, and `high_entropy_grace`, plus `--grace-seconds` (default `2.0`). `CG_EVIDENCE_MODE` is an alternative to the flag. Grace mode suppresses MODIFIED events on paths created within the grace window (renames always count as evidence). It is **off by default**: `start_system.py` starts the monitor without these flags, so the live stack runs `evidence_mode="all"`. The frozen N=10 screening in `results/grace_mode_summary.md` (git `8673918`, grace `2.0 s`) found: criterion (a) **PASS** — 0/10 false alarms for all six controls under `+hg` in both configs; criterion (b) **FAIL** — `slow_500ms` 0/10 vs 10/10 baseline (tuned) and `few_files` 0/10 vs 10/10 tuned / 8/10 launcher; criterion (c) **PASS** — `no_rename`, `mixed_types`, `with_noise` and all six `bcopy_*` scenarios at 10/10 under `+hg`.
+
+**SHA-256 snapshot hashing and restore verification (commit `f5ab4e8`).** `backup_agent.py --sha256` or `CG_ENABLE_SHA256` writes a per-snapshot `hashes.csv` manifest (header `["rel_path","sha256"]`, sorted, atomic via `hashes.tmp`). `restore.py --verify-sha256` or `CG_VERIFY_SHA256` verifies each restored file against that manifest after the size check; mismatches print `HASH MISMATCH: <path>` and are counted as failures. Both are **OFF by default** (`write_hashes=False`, `verify_hashes=False`), and neither the launcher nor the dashboard/command-worker path enables them. `index.csv` is unchanged: its header remains exactly `["rel_path","size","mtime"]`.
+
+**N=10 SHA-256 benchmark (branch `measure-sha256`, commit `89477b3`, 25 Nov 2026).** Measured on the same machine with `measure_recovery.py --hash` / `--verify`; the CSVs and MD reports are `results/recovery_sha_20261125_*.csv` and `results/recovery_20261125_*.csv` on that branch. Median, with min–max range in parentheses:
+
+| Scenario | Snapshot OFF | Snapshot ON | Restore OFF | Restore ON |
+|---|---|---|---|---|
+| `files100` | 0.3085 s (0.3000-0.3320) | 0.3120 s (0.3010-0.3410), 1.01x | 0.2942 s (0.2821-0.3214) | 0.3227 s (0.3147-0.3347), 1.10x |
+| `files1000` | 3.0705 s (2.9880-3.3980) | 3.0965 s (2.9690-3.2090), 1.01x | 2.9167 s (2.8636-2.9714) | 3.3232 s (3.2389-3.6689), 1.14x |
+| `big100` | 0.4885 s (0.4790-0.5110) | 0.4905 s (0.4780-0.5110), 1.00x | 0.3798 s (0.3708-0.4069) | 0.5049 s (0.4946-0.5200), 1.33x (n=9 valid) |
+
+`big100` ON had one synthetic `attack_folder` `Errno 22` harness error in 10 runs; the 9 valid runs are used. `corrupt100` (N=10, 5 same-size byte-flipped files in a 100-file snapshot): verification OFF silently restored all 100 files (`failed=0`, `wrong_files=5`); verification ON reported all 5 `HASH MISMATCH` files in every run (`failed=5`, `restored=95`), at 1.12x wall time (off 0.3104 s vs on 0.3479 s median).
 
 ### 7.4 Detection-latency harness (`measure_detection.py`)
 
@@ -581,10 +599,10 @@ test_api.py          API tests                test_notifier.py  notifier tests
 README.md            project documentation    .gitignore        ignored local/generated files
 results.txt          saved raw test summary
 results/             saved raw test outputs (recovery tables: results/recovery_summary.md)
-test_artifacts/      tracked test scripts (24 extra tests); generated fixture folders ignored
+test_artifacts/      tracked test scripts (63 tests in a fresh clone); generated fixture folders ignored
 ```
 
-A fresh clone runs 32 tests: the 8 in `test_api.py`, `test_integration.py`, and `test_notifier.py`, plus the 24 detector and backup tests in `test_artifacts/*.py`.
+A fresh clone runs **63 tests** and all 63 pass (`63 passed`): detection, evidence modes, grace mode, recovery, and SHA-256 verification tests plus the API/integration/notifier tests.
 
 ## 11. Known limitations
 
