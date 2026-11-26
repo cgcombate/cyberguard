@@ -45,6 +45,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import BASE_DIR, WATCHED_FOLDER  # noqa: E402
 
+try:
+    from canary import is_canary_artifact
+except ImportError:  # keep the simulator runnable standalone without canaries
+    def is_canary_artifact(path):
+        return False
+
 PROJECT_ROOT = BASE_DIR.resolve()
 
 STORE_NAME = "Mercado General Store"
@@ -91,7 +97,7 @@ def action_append_sale(rng: random.Random, folder: Path, log_path: Path):
     sales_dir = folder / "sales"
     if not sales_dir.exists():
         return
-    csvs = list(sales_dir.glob("*.csv"))
+    csvs = [p for p in sales_dir.glob("*.csv") if not is_canary_artifact(p)]
     if not csvs:
         return
     target = rng.choice(csvs)
@@ -113,7 +119,7 @@ def action_update_inventory(rng: random.Random, folder: Path, log_path: Path):
     inv_dir = folder / "inventory"
     if not inv_dir.exists():
         return
-    csvs = list(inv_dir.glob("*.csv"))
+    csvs = [p for p in inv_dir.glob("*.csv") if not is_canary_artifact(p)]
     if not csvs:
         return
     target = rng.choice(csvs)
@@ -154,7 +160,12 @@ def action_add_daily_report(rng: random.Random, folder: Path, log_path: Path):
 def action_delete_temp(rng: random.Random, folder: Path, log_path: Path):
     """Delete an old temp file if one exists."""
     # Look for .tmp or temp files
-    temps = [p for p in folder.rglob("*.tmp")] + [p for p in folder.rglob("*temp*") if p.is_file()]
+    temps = [
+        p for p in folder.rglob("*.tmp") if not is_canary_artifact(p)
+    ] + [
+        p for p in folder.rglob("*temp*")
+        if p.is_file() and not is_canary_artifact(p)
+    ]
     if not temps:
         return
     target = rng.choice(temps)
@@ -168,7 +179,11 @@ def action_delete_temp(rng: random.Random, folder: Path, log_path: Path):
 
 def action_bulk_copy(rng: random.Random, folder: Path, log_path: Path):
     """Copy 30+ small files into a new subfolder - legitimate bulk operation."""
-    src_files = [p for p in folder.rglob("*") if p.is_file() and p.suffix in (".csv", ".txt", ".json")]
+    src_files = [
+        p for p in folder.rglob("*")
+        if p.is_file() and p.suffix in (".csv", ".txt", ".json")
+        and not is_canary_artifact(p)
+    ]
     if len(src_files) < 10:
         log_action(log_path, "BULK_COPY_SKIPPED", folder, "not enough source files")
         return
@@ -190,7 +205,7 @@ def action_zip_folder(rng: random.Random, folder: Path, log_path: Path):
     zip_path = folder / f"archive_{target.name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in target.rglob("*"):
-            if f.is_file():
+            if f.is_file() and not is_canary_artifact(f):
                 zf.write(f, f.relative_to(folder))
     log_action(log_path, "ZIP_FOLDER", zip_path, f"zipped {target.name}")
 
@@ -200,7 +215,7 @@ def action_bulk_rename(rng: random.Random, folder: Path, log_path: Path):
     reports_dir = folder / "reports"
     if not reports_dir.exists():
         return
-    txts = list(reports_dir.glob("*.txt"))
+    txts = [p for p in reports_dir.glob("*.txt") if not is_canary_artifact(p)]
     if len(txts) < 5:
         return
     chosen = rng.sample(txts, min(5, len(txts)))

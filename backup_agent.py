@@ -50,7 +50,7 @@ state_store = None
 # Import shared config for default paths.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import WATCHED_FOLDER, BACKUP_DESTINATION, DATABASE_PATH  # noqa: E402
-from canary import is_canary_file  # noqa: E402
+from canary import is_canary_artifact  # noqa: E402
 
 
 def _console_ts() -> str:
@@ -217,14 +217,15 @@ class BackupLogger:
 def scan_source(source_root: Path) -> List[Path]:
     """Returns all regular files under source_root (recursive), as relative paths.
 
-    Canary decoy files are excluded: they are tripwires, not user data, so
-    they must never enter a snapshot or its index.csv.
+    Canary decoy files and their renamed/encrypted variants are excluded:
+    they are tripwires, not user data, so they must never enter a snapshot
+    or its index.csv.
     """
     files = []
     for root, _, filenames in os.walk(source_root):
         for name in filenames:
             full = Path(root) / name
-            if is_canary_file(full):
+            if is_canary_artifact(full):
                 continue
             try:
                 rel = full.relative_to(source_root)

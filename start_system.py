@@ -460,7 +460,8 @@ def main():
     print(f"Backup interval:  {BACKUP_INTERVAL_MINUTES} min")
     print(f"Restore root:     {RESTORE_ROOT}")
     print(f"API port:         {API_PORT}")
-    print(f"Canary tripwire:  {'enabled' if CANARY_ENABLED else 'disabled'}")
+    if CANARY_ENABLED:
+        print("Canary tripwire:  enabled")
     print(f"Demo mode:        {args.demo}")
     print("=" * 60)
 

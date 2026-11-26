@@ -126,6 +126,21 @@ def resolve_canary_debounce(cli_value, env_value=None) -> float:
     return parse_canary_debounce(raw, source)
 
 
+def resolve_canary_debounce_setting(cli_value, env_value, enabled) -> float:
+    """Resolve the per-canary debounce for this run.
+
+    A value given via ``--canary-debounce-seconds`` is always validated, even
+    when canaries are disabled.  The environment variable is consulted only
+    when canaries are enabled, so a stale/invalid ``CG_CANARY_DEBOUNCE_SECONDS``
+    cannot stop a monitor run that is not even using canaries.
+    """
+    if cli_value is not None:
+        return parse_canary_debounce(cli_value, "--canary-debounce-seconds")
+    if enabled:
+        return resolve_canary_debounce(None, env_value)
+    return CANARY_DEBOUNCE_DEFAULT
+
+
 def calculate_entropy(data: bytes) -> float:
     """Shannon entropy of a byte string. 0 = repeated/same values, 8 = fully
     random. Encrypted or compressed data usually scores high (about 7.5-8.0)."""
@@ -534,7 +549,10 @@ class WatchedFolderHandler(FileSystemEventHandler):
             # Cooldown after a recent alert: one alert per burst is enough.
             # Suppress the duplicate banner and (with --db) the duplicate DB row.
             return
-        self._last_alert_ts = now
+        if not force:
+            # Canary alerts (force=True) must not arm the behaviour cooldown:
+            # a real behaviour alert after a canary trip must still be emitted.
+            self._last_alert_ts = now
         print("\n" + "=" * 60)
         print(f"[{datetime.now().isoformat(timespec='seconds')}] "
               f"POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED")
@@ -607,10 +625,16 @@ def main():
                              "(default: 2.0; 0 disables). Also overridable "
                              "with CG_CANARY_DEBOUNCE_SECONDS.")
     args = parser.parse_args()
+    enable_canary = (
+        args.enable_canary
+        or os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
     try:
-        canary_debounce_seconds = resolve_canary_debounce(
+        canary_debounce_seconds = resolve_canary_debounce_setting(
             args.canary_debounce_seconds,
             os.environ.get("CG_CANARY_DEBOUNCE_SECONDS"),
+            enable_canary,
         )
     except ValueError as exc:
         parser.error(str(exc))
@@ -618,11 +642,6 @@ def main():
         "CG_EVIDENCE_MODE", "all"
     )
     grace_seconds = 2.0 if args.grace_seconds is None else args.grace_seconds
-    enable_canary = (
-        args.enable_canary
-        or os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
-        in {"1", "true", "yes", "on"}
-    )
 
     if not os.path.isdir(args.folder):
         raise SystemExit(f"Folder not found: {args.folder}")

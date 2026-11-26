@@ -41,6 +41,10 @@ CANARY_FILENAMES: Tuple[str, ...] = (
 
 _CANARY_NAMES_LOWER = frozenset(name.lower() for name in CANARY_FILENAMES)
 
+# Substring that identifies a canary even after a rename or encryption
+# (e.g. "!00_cg_canary_credentials.txt.locked" or "..._archived.txt").
+_CANARY_MARKER = "_cg_canary_"
+
 # First-level folders that must never receive decoys.
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".venv"})
 
@@ -69,6 +73,24 @@ def is_canary_file(path: PathLike) -> bool:
     except (TypeError, ValueError):
         return False
     return name.lower() in _CANARY_NAMES_LOWER
+
+
+def is_canary_artifact(name_or_path: PathLike) -> bool:
+    """Return True for a decoy or any renamed/encrypted variant of one.
+
+    A decoy is an artifact when it is one of the exact decoy names or when
+    its basename still contains the ``cg_canary`` marker (for example after
+    ransomware appends ``.locked`` or housekeeping appends ``_archived``).
+    """
+    if is_canary_file(name_or_path):
+        return True
+    if name_or_path is None:
+        return False
+    try:
+        name = Path(name_or_path).name.lower()
+    except (TypeError, ValueError):
+        return False
+    return _CANARY_MARKER in name
 
 
 # ---------------------------------------------------------------------------
