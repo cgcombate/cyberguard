@@ -8,6 +8,8 @@ Covers the merge-safe canary additions to measure_detection.py:
 3. ``canary_detected`` parses the monitor log into ``canary_triggered``.
 4. The canary traversal orderings place the canary before / between / after the
    ordinary attack targets.
+5. With two alerts in a run's DB, the harness selects the first (id=1) alert
+   and attributes ``canary_triggered`` to that first alert only.
 """
 
 import os
@@ -159,3 +161,38 @@ def test_canary_last_places_canary_after_targets(tmp_path):
     canary_at = md.canary_attack_last(watched, counter, retry_log, overwrite)
     assert len(overwrite) == md.ATTACK_FILES
     assert canary_at > overwrite[-1][1]
+
+
+def _insert_alert(db_path: Path, event_count: int, avg_entropy: float) -> int:
+    """Insert one alert via the real state store; returns its row id."""
+    md.state_store.init_db(str(db_path))
+    alert_id, _retries = md.state_store.insert_alert(
+        str(db_path), "watch", event_count, 2,
+        1 if event_count == 1 else 2, avg_entropy,
+    )
+    return alert_id
+
+
+def test_first_alert_selected_and_attributed_to_first(tmp_path):
+    """Two alerts in one DB: id=1 wins for selection and canary attribution."""
+    log = tmp_path / "monitor_canary.log"
+    log.write_text(
+        "[CANARY] MODIFIED C:\\watch\\!00_cg_canary_credentials.txt\n",
+        encoding="utf-8",
+    )
+
+    # id=1 is the canary alert, id=2 the later behavior alert.
+    db_canary_first = tmp_path / "canary_first.db"
+    assert _insert_alert(db_canary_first, 1, 0.0) == 1
+    assert _insert_alert(db_canary_first, 10, 7.95) == 2
+    first = md.poll_for_alert(db_canary_first, 1.0, None)
+    assert first["id"] == 1
+    assert md.is_canary_alert(first, log) is True
+
+    # Reverse: id=1 is the behavior alert, id=2 the later canary alert.
+    db_behavior_first = tmp_path / "behavior_first.db"
+    assert _insert_alert(db_behavior_first, 10, 7.95) == 1
+    assert _insert_alert(db_behavior_first, 1, 0.0) == 2
+    first = md.poll_for_alert(db_behavior_first, 1.0, None)
+    assert first["id"] == 1
+    assert md.is_canary_alert(first, log) is False

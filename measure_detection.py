@@ -1522,6 +1522,28 @@ def canary_detected(log_path: Path) -> bool:
     return "[CANARY]" in text
 
 
+def is_canary_alert(alert: dict, log_path: Path) -> bool:
+    """True when the run's *first* alert was emitted by the canary tripwire.
+
+    A canary alert fires on exactly one low-entropy decoy event (event_count
+    == 1, avg_entropy == 0.0) and is confirmed by the [CANARY] stdout line.
+    A behavior alert emitted first takes attribution even when a canary is
+    touched later in the same run.
+    """
+    if alert is None:
+        return False
+    try:
+        event_count = int(alert.get("event_count") or 0)
+        avg_entropy = float(alert.get("avg_entropy") or 0.0)
+    except (TypeError, ValueError):
+        return False
+    return (
+        event_count == 1
+        and avg_entropy == 0.0
+        and canary_detected(log_path)
+    )
+
+
 def precreate_noise(folder: Path, counter: dict, retry_log: list) -> None:
     for index in range(1, NOISE_FILES + 1):
         path = folder / f"noise_{index:02d}.txt"
@@ -1580,6 +1602,18 @@ def noise_loop(folder: Path, stop_event, counter: dict, retry_log: list,
         errors.append(exc)
 
 
+def first_alert(alerts: list) -> dict:
+    """Return the run's first alert (lowest id), not the latest one.
+
+    state_store.get_alerts() orders by detected_at DESC, so alerts[0] is the
+    most recent row. Detection latency, affected-file counts and canary
+    attribution must all reflect the *earliest* alert emitted for the run.
+    """
+    if not alerts:
+        return None
+    return min(alerts, key=lambda alert: int(alert.get("id") or 0))
+
+
 def poll_for_alert(db_path: Path, timeout: float, proc):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -1588,7 +1622,7 @@ def poll_for_alert(db_path: Path, timeout: float, proc):
         except Exception:
             alerts = []
         if alerts:
-            return alerts[0]
+            return first_alert(alerts)
         if proc is not None and proc.poll() is not None:
             raise HarnessError(
                 f"monitor exited while waiting for an alert "
@@ -1886,7 +1920,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 )
 
             row["canary_triggered"] = (
-                "yes" if canary_detected(log_path) else "no"
+                "yes" if is_canary_alert(alert, log_path) else "no"
             )
         elif scenario == "normal_only":
             t_start = datetime.now(timezone.utc)
@@ -1936,7 +1970,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 alerts = state_store.get_alerts(str(db_path))
             except Exception:
                 alerts = []
-            if not alerts:
+            first = first_alert(alerts)
+            if first is None:
                 row["outcome"] = "CORRECT_NONE"
                 notes.append(
                     f"no alert during {NORMAL_ONLY_SECONDS:g} s edits "
@@ -1945,7 +1980,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
             else:
                 row["outcome"] = "FALSE_ALARM"
                 apply_control_alert(
-                    row, alerts[0], t_start, notes, edit_times
+                    row, first, t_start, notes, edit_times
                 )
                 notes.append("unexpected alert on normal_only control")
         elif scenario == "benign_heavy_only":
@@ -2012,7 +2047,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     alerts = state_store.get_alerts(str(db_path))
                 except Exception:
                     alerts = []
-                if not alerts:
+                first = first_alert(alerts)
+                if first is None:
                     row["outcome"] = "CORRECT_NONE"
                     notes.append(
                         f"no alert during {BENIGN_HEAVY_SECONDS:g} s "
@@ -2021,7 +2057,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     )
                 else:
                     row["outcome"] = "FALSE_ALARM"
-                    apply_control_alert(row, alerts[0], t_start, notes, [])
+                    apply_control_alert(row, first, t_start, notes, [])
                     notes.append(
                         "unexpected alert on benign_heavy_only control; "
                         "files_affected_at_detection is not tracked because "
@@ -2454,7 +2490,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     except Exception:
                         alerts_at_attack_end = []
                     row["alert_at_attack_end"] = (
-                        "yes" if alerts_at_attack_end else "no"
+                        "yes" if first_alert(alerts_at_attack_end) else "no"
                     )
 
             alert = poll_for_alert(db_path, timeout, proc)
@@ -2512,7 +2548,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     row["detected_after_attack_end"] = "no"
 
             row["canary_triggered"] = (
-                "yes" if canary_detected(log_path) else "no"
+                "yes" if is_canary_alert(alert, log_path) else "no"
             )
 
             if scenario in BCOPY_LONG_SCENARIOS:
