@@ -40,6 +40,7 @@ state_store = None
 # Import shared config for default paths.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import WATCHED_FOLDER, DATABASE_PATH  # noqa: E402
+from canary import deploy_canaries, is_canary_file  # noqa: E402
 
 
 class _AlertWriter:
@@ -308,7 +309,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
     def __init__(self, logger: ActivityLogger, tracker: SuspicionTracker,
                  folder: str = "", db_path: str = None,
                  alert_cooldown: float = 0.0,
-                 alert_writer: _AlertWriter = None):
+                 alert_writer: _AlertWriter = None,
+                 enable_canary: bool = False):
         self.logger = logger
         self.tracker = tracker
         self.folder = os.path.abspath(folder) if folder else ""
@@ -316,6 +318,59 @@ class WatchedFolderHandler(FileSystemEventHandler):
         self.alert_cooldown = alert_cooldown
         self._last_alert_ts = None  # epoch seconds of last alert we emitted
         self.alert_writer = alert_writer
+        self.enable_canary = enable_canary
+        # path -> (size, mtime_ns) recorded right after deployment. Events
+        # whose file still matches this baseline are the monitor's own
+        # startup writes and must not raise a false tripwire.
+        self._canary_baseline = {}
+        if self.enable_canary and self.folder:
+            self._deploy_canaries()
+
+    # -- canary tripwire ---------------------------------------------------
+
+    @staticmethod
+    def _norm_path(path: str) -> str:
+        return os.path.normcase(os.path.abspath(path))
+
+    def _deploy_canaries(self):
+        """Arm decoy files and remember their just-written state."""
+        try:
+            paths = deploy_canaries(self.folder)
+        except Exception as exc:  # never let deployment stop the monitor
+            print(f"  [!] Failed to deploy canary files: {exc}")
+            return
+        for path in paths:
+            try:
+                stat = os.stat(path)
+            except OSError:
+                continue
+            self._canary_baseline[self._norm_path(str(path))] = (
+                stat.st_size, stat.st_mtime_ns)
+        if paths:
+            print(f"Canary tripwire: {len(paths)} decoy file(s) armed under "
+                  f"{self.folder}")
+
+    def _is_initial_canary_event(self, path: str) -> bool:
+        """True when *path* still matches the state we deployed at startup."""
+        baseline = self._canary_baseline.get(self._norm_path(path))
+        if baseline is None:
+            return False
+        try:
+            stat = os.stat(path)
+        except OSError:
+            return False
+        return (stat.st_size, stat.st_mtime_ns) == baseline
+
+    def _canary_tripwire(self, event_type: str, path: str):
+        """Fire an immediate high-confidence alert for a tampered decoy."""
+        print(f"[{_console_ts()}] [CANARY] {event_type.upper()} {path}")
+        self._maybe_alert({
+            "event_count": 1,
+            "window_seconds": 0,
+            "distinct_extensions": 1,
+            "avg_entropy": 0.0,
+            "reason": "canary_tripwire",
+        }, force=True)
 
     def on_created(self, event):
         if event.is_directory:
@@ -348,6 +403,15 @@ class WatchedFolderHandler(FileSystemEventHandler):
         print(f"[{_console_ts()}] [RENAME] {event.src_path} -> {event.dest_path}  "
               f"entropy={entropy_str}")
 
+        # A canary being renamed/moved (or another file renamed onto a canary
+        # name) is unambiguous tampering: alert immediately, no burst needed.
+        if self.enable_canary and (
+                is_canary_file(event.src_path)
+                or is_canary_file(event.dest_path)):
+            self._canary_tripwire(
+                "renamed", f"{event.src_path} -> {event.dest_path}")
+            return
+
         ext = os.path.splitext(event.dest_path)[1].lower() or "(none)"
         # Always record, even when the entropy read failed: the rename itself
         # is a rate signal, and _evaluate averages only over scored events.
@@ -359,6 +423,9 @@ class WatchedFolderHandler(FileSystemEventHandler):
             return
         self.logger.log("deleted", event.src_path)
         print(f"[{_console_ts()}] [DELETE] {event.src_path}")
+        # Deleting a decoy is never legitimate: trip the wire immediately.
+        if self.enable_canary and is_canary_file(event.src_path):
+            self._canary_tripwire("deleted", event.src_path)
 
     def _handle(self, event_type: str, path: str):
         sample = read_sample(path)
@@ -370,16 +437,24 @@ class WatchedFolderHandler(FileSystemEventHandler):
         print(f"[{_console_ts()}] [{event_type.upper()}] {path}  "
               f"entropy={entropy_str}")
 
+        # Canary decoys bypass the burst/entropy thresholds entirely.  The
+        # monitor's own deployment writes are recognised by their unchanged
+        # (size, mtime) baseline and ignored.
+        if self.enable_canary and is_canary_file(path):
+            if not self._is_initial_canary_event(path):
+                self._canary_tripwire(event_type, path)
+            return
+
         # Always record, even when the entropy read failed (file already
         # renamed or locked): the change still counts toward the rate.
         self._maybe_alert(self.tracker.record(
             ext, entropy, event_kind=event_type, path=path))
 
-    def _maybe_alert(self, alert):
+    def _maybe_alert(self, alert, force: bool = False):
         if not alert:
             return
         now = time.time()
-        if (self.alert_cooldown and self._last_alert_ts is not None
+        if (not force and self.alert_cooldown and self._last_alert_ts is not None
                 and now - self._last_alert_ts < self.alert_cooldown):
             # Cooldown after a recent alert: one alert per burst is enough.
             # Suppress the duplicate banner and (with --db) the duplicate DB row.
@@ -388,6 +463,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
         print("\n" + "=" * 60)
         print(f"[{datetime.now().isoformat(timespec='seconds')}] "
               f"POSSIBLE RANSOMWARE-LIKE ACTIVITY DETECTED")
+        if alert.get("reason"):
+            print(f"  reason: {alert['reason']}")
         print(f"  {alert['event_count']} file changes in "
               f"{alert['window_seconds']}s")
         print(f"  touching only {alert['distinct_extensions']} "
@@ -446,11 +523,20 @@ def main():
                              "after one has fired (one alert per burst is "
                              "already enforced by the detection latch). "
                              "Default 30s when --db is given, 0s otherwise.")
+    parser.add_argument("--enable-canary", action="store_true", default=False,
+                        help="Arm canary decoy files in the watched folder and "
+                             "alert immediately when one is modified, renamed, "
+                             "or deleted. Also enabled by CG_ENABLE_CANARY.")
     args = parser.parse_args()
     evidence_mode = args.evidence_mode or os.environ.get(
         "CG_EVIDENCE_MODE", "all"
     )
     grace_seconds = 2.0 if args.grace_seconds is None else args.grace_seconds
+    enable_canary = (
+        args.enable_canary
+        or os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
 
     if not os.path.isdir(args.folder):
         raise SystemExit(f"Folder not found: {args.folder}")
@@ -485,6 +571,7 @@ def main():
         db_path=args.db,
         alert_cooldown=alert_cooldown,
         alert_writer=alert_writer,
+        enable_canary=enable_canary,
     )
 
     observer = Observer()
@@ -492,6 +579,8 @@ def main():
     observer.start()
 
     print(f"Watching: {os.path.abspath(args.folder)}")
+    if enable_canary:
+        print("Canary tripwire: enabled (decoy files armed)")
     if evidence_mode == "high_entropy_grace":
         print(f"Evidence mode: high_entropy_grace "
               f"(grace {grace_seconds} s)")

@@ -20,6 +20,7 @@ Press Ctrl+C to stop all components cleanly.
 
 import argparse
 import math
+import os
 import signal
 import socket
 import subprocess
@@ -49,6 +50,10 @@ from config import (
 PY = sys.executable
 FINAL = BASE_DIR  # alias for clarity in this launcher
 
+# Set in main() from --enable-canary / CG_ENABLE_CANARY; the monitor's args
+# lambda reads it when the component is started.
+CANARY_ENABLED = False
+
 # Component definitions: (name, script, args_builder, auto_start)
 COMPONENTS = [
     {
@@ -71,7 +76,10 @@ COMPONENTS = [
     {
         "name": "monitor",
         "script": "file_monitor.py",
-        "args": lambda: [str(WATCHED_FOLDER), "--db", str(DATABASE_PATH)],
+        "args": lambda: (
+            [str(WATCHED_FOLDER), "--db", str(DATABASE_PATH)]
+            + (["--enable-canary"] if CANARY_ENABLED else [])
+        ),
         "auto": True,
     },
     {
@@ -420,7 +428,7 @@ def stop_all() -> dict[str, int]:
 # ----------------------------------------------------------------------
 
 def main():
-    global shutting_down
+    global shutting_down, CANARY_ENABLED
 
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - System Launcher"
@@ -429,7 +437,18 @@ def main():
         "--demo", action="store_true", default=False,
         help="Also seed demo data and start the normal_activity simulator"
     )
+    parser.add_argument(
+        "--enable-canary", action="store_true", default=False,
+        help="Arm canary decoy files in the watched folder and alert "
+             "immediately on tampering (also CG_ENABLE_CANARY=1)"
+    )
     args = parser.parse_args()
+
+    CANARY_ENABLED = (
+        args.enable_canary
+        or os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
 
     print("=" * 60)
     print("CyberGuard SME - System Launcher")
@@ -441,6 +460,7 @@ def main():
     print(f"Backup interval:  {BACKUP_INTERVAL_MINUTES} min")
     print(f"Restore root:     {RESTORE_ROOT}")
     print(f"API port:         {API_PORT}")
+    print(f"Canary tripwire:  {'enabled' if CANARY_ENABLED else 'disabled'}")
     print(f"Demo mode:        {args.demo}")
     print("=" * 60)
 

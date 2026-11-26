@@ -1,0 +1,209 @@
+"""CyberGuard SME - Canary (decoy) file tripwire.
+
+Canary files are harmless decoys placed in the watched folder.  No legitimate
+process should ever modify, rename, or delete them, so any such event is
+high-confidence evidence of ransomware and fires an immediate alert instead of
+waiting for the burst/entropy thresholds.
+
+This module is the single source of truth for:
+  - the decoy filenames,
+  - detection (:func:`is_canary_file`), and
+  - backup exclusion (``backup_agent.py`` imports :func:`is_canary_file`).
+
+Design notes:
+  - The names start with ``!``/``~`` so they sort to the top of Explorer and
+    look like an important "00" folder artefact.
+  - The Office payloads are tiny but valid OOXML zip containers, so the files
+    are non-empty and compressed (high entropy) like real documents.
+  - Deployment is idempotent: an existing canary whose bytes already match the
+    expected payload is left untouched, so restarting the monitor does not
+    rewrite files or generate spurious events.
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from pathlib import Path
+from typing import List, Sequence, Tuple, Union
+
+PathLike = Union[str, "Path"]
+
+# ---------------------------------------------------------------------------
+# Public canary definitions
+# ---------------------------------------------------------------------------
+
+CANARY_FILENAMES: Tuple[str, ...] = (
+    "!00_cg_canary_payroll.xlsx",
+    "!00_cg_canary_credentials.txt",
+    "~00_cg_canary_backup_keys.docx",
+)
+
+_CANARY_NAMES_LOWER = frozenset(name.lower() for name in CANARY_FILENAMES)
+
+# First-level folders that must never receive decoys.
+_SKIP_DIRS = frozenset({".git", "__pycache__", ".venv"})
+
+_CREDENTIALS_TEXT = (
+    "CyberGuard canary credential record (decoy)\n"
+    "============================================\n"
+    "This file is a tripwire. No legitimate process should modify it.\n"
+    "service:  payroll-archive\n"
+    "username: svc.payroll\n"
+    "password: CANARY-DO-NOT-USE-7f3a9c\n"
+    "recovery: backup-keys@example.invalid\n"
+)
+
+
+def is_canary_file(path: PathLike) -> bool:
+    """Return True when *path* names one of the canary decoy files.
+
+    Only the basename is compared (case-insensitively), so the answer is the
+    same whether the file is in the watch root, a subfolder, or has just been
+    renamed/moved by an attacker.
+    """
+    if path is None:
+        return False
+    try:
+        name = Path(path).name
+    except (TypeError, ValueError):
+        return False
+    return name.lower() in _CANARY_NAMES_LOWER
+
+
+# ---------------------------------------------------------------------------
+# Decoy payloads
+# ---------------------------------------------------------------------------
+
+def _zip_bytes(parts: Sequence[Tuple[str, str]]) -> bytes:
+    """Build a deterministic in-memory zip archive from (name, text) parts."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in parts:
+            info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, text)
+    return buffer.getvalue()
+
+
+def _ooxml_payload(kind: str) -> bytes:
+    """Minimal but valid OOXML container for a decoy .xlsx or .docx file."""
+    if kind == "xlsx":
+        content_type = (
+            "application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet.main+xml"
+        )
+        part = "xl/workbook.xml"
+        body = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/'
+            'spreadsheetml/2006/main">'
+            '<sheets><sheet name="Payroll" sheetId="1" r:id="rId1" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/'
+            '2006/relationships"/></sheets></workbook>'
+        )
+    else:  # docx
+        content_type = (
+            "application/vnd.openxmlformats-officedocument."
+            "wordprocessingml.document.main+xml"
+        )
+        part = "word/document.xml"
+        body = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+            'wordprocessingml/2006/main"><w:body><w:p><w:r>'
+            '<w:t>CyberGuard canary - backup key register</w:t>'
+            '</w:r></w:p></w:body></w:document>'
+        )
+
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+        'content-types">'
+        '<Default Extension="rels" ContentType="application/'
+        'vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        f'<Override PartName="/{part}" ContentType="{content_type}"/>'
+        '</Types>'
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/'
+        '2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
+        'officeDocument/2006/relationships/officeDocument" '
+        f'Target="{part}"/>'
+        '</Relationships>'
+    )
+    return _zip_bytes(
+        [
+            ("[Content_Types].xml", content_types),
+            ("_rels/.rels", rels),
+            (part, body),
+        ]
+    )
+
+
+def _canary_content(name: str) -> bytes:
+    """Return the deterministic decoy payload for a canary filename."""
+    lower = name.lower()
+    if lower.endswith(".txt"):
+        return _CREDENTIALS_TEXT.encode("utf-8")
+    if lower.endswith(".xlsx"):
+        return _ooxml_payload("xlsx")
+    return _ooxml_payload("docx")
+
+
+# ---------------------------------------------------------------------------
+# Deployment
+# ---------------------------------------------------------------------------
+
+def _immediate_subfolders(root: Path) -> List[Path]:
+    try:
+        children = sorted(root.iterdir(), key=lambda p: p.name.lower())
+    except OSError:
+        return []
+    return [child for child in children
+            if child.is_dir() and child.name not in _SKIP_DIRS]
+
+
+def deploy_canaries(watch_root: PathLike,
+                    include_subfolders: bool = True) -> List[Path]:
+    """Create the decoy canary files under *watch_root*.
+
+    Files are written into the watch root and, when *include_subfolders* is
+    true, into each immediate first-level subfolder (skipping ``.git``,
+    ``__pycache__`` and ``.venv``).  Existing canaries whose bytes already
+    match the expected payload are left untouched, making the call idempotent.
+
+    Returns the list of canary paths that are present (created or already
+    correct).  Failures on individual files are skipped, never raised.
+    """
+    root = Path(watch_root)
+    deployed: List[Path] = []
+    if not root.is_dir():
+        return deployed
+
+    directories = [root]
+    if include_subfolders:
+        directories.extend(_immediate_subfolders(root))
+
+    for directory in directories:
+        for name in CANARY_FILENAMES:
+            target = directory / name
+            payload = _canary_content(name)
+            try:
+                if target.is_file():
+                    try:
+                        if target.read_bytes() == payload:
+                            deployed.append(target)
+                            continue
+                    except OSError:
+                        # Could not read it (locked); rewrite below.
+                        pass
+                with open(target, "wb") as handle:
+                    handle.write(payload)
+                deployed.append(target)
+            except OSError:
+                continue
+    return deployed
