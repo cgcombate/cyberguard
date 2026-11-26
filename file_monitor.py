@@ -89,6 +89,43 @@ def _console_ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+# Default per-canary alert debounce window (seconds). A single file operation
+# often produces several OS events (e.g. 2-3 MODIFIED events within ~1 ms), so
+# canary alerts are collapsed per path unless the caller overrides this.
+CANARY_DEBOUNCE_DEFAULT = 2.0
+
+
+def parse_canary_debounce(value, source="--canary-debounce-seconds") -> float:
+    """Parse and validate a canary debounce value in seconds.
+
+    None -> CANARY_DEBOUNCE_DEFAULT.  "0" -> 0.0 (debouncing disabled).
+    Negative, non-numeric or non-finite values raise ValueError with a clear
+    message naming the source (CLI flag or environment variable).
+    """
+    if value is None:
+        return CANARY_DEBOUNCE_DEFAULT
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{source} must be a number, got {value!r}") from None
+    if not math.isfinite(seconds) or seconds < 0:
+        raise ValueError(
+            f"{source} must be a finite number >= 0, got {value!r}")
+    return seconds
+
+
+def resolve_canary_debounce(cli_value, env_value=None) -> float:
+    """Resolve CLI value over CG_CANARY_DEBOUNCE_SECONDS over the 2.0 s default."""
+    source = "--canary-debounce-seconds"
+    raw = cli_value
+    if raw is None:
+        if env_value is not None and str(env_value).strip() != "":
+            raw = env_value
+            source = "CG_CANARY_DEBOUNCE_SECONDS"
+    return parse_canary_debounce(raw, source)
+
+
 def calculate_entropy(data: bytes) -> float:
     """Shannon entropy of a byte string. 0 = repeated/same values, 8 = fully
     random. Encrypted or compressed data usually scores high (about 7.5-8.0)."""
@@ -310,7 +347,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
                  folder: str = "", db_path: str = None,
                  alert_cooldown: float = 0.0,
                  alert_writer: _AlertWriter = None,
-                 enable_canary: bool = False):
+                 enable_canary: bool = False,
+                 canary_debounce_seconds: float = 2.0):
         self.logger = logger
         self.tracker = tracker
         self.folder = os.path.abspath(folder) if folder else ""
@@ -319,6 +357,10 @@ class WatchedFolderHandler(FileSystemEventHandler):
         self._last_alert_ts = None  # epoch seconds of last alert we emitted
         self.alert_writer = alert_writer
         self.enable_canary = enable_canary
+        self.canary_debounce_seconds = float(canary_debounce_seconds)
+        # normalized canary path -> time.monotonic() of the last alert for it.
+        # Per-path so two different canaries can each alert inside the window.
+        self._canary_last_alert = {}
         # path -> (size, mtime_ns) recorded right after deployment. Events
         # whose file still matches this baseline are the monitor's own
         # startup writes and must not raise a false tripwire.
@@ -361,8 +403,40 @@ class WatchedFolderHandler(FileSystemEventHandler):
             return False
         return (stat.st_size, stat.st_mtime_ns) == baseline
 
-    def _canary_tripwire(self, event_type: str, path: str):
-        """Fire an immediate high-confidence alert for a tampered decoy."""
+    def _canary_debounced(self, paths) -> bool:
+        """Return True when a canary event is a duplicate inside the window.
+
+        Debouncing is per normalized canary path. The map is pruned on every
+        call, so it only ever holds paths seen within the active window and
+        stays bounded. A value <= 0 disables debouncing entirely.
+        """
+        window = self.canary_debounce_seconds
+        if window <= 0:
+            return False
+        now = time.monotonic()
+        for key, ts in list(self._canary_last_alert.items()):
+            if now - ts >= window:
+                del self._canary_last_alert[key]
+        # Only real canary paths are tracked (a rename may also carry a
+        # non-canary source/destination, which can never trip on its own).
+        keys = [self._norm_path(p) for p in paths
+                if p and is_canary_file(p)]
+        if any(key in self._canary_last_alert for key in keys):
+            return True
+        for key in keys:
+            self._canary_last_alert[key] = now
+        return False
+
+    def _canary_tripwire(self, event_type: str, path: str,
+                         debounce_paths=None):
+        """Fire an immediate high-confidence alert for a tampered decoy.
+
+        ``debounce_paths`` lets a rename/move register both the source and
+        destination canary paths; other events use the single ``path``.
+        """
+        paths = debounce_paths if debounce_paths is not None else [path]
+        if self._canary_debounced(paths):
+            return
         print(f"[{_console_ts()}] [CANARY] {event_type.upper()} {path}")
         self._maybe_alert({
             "event_count": 1,
@@ -409,7 +483,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
                 is_canary_file(event.src_path)
                 or is_canary_file(event.dest_path)):
             self._canary_tripwire(
-                "renamed", f"{event.src_path} -> {event.dest_path}")
+                "renamed", f"{event.src_path} -> {event.dest_path}",
+                debounce_paths=[event.src_path, event.dest_path])
             return
 
         ext = os.path.splitext(event.dest_path)[1].lower() or "(none)"
@@ -527,7 +602,18 @@ def main():
                         help="Arm canary decoy files in the watched folder and "
                              "alert immediately when one is modified, renamed, "
                              "or deleted. Also enabled by CG_ENABLE_CANARY.")
+    parser.add_argument("--canary-debounce-seconds", type=str, default=None,
+                        help="Per-canary alert debounce window in seconds "
+                             "(default: 2.0; 0 disables). Also overridable "
+                             "with CG_CANARY_DEBOUNCE_SECONDS.")
     args = parser.parse_args()
+    try:
+        canary_debounce_seconds = resolve_canary_debounce(
+            args.canary_debounce_seconds,
+            os.environ.get("CG_CANARY_DEBOUNCE_SECONDS"),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     evidence_mode = args.evidence_mode or os.environ.get(
         "CG_EVIDENCE_MODE", "all"
     )
@@ -572,6 +658,7 @@ def main():
         alert_cooldown=alert_cooldown,
         alert_writer=alert_writer,
         enable_canary=enable_canary,
+        canary_debounce_seconds=canary_debounce_seconds,
     )
 
     observer = Observer()
@@ -580,7 +667,10 @@ def main():
 
     print(f"Watching: {os.path.abspath(args.folder)}")
     if enable_canary:
-        print("Canary tripwire: enabled (decoy files armed)")
+        debounce_note = (f"{canary_debounce_seconds:g}s"
+                         if canary_debounce_seconds > 0 else "off")
+        print(f"Canary tripwire: enabled (decoy files armed; "
+              f"debounce {debounce_note})")
     if evidence_mode == "high_entropy_grace":
         print(f"Evidence mode: high_entropy_grace "
               f"(grace {grace_seconds} s)")
