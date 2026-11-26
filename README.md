@@ -618,3 +618,31 @@ A fresh clone runs **63 tests** and all 63 pass (`63 passed`): detection, eviden
 ## 12. Future work
 
 Complete UI verification; optimized modules (tuned thresholds, harder-attack testing); Windows desktop notifications; process attribution; a trained classifier; shadow-copy deletion check; authentication; off-machine backup storage; real network isolation with failsafes.
+
+## 13. Canary decoy files (experimental, off by default)
+
+- The canary feature is **off by default**. It is turned on only via
+  `--enable-canary` on `file_monitor.py` / `start_system.py` or by setting
+  `CG_ENABLE_CANARY=1`. No decoy file is created and no canary path is watched
+  when the feature is off; with the flag off, launcher and monitor output is
+  identical to the pre-canary build.
+- The three decoy names are: `!00_cg_canary_payroll.xlsx`,
+  `!00_cg_canary_credentials.txt`, and `~00_cg_canary_backup_keys.docx`.
+  They are placed in the watched folder and, at startup, in each immediate
+  first-level subfolder (skipping `.git`, `__pycache__`, `.venv`). Subfolders
+  created later are not armed.
+- The baseline (size, mtime) is recorded at startup; an existing decoy whose
+  bytes were tampered with while the monitor was off is silently overwritten
+  with the expected payload on the next startup.
+- Decoys are left in place at shutdown.
+- Canary events do not feed the behaviour suspicion tracker (the tripwire
+  alerts immediately) and the backup agent skips decoy artifacts (including
+  renamed/encrypted variants such as `*.locked`).
+- A canary alert is stored and displayed like an ordinary behaviour alert: the
+  alerts table has no alert-kind column and the dashboard/notifier show the
+  same wording; the canary is visible only in the monitor stdout, e.g. lines
+  starting with `[HH:MM:SS] [CANARY]`.
+- Canaries protect only the watched folder; they do not cover files outside
+  it, and they only help when the tripwire is enabled.
+- Before running any measurement, unset `CG_ENABLE_CANARY` (the measurement
+  harness inherits the environment) so canaries stay off.
