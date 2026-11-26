@@ -229,7 +229,8 @@ def test_env_invalid_rejected(tmp_path):
     env = dict(os.environ)
     env["CG_CANARY_DEBOUNCE_SECONDS"] = "abc"
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "file_monitor.py"), str(tmp_path)],
+        [sys.executable, str(ROOT / "file_monitor.py"), str(tmp_path),
+         "--enable-canary"],
         capture_output=True, text=True, timeout=30, env=env,
     )
     assert proc.returncode == 2
