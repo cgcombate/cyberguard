@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CyberGuard SME — Owner Dashboard</title>
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,33 +25,43 @@
 
   <div id="status-bar" class="status-bar">
     <div class="status-bar-item">
-      <span class="pill gray" id="sb-api-pill">API</span>
+      <span class="pill gray cg-num" id="sb-api-pill">API</span>
       <span id="sb-api-state">CHECKING</span>
     </div>
     <div class="status-bar-item">
-      <span class="pill gray" id="sb-canary-pill">CANARY</span>
+      <span class="pill gray cg-num" id="sb-alerts-pill" title="Active alerts">0</span>
+      <span>Active alerts</span>
+    </div>
+    <div class="status-bar-item">
+      <span class="pill gray" id="sb-canary-pill" title="Canary tripwire: ARMED means decoy files are monitored for tampering; NOT ARMED means no tripwire protection is active.">CANARY</span>
       <span id="sb-canary-state">UNKNOWN</span>
+    </div>
+    <div class="status-bar-item">
+      <span class="cg-num" id="sb-fresh" title="Age of the data returned by the API">As of —</span>
     </div>
     <div class="status-bar-spacer"></div>
     <button class="btn small" id="btn-refresh" type="button">Refresh now</button>
-    <button class="btn small" id="btn-autorefresh" type="button">Auto: ON</button>
+    <button class="btn small" id="btn-autorefresh" type="button">Auto: OFF</button>
   </div>
 
   <main id="app-main">
 <section id="view-home" class="view">
   <h1>Good day, Sky's Blooms</h1>
   <p class="lead">Here is how things stand right now.</p>
+  <div id="load-errors" class="load-errors" role="status" hidden></div>
   <div class="card status-card">
     <svg class="status-ring" viewBox="0 0 110 110" aria-hidden="true"><circle id="ring-circle" cx="55" cy="55" r="47" fill="none" stroke="#8b9d95" stroke-width="12"/><path id="ring-mark" d="" fill="none" stroke="#8b9d95" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <div><div class="label" id="status-label">CHECKING</div><h2 id="status-title">Checking protection…</h2>
     <p class="muted-text" id="status-msg"></p><ul class="status-warns" id="status-warns"></ul></div>
   </div>
   <div class="stats">
-    <div class="card stat"><div class="val" id="stat-backup">—</div><div class="cap">Last backup</div></div>
-    <div class="card stat"><div class="val" id="stat-next">—</div><div class="cap">Next backup due</div></div>
-    <div class="card stat"><div class="val" id="stat-alerts">—</div><div class="cap">Active alerts</div></div>
+    <div class="card stat"><div class="val cg-num" id="stat-backup">—</div><div class="cap">Last backup <span class="cg-num" id="stat-backup-interval"></span></div></div>
+    <div class="card stat"><div class="val cg-num" id="stat-next">—</div><div class="cap">Next backup due</div></div>
+    <div class="card stat"><div class="val cg-num" id="stat-alerts">—</div><div class="cap">Active alerts</div></div>
   </div>
-  <h3 class="section-label">RECENT ACTIVITY</h3>
+  <h2 class="section-label">COMPONENT HEALTH</h2>
+  <div class="card component-health"><ul class="activity" id="component-list"></ul></div>
+  <h2 class="section-label">RECENT ACTIVITY</h2>
   <ul class="activity" id="recent-activity"></ul>
 </section>
 
@@ -58,7 +69,8 @@
   <h1>Alerts</h1>
   <p class="lead">If something looks like a ransomware attack, it shows up here first, with a clear next step.</p>
   <div id="alert-list"></div>
-  <h3 class="section-label">ALERT HISTORY</h3>
+  <p id="alert-cap" class="cap-note" hidden>Showing the 50 most recent alerts. Older alerts are still stored.</p>
+  <h2 class="section-label">ALERT HISTORY</h2>
   <ul class="activity" id="alert-history"></ul>
 </section>
 
@@ -66,17 +78,19 @@
   <h1>Backups</h1>
   <p class="lead narrow">We automatically save safe copies of your files. If something goes wrong, you can bring your files back to how they were before.</p>
   <div class="tiles">
-    <div class="card stat"><div class="cap">TOTAL BACKUPS</div><div class="val" id="tile-total">—</div></div>
-    <div class="card stat"><div class="cap">LAST BACKUP</div><div class="val" id="tile-last">—</div></div>
-    <div class="card stat"><div class="cap">POSSIBLY AFFECTED</div><div class="val" id="tile-suspect">—</div></div>
+    <div class="card stat"><div class="cap">TOTAL BACKUPS</div><div class="val cg-num" id="tile-total">—</div></div>
+    <div class="card stat"><div class="cap">LAST BACKUP</div><div class="val cg-num" id="tile-last">—</div></div>
+    <div class="card stat"><div class="cap">POSSIBLY AFFECTED</div><div class="val cg-num" id="tile-suspect">—</div></div>
   </div>
-  <h3 class="section-label">SAVED COPIES OF YOUR FILES</h3>
+  <h2 class="section-label">SAVED COPIES OF YOUR FILES</h2>
   <ul class="backups" id="backup-list"></ul>
+  <p id="backup-cap" class="cap-note" hidden>Showing the 20 most recent snapshots. Older snapshots are still stored.</p>
 </section>
 
 <section id="view-network" class="view" hidden>
-  <h1>Network Containment</h1>
+  <h1>Network Containment <span class="pill orange" id="containment-mode">SIMULATED</span></h1>
   <p class="lead">Current adapter state and containment controls.</p>
+  <div id="network-outcome"></div>
   <ul class="backups" id="adapter-list"><li class="empty">Checking adapters…</li></ul>
   <div class="btn-row" style="margin-top:18px">
     <button class="btn danger" id="btn-disconnect" type="button">Disconnect computer</button>
@@ -92,6 +106,7 @@
   <h1>Command History</h1>
   <p class="lead">Queued, running, completed and failed actions sent through the command service.</p>
   <ul class="activity" id="cmd-list"><li class="empty">No commands yet.</li></ul>
+  <p id="cmd-cap" class="cap-note" hidden>Showing the 50 most recent commands. Older commands are still stored.</p>
 </section>
 
 <section id="view-notifications" class="view" hidden>

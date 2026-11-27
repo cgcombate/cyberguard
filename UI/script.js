@@ -6,7 +6,8 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   const POLL_MS = 3000, MONITOR_STALE_S = 15, WORKER_STALE_S = 30, BACKUP_SLACK_S = 60;
-  const state = {status: null, alerts: [], snapshots: [], commands: [], adapters: [], error: null, canary_armed: false};
+  const state = {status: null, alerts: [], snapshots: [], commands: [], adapters: [], error: null, canary_armed: false,
+    errors: {alerts: null, snapshots: null, adapters: null}};
   const hashes = {};
   const seenAlerts = new Set();
   let busy = false, polling = false, modal = null;
@@ -21,8 +22,24 @@
     const m = Math.floor(s / 60); if (m < 60) return m + ' min ago';
     const h = Math.floor(m / 60); return h < 24 ? h + ' hr ago' : Math.floor(h / 24) + ' d ago';
   };
-  const agoSpan = iso => `<span data-ago="${esc(iso)}">${esc(ago(iso))}</span>`;
+  const agoSpan = iso => `<span class="cg-num" data-ago="${esc(iso)}">${esc(ago(iso))}</span>`;
   const bytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
+  const ageOf = (last, nowMs) => { const t = Date.parse(last); return Number.isFinite(t) && Number.isFinite(nowMs) ? Math.max(0, (nowMs - t) / 1000) : null; };
+  const dur = s => s === null || !Number.isFinite(s) ? 'unknown' : s < 60 ? Math.floor(s) + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h';
+  const isReal = c => /^REAL\b/.test(String(c && c.result_message || ''));
+  const modeBadge = c => isSim(c) ? '<em class="badge orange">SIMULATED</em>' : isReal(c) ? '<em class="badge red">REAL</em>' : '';
+  const payloadSummary = c => {
+    let p = c && c.payload;
+    if (typeof p === 'string') { try { p = JSON.parse(p); } catch { p = {}; } }
+    if (!p || typeof p !== 'object') return '';
+    const parts = [];
+    if (p.alert_id !== undefined && p.alert_id !== null) parts.push('alert #' + p.alert_id);
+    if (p.snapshot_name) parts.push('snapshot ' + p.snapshot_name + (p.target_folder ? ' → ' + p.target_folder : ''));
+    if (p.interface) parts.push('interface ' + p.interface);
+    if (p.reason) parts.push('reason ' + p.reason);
+    return parts.join(' · ');
+  };
+  const staleLimit = (name, interval) => name === 'file_monitor' ? MONITOR_STALE_S : name === 'command_worker' ? WORKER_STALE_S : name === 'backup_agent' ? (Number(interval) || 5) * 60 + BACKUP_SLACK_S : 60;
   const setText = (el, t) => { if (el && el.textContent !== String(t)) el.textContent = t; };
 
   // ---------- API ----------
@@ -75,8 +92,23 @@
     const apiUp = !state.error && !!s;
     const sbApiPill = $('#sb-api-pill');
     const sbApiState = $('#sb-api-state');
-    if (sbApiPill) sbApiPill.className = 'pill ' + (state.error ? 'red' : (apiUp ? 'green' : 'gray'));
+    if (sbApiPill) sbApiPill.className = 'pill cg-num ' + (state.error ? 'red' : (apiUp ? 'green' : 'gray'));
     if (sbApiState) sbApiState.textContent = state.error ? 'UNREACHABLE' : (apiUp ? 'CONNECTED' : 'CHECKING');
+    const active = Number(s.active_alerts) || 0;
+    const sbAlertsPill = $('#sb-alerts-pill');
+    if (sbAlertsPill) {
+      sbAlertsPill.className = 'pill cg-num ' + (active > 0 ? 'red' : 'gray');
+      sbAlertsPill.textContent = String(active);
+      sbAlertsPill.title = active > 0 ? active + ' active alert(s)' : 'No active alerts';
+    }
+    const fresh = $('#sb-fresh');
+    if (fresh) {
+      const serverAge = ageOf(s.server_time, Date.now());
+      const stale = !!state.error || serverAge === null || serverAge > 9;
+      fresh.textContent = serverAge === null ? 'As of —' : 'As of ' + dur(serverAge) + ' ago';
+      fresh.className = 'cg-num' + (stale ? ' stale' : '');
+      fresh.title = stale ? 'Status data may be stale or unreachable' : 'Age of the data returned by the API';
+    }
     const armed = !!state.canary_armed;
     const sbCanPill = $('#sb-canary-pill');
     const sbCanState = $('#sb-canary-state');
@@ -100,72 +132,121 @@
     mark.setAttribute('d', vm.kind === 'ok' ? 'M33 56l16 16 29-30' : 'M55 30V62M55 74V76');
     $('#status-warns').innerHTML = vm.warns.map(w => `<li>${esc(w)}</li>`).join('');
     setText($('#stat-backup'), s.last_backup ? fmt(s.last_backup) : 'No backup yet');
+    setText($('#stat-backup-interval'), s.backup_interval_minutes !== undefined ? '· Every ' + s.backup_interval_minutes + ' min' : '');
     setText($('#stat-alerts'), s.active_alerts ?? '—');
+  }
+
+  function renderComponents() {
+    const s = state.status || {};
+    const comps = s.components || [];
+    const now = Date.parse(s.server_time);
+    const list = $('#component-list');
+    if (!list) return;
+    list.innerHTML = comps.length ? comps.map(c => {
+      const age = ageOf(c.last_seen, now);
+      const stopped = c.state === 'stopped';
+      const stale = !stopped && (age === null || age > staleLimit(c.component, s.backup_interval_minutes));
+      const tag = stopped ? '<em class="badge red">Stopped</em>' : stale ? '<em class="badge orange">Stale</em>' : '<em class="badge green">Healthy</em>';
+      const ageText = age === null ? 'unknown' : dur(age) + ' ago';
+      return `<li><span><strong>${esc(c.component)}</strong><br><span class="muted-text">${esc(c.state)} · last seen ${esc(fmt(c.last_seen))} (${esc(ageText)})</span></span>
+        <span class="when"><span class="cg-num">${esc(ageText)}</span> ${tag}</span></li>`;
+    }).join('') : '<li><span class="muted-text">No component heartbeats reported yet.</span></li>';
+  }
+
+  function renderLoadErrors() {
+    const box = $('#load-errors');
+    if (!box) return;
+    const errs = [];
+    if (state.errors.alerts) errs.push('Alerts feed unavailable: ' + state.errors.alerts);
+    if (state.errors.snapshots) errs.push('Snapshots feed unavailable: ' + state.errors.snapshots);
+    if (state.errors.adapters) errs.push('Adapter state unavailable: ' + state.errors.adapters);
+    box.hidden = errs.length === 0;
+    box.innerHTML = errs.map(e => `<div>${esc(e)}</div>`).join('');
   }
 
   const CMD = {dismiss_alert: 'Alert marked as false alarm', resolve_alert: 'Alert resolved', restore_snapshot: 'Files restored from backup',
     disconnect_computer: 'Disconnect computer', reconnect_computer: 'Reconnect computer'};
   const PILL = {pending: ['Waiting', 'gray'], running: ['Running', 'orange'], done: ['Done', 'green'], failed: ['Failed', 'red']};
   const isSim = c => String(c.result_message || '').startsWith('SIMULATED');
-  const cmdLabel = c => (CMD[c.type] || c.type) + (isSim(c) ? ' (simulated)' : '');
+  const cmdLabel = c => (CMD[c.type] || c.type);
   const alertTag = st => st === 'active' ? ['Active', 'red'] : st === 'dismissed' ? ['False alarm', 'gray'] : ['Resolved', 'green'];
 
   function alertCard(a) {
-    return `<article class="card alert-card">
-      <div class="alert-head"><span class="icon-box red big"><b>!</b></span><div><h2>Unusual file activity detected</h2>
-        <div class="time">${esc(fmt(a.detected_at))} · ${agoSpan(a.detected_at)}</div></div></div>
-      <p>A large number of files in <strong>${esc(a.folder)}</strong> changed very quickly. This can be a sign of ransomware, where files are locked and held for ransom.</p>
+    const canary = a.source === 'canary';
+    const narrative = canary
+      ? 'A monitoring decoy was tampered with. This is a high-confidence sign of unauthorized file activity.'
+      : 'A large number of files changed very quickly. This can be a sign of ransomware, where files are locked and held for ransom.';
+    return `<article class="card alert-card${canary ? ' canary' : ''}">
+      <div class="alert-head"><span class="icon-box red big"><b>!</b></span><div><h2>Unusual file activity detected${canary ? ' <em class="badge red">Canary tripwire</em>' : ''}</h2>
+        <div class="time">Alert #${esc(a.id)} · ${esc(fmt(a.detected_at))} · ${agoSpan(a.detected_at)}</div></div></div>
+      <p>${esc(narrative)} Files in <strong>${esc(a.folder)}</strong> are affected.</p>
       <dl class="meta">
-        <div><dt>FILE CHANGES</dt><dd>${esc(a.event_count)} in ${esc(a.window_seconds)}s</dd></div>
-        <div><dt>FILE TYPES TOUCHED</dt><dd>${esc(a.distinct_extensions)}</dd></div>
-        <div><dt>DATA RANDOMNESS</dt><dd>${Number(a.avg_entropy).toFixed(1)} of 8</dd></div>
+        <div><dt>FILE CHANGES</dt><dd class="cg-num">${esc(a.event_count)} in ${esc(a.window_seconds)}s</dd></div>
+        <div><dt>FILE TYPES TOUCHED</dt><dd class="cg-num">${esc(a.distinct_extensions)}</dd></div>
+        <div><dt>DATA RANDOMNESS</dt><dd class="cg-num">${esc(Number(a.avg_entropy).toFixed(1))} of 8</dd></div>
         <div><dt>SOURCE</dt><dd>${esc(a.source || 'behavioral')}</dd></div>
       </dl>
       <div class="btn-row">
-        <button class="btn secondary" data-act="dismiss" data-id="${a.id}">This is a false alarm</button>
-        <button class="btn secondary" data-act="resolve" data-id="${a.id}">Mark resolved</button>
-        <button class="btn primary" data-act="recover" data-id="${a.id}">Recover files</button>
-        <button class="btn danger" data-act="disconnect" data-id="${a.id}">Disconnect computer</button>
+        <button class="btn secondary" data-act="dismiss" data-id="${esc(a.id)}">This is a false alarm</button>
+        <button class="btn secondary" data-act="resolve" data-id="${esc(a.id)}">Mark resolved</button>
+        <button class="btn primary" data-act="recover" data-id="${esc(a.id)}">Recover files</button>
+        <button class="btn danger" data-act="disconnect" data-id="${esc(a.id)}">Disconnect computer</button>
       </div></article>`;
   }
 
   function renderAlerts() {
-    const active = state.alerts.filter(a => a.status === 'active');
-    $('#alert-list').innerHTML = active.length ? active.map(alertCard).join('') : '<p class="empty">No active alerts.</p>';
-    const past = state.alerts.filter(a => a.status !== 'active');
+    const all = state.alerts;
+    const active = all.filter(a => a.status === 'active').sort((a, b) =>
+      (b.source === 'canary') - (a.source === 'canary') || (Date.parse(b.detected_at) || 0) - (Date.parse(a.detected_at) || 0));
+    $('#alert-list').innerHTML = active.length ? active.map(alertCard).join('')
+      : '<p class="empty">No active alerts. New alerts will appear here as soon as the file monitor detects unusual activity.</p>';
+    const cap = $('#alert-cap');
+    if (cap) cap.hidden = all.length < 50;
+    const past = all.filter(a => a.status !== 'active');
     $('#alert-history').innerHTML = past.length ? past.map(a => {
       const [t, c] = alertTag(a.status);
-      return `<li><span>Unusual file activity in ${esc(a.folder)} (${esc(a.event_count)} file changes) · Source: ${esc(a.source || 'behavioral')}</span><span class="when">${esc(fmt(a.detected_at))} <em class="badge ${c}">${t}</em></span></li>`;
-    }).join('') : '<li><span class="muted-text">No alert history yet.</span></li>';
+      const resolved = a.resolved_at ? ` · resolved ${esc(fmt(a.resolved_at))} <span class="cg-num" title="${esc(a.resolved_at)}">(${esc(ago(a.resolved_at))})</span>` : '';
+      return `<li><span>Alert #${esc(a.id)} · Unusual file activity in ${esc(a.folder)} (${esc(a.event_count)} file changes) · Source: ${esc(a.source || 'behavioral')}</span><span class="when cg-num">${esc(fmt(a.detected_at))}${resolved} <em class="badge ${esc(c)}">${esc(t)}</em></span></li>`;
+    }).join('') : '<li><span class="muted-text">No alert history yet. Dismissed and resolved alerts will be listed here.</span></li>';
   }
 
   function renderBackups() {
     const s = state.status || {}, snaps = state.snapshots;
+    const shown = snaps.slice(0, 20);
+    const recommended = snaps.find(x => !x.suspect);
     setText($('#tile-total'), s.total_snapshots ?? '—');
     setText($('#tile-last'), s.last_backup ? fmt(s.last_backup) : 'No backup yet');
     setText($('#tile-suspect'), snaps.filter(x => x.suspect).length);
-    $('#backup-list').innerHTML = snaps.length ? snaps.slice(0, 20).map(x => {
+    const cap = $('#backup-cap');
+    if (cap) cap.hidden = snaps.length <= 20;
+    $('#backup-list').innerHTML = shown.length ? shown.map(x => {
       const failed = Number(x.files_failed) || 0;
       const failedLabel = failed + (failed === 1 ? ' file' : ' files');
       const subtitle = failed > 0
-        ? `Incomplete: ${failedLabel} could not be saved`
+        ? 'Incomplete: ' + esc(failedLabel) + ' could not be saved'
         : (Number(x.files_copied) === 0 ? 'No changes since the last backup'
-          : esc(x.files_copied) + (Number(x.files_copied) === 1 ? ' file' : ' files') + ' · ' + bytes(x.total_bytes));
-      return `<li class="backup">
+          : esc(x.files_copied) + (Number(x.files_copied) === 1 ? ' file' : ' files') + ' · <span class="cg-num">' + esc(bytes(x.total_bytes)) + '</span>');
+      const badges = (x === recommended ? '<em class="badge green">Recommended clean recovery point</em>' : '')
+        + (x.suspect ? '<em class="badge orange">Possibly affected</em>' : '')
+        + (failed > 0 ? '<em class="badge red">' + esc(failedLabel) + ' not backed up</em>' : '');
+      const suspectWarn = x.suspect ? '<small class="cg-danger-text">Warning: an alert was active when this backup ran. Restoring it may bring back encrypted files — prefer a clean recovery point.</small>' : '';
+      return `<li class="backup${x === recommended ? ' recent' : ''}">
       <span class="ico" aria-hidden="true">↓</span>
-      <div class="info"><strong>${esc(x.name)}</strong>${x.suspect ? '<em class="badge orange">Possibly affected</em>' : ''}${failed > 0 ? '<em class="badge red">' + esc(failedLabel) + ' not backed up</em>' : ''}
-        <small>${subtitle} · ${esc(fmt(x.created_at))} (${agoSpan(x.created_at)})</small></div>
+      <div class="info"><strong>${esc(x.name)}</strong> ${badges}
+        <small>${subtitle} · ${esc(fmt(x.created_at))} (${agoSpan(x.created_at)}) · duration <span class="cg-num">${esc(dur(Number(x.duration_sec)))}</span></small>
+        <small>Source: <span class="cg-mono">${esc(x.source_folder)}</span></small>${suspectWarn}</div>
       <button class="btn" data-act="restore" data-name="${esc(x.name)}">Restore this backup</button></li>`;
     }).join('')
-      : '<li class="empty">No backups yet.</li>';
+      : '<li class="empty">No backups yet. Automatic snapshots appear here on the configured backup interval.</li>';
   }
 
   function renderNotifications() {
     $('#notif-list').innerHTML = state.commands.length ? state.commands.map(c => {
       const [t, k] = PILL[c.status] || [c.status, 'gray'];
-      return `<li><span><strong>${esc(cmdLabel(c))}</strong><br><span class="muted-text">${esc(c.result_message || '')}</span></span>
-        <span class="when">${esc(fmt(c.created_at))} <em class="pill ${k}">${esc(t)}</em></span></li>`;
-    }).join('') : '<li><span class="muted-text">No actions yet.</span></li>';
+      const summary = payloadSummary(c);
+      return `<li><span><strong>${esc(cmdLabel(c))}</strong> ${modeBadge(c)}<br><span class="muted-text">${summary ? esc(summary) + '<br>' : ''}<span class="${c.status === 'failed' ? 'cg-danger-text' : ''}">${esc(c.result_message || '')}</span></span></span>
+        <span class="when">${esc(fmt(c.created_at))} <em class="pill ${esc(k)}">${esc(t)}</em></span></li>`;
+    }).join('') : '<li><span class="muted-text">No actions yet. Use an action button to request a command.</span></li>';
   }
 
   function renderRecent() {
@@ -179,25 +260,29 @@
         const copied = Number(x.files_copied) || 0;
         return {t: x.created_at, text: `Backup saved (${copied === 0 ? 'no changes' : copied + (copied === 1 ? ' file' : ' files')})`, tag: x.suspect ? ['Possibly affected', 'orange'] : ['Normal', 'green']};
       }),
-      ...state.commands.map(c => ({t: c.created_at, text: cmdLabel(c), tag: PILL[c.status] || [c.status, 'gray']})),
+      ...state.commands.map(c => ({t: c.created_at, text: cmdLabel(c) + (isSim(c) ? ' · SIMULATED' : isReal(c) ? ' · REAL' : ''), tag: PILL[c.status] || [c.status, 'gray']})),
     ].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, 10);
     $('#recent-activity').innerHTML = items.length ? items.map(i =>
-      `<li><span>${esc(i.text)}</span><span class="when">${esc(fmt(i.t))} <em class="badge ${i.tag[1]}">${esc(i.tag[0])}</em></span></li>`).join('')
+      `<li><span>${esc(i.text)}</span><span class="when">${esc(fmt(i.t))} <em class="badge ${esc(i.tag[1])}">${esc(i.tag[0])}</em></span></li>`).join('')
       : '<li><span class="muted-text">No activity yet.</span></li>';
   }
 
   function renderCommands() {
     const cmds = state.commands || [];
+    const cap = $('#cmd-cap');
+    if (cap) cap.hidden = cmds.length < 50;
     $('#cmd-list').innerHTML = cmds.length ? cmds.map(c => {
       const [t, k] = PILL[c.status] || [c.status, 'gray'];
-      const simulated = String(c.result_message || '').startsWith('SIMULATED');
-      const label = (CMD[c.type] || c.type) + (simulated ? ' (simulated)' : '');
+      const summary = payloadSummary(c);
+      const span = c.created_at && c.completed_at ? Math.max(0, ((Date.parse(c.completed_at) || 0) - (Date.parse(c.created_at) || 0)) / 1000) : null;
+      const completed = c.completed_at ? ` · finished ${esc(fmt(c.completed_at))} <span class="cg-num">(${esc(dur(span))})</span>` : '';
       return `<li>
-        <span><strong>${esc(label)}</strong><br><span class="muted-text">${esc(c.result_message || '')}</span></span>
-        <span class="when">${esc(fmt(c.created_at))} <em class="pill ${k}">${esc(t)}</em></span>
+        <span><strong>${esc(cmdLabel(c))}</strong> ${modeBadge(c)}<br>
+          <span class="muted-text">${summary ? esc(summary) + '<br>' : ''}<span class="${c.status === 'failed' ? 'cg-danger-text' : ''}">${esc(c.result_message || '')}</span></span></span>
+        <span class="when cg-num">${esc(fmt(c.created_at))}${completed} <em class="pill ${esc(k)}">${esc(t)}</em></span>
       </li>`;
     }).join('')
-      : '<li class="empty">No commands yet.</li>';
+      : '<li class="empty">No commands yet. Dismiss, resolve, recover or disconnect actions will appear here.</li>';
   }
 
   function renderAdapters() {
@@ -219,7 +304,24 @@
         </div>
         <span class="badge ${a.active ? 'green' : 'gray'}">${esc(a.active ? 'connected' : 'disconnected')}</span>
       </li>`).join('')
-      : '<li class="empty">No adapter state available.</li>';
+      : '<li class="empty">No adapters reported yet. They appear once command_worker polls the host and publishes adapters.json.</li>';
+  }
+
+  function renderNetwork() {
+    const badge = $('#containment-mode');
+    const outcome = $('#network-outcome');
+    const recent = state.commands.find(c => c.type === 'disconnect_computer' || c.type === 'reconnect_computer');
+    const real = !!recent && isReal(recent);
+    if (badge) {
+      badge.textContent = real ? 'REAL' : 'SIMULATED';
+      badge.className = 'pill ' + (real ? 'red' : 'orange');
+      badge.title = real ? 'Real network containment is enabled by the administrator' : 'Network containment actions are simulated; no network change is made';
+    }
+    if (!outcome) return;
+    outcome.innerHTML = recent ? `<div class="card storage"><strong>${esc(cmdLabel(recent))}</strong> ${modeBadge(recent)}
+      <div class="muted-text">${esc(recent.result_message || '')}</div>
+      <div class="when cg-num">${esc(fmt(recent.created_at))} · ${esc(recent.status)}</div></div>`
+      : '<p class="empty">No containment action requested yet. Use the buttons below to ask the command service to disconnect or reconnect.</p>';
   }
 
   // Re-render a section only when ITS data changed; one failing section never stops the others.
@@ -243,10 +345,13 @@
   function renderAll() {
     const vm = computeStatus(), s = state.status || {};
     renderStatusBar();
-    section('status', {vm, last: s.last_backup, active: s.active_alerts}, () => renderStatus(vm));
+    section('status', {vm, last: s.last_backup, active: s.active_alerts, interval: s.backup_interval_minutes}, () => renderStatus(vm));
+    section('components', [s.components, s.server_time], renderComponents);
+    section('loaderrors', state.errors, renderLoadErrors);
     section('alerts', state.alerts, renderAlerts);
     section('backups', [state.snapshots, s.last_backup, s.total_snapshots], renderBackups);
     section('adapters', [state.adapters, state.adaptersError], renderAdapters);
+    section('network', state.commands, renderNetwork);
     section('cmds', state.commands, renderCommands);
     section('notifs', state.commands, renderNotifications);
     section('recent', [state.alerts, state.snapshots, state.commands], renderRecent);
@@ -327,7 +432,7 @@
     openModal({
       title: 'Restore files from this backup?',
       body: `<p>Files from <strong>${esc(snap.name)}</strong> (${esc(fmt(snap.created_at))}) will be copied back.</p>
-        ${snap.suspect ? '<p class="warn-text">This backup was taken while an alert was active. Some files may already be damaged.</p>' : ''}
+        ${snap.suspect ? '<p class="warn-text"><strong>Warning:</strong> this backup was taken while an alert was active. Its files may already be encrypted or otherwise damaged. Restoring it can put those files back on your computer. Prefer a clean recovery point unless this is the only copy.</p>' : ''}
         <label for="r-target">Restore to</label>
         <select id="r-target">
           <option value="${esc('restored/' + snap.name)}">A new safe folder (your current files are not touched)</option>
@@ -414,11 +519,13 @@
       const [st, al, sn, cm, ad] = await Promise.allSettled([
         api('/api/status'), api('/api/alerts?limit=50'), api('/api/snapshots?limit=50'), api('/api/commands?limit=50'), api('/api/adapters')]);
       if (st.status === 'rejected') state.error = st.reason.message; else { state.error = null; state.status = st.value; if (st.value && typeof st.value.canary_armed !== 'undefined') state.canary_armed = !!st.value.canary_armed; }
-      if (al.status === 'fulfilled') state.alerts = al.value.alerts || [];
-      if (sn.status === 'fulfilled') state.snapshots = sn.value.snapshots || [];
+      if (al.status === 'fulfilled') { state.alerts = al.value.alerts || []; state.errors.alerts = null; }
+      else { state.errors.alerts = (al.reason && al.reason.message) || 'Failed to load alerts'; }
+      if (sn.status === 'fulfilled') { state.snapshots = sn.value.snapshots || []; state.errors.snapshots = null; }
+      else { state.errors.snapshots = (sn.reason && sn.reason.message) || 'Failed to load snapshots'; }
       if (cm.status === 'fulfilled') state.commands = cm.value.commands || [];
-      if (ad.status === 'fulfilled') { state.adapters = ad.value.adapters || []; state.adaptersError = null; }
-      else { state.adapters = []; state.adaptersError = (ad.reason && ad.reason.message) || 'Failed to read adapter state'; }
+      if (ad.status === 'fulfilled') { state.adapters = ad.value.adapters || []; state.adaptersError = null; state.errors.adapters = null; }
+      else { state.adapters = []; state.adaptersError = (ad.reason && ad.reason.message) || 'Failed to read adapter state'; state.errors.adapters = state.adaptersError; }
       renderAll();
       checkNewAlerts();
     } catch (e) { console.error('poll failed', e); }
