@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip-link" href="#app-main">Skip to content</a>
 <header class="site-header" id="app-header">
   <div class="header-top">
     <div class="logo"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#1d5a4b" stroke="#2c7a66"/><circle cx="14" cy="14" r="6.5" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="14" cy="14" r="2.2" fill="#fff"/></svg><span>CyberGuard SME</span></div>
@@ -25,49 +26,60 @@
 
   <div id="status-bar" class="status-bar">
     <div class="status-bar-item">
-      <span class="pill gray cg-num" id="sb-api-pill">API</span>
-      <span id="sb-api-state">CHECKING</span>
+      <span class="pill gray cg-num" id="sb-api-pill" title="The local service that runs your protection">SERVICE</span>
+      <span id="sb-api-state">Connecting…</span>
     </div>
     <div class="status-bar-item">
-      <span class="pill gray cg-num" id="sb-alerts-pill" title="Active alerts">0</span>
+      <span class="pill gray cg-num" id="sb-alerts-pill" title="Alerts that need your attention">0</span>
       <span>Active alerts</span>
     </div>
     <div class="status-bar-item">
-      <span class="pill gray" id="sb-canary-pill" title="Canary tripwire: ARMED means decoy files are monitored for tampering; NOT ARMED means no tripwire protection is active.">CANARY</span>
-      <span id="sb-canary-state">UNKNOWN</span>
+      <span class="pill gray" id="sb-canary-pill" title="Canary tripwire: we watch decoy files placed in your folders. If one is touched, an alert fires even if the change looks ordinary.">CANARY</span>
+      <span id="sb-canary-state">Checking…</span>
     </div>
     <div class="status-bar-item">
-      <span class="cg-num" id="sb-fresh" title="Age of the data returned by the API">As of —</span>
+      <span class="pill green cg-num" id="sb-live" title="This dashboard updates automatically">Live</span>
+      <span class="cg-num" id="sb-fresh" title="When this information was last updated">Waiting for update…</span>
     </div>
     <div class="status-bar-spacer"></div>
     <button class="btn small" id="btn-refresh" type="button">Refresh now</button>
-    <button class="btn small" id="btn-autorefresh" type="button">Auto: OFF</button>
+    <button class="btn small" id="btn-autorefresh" type="button">Pause live updates</button>
   </div>
 
   <main id="app-main">
 <section id="view-home" class="view">
   <h1>Good day, Sky's Blooms</h1>
-  <p class="lead">Here is how things stand right now.</p>
+  <p class="lead">Here's a quick check on your files and backups.</p>
   <div id="load-errors" class="load-errors" role="status" hidden></div>
-  <div class="card status-card">
+  <div id="live-warning" class="live-warning" role="status" hidden>
+    <strong>Updates are paused.</strong> Alerts and protection status may be out of date until you resume.
+    <button class="btn small" id="btn-resume" type="button">Resume live updates</button>
+  </div>
+  <div id="incident-panel" class="incident-panel" role="alert" hidden>
+    <span class="pill red cg-num" id="incident-count">1 active alert</span>
+    <h2 id="incident-title">Your files may be under attack</h2>
+    <p id="incident-copy"></p>
+    <div class="btn-row"><button class="btn danger" id="btn-incident-review" type="button">Review alert and recover files</button></div>
+  </div>
+  <div class="card status-card routine-only">
     <svg class="status-ring" viewBox="0 0 110 110" aria-hidden="true"><circle id="ring-circle" cx="55" cy="55" r="47" fill="none" stroke="#8b9d95" stroke-width="12"/><path id="ring-mark" d="" fill="none" stroke="#8b9d95" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <div><div class="label" id="status-label">CHECKING</div><h2 id="status-title">Checking protection…</h2>
     <p class="muted-text" id="status-msg"></p><ul class="status-warns" id="status-warns"></ul></div>
   </div>
-  <div class="stats">
+  <div class="stats routine-only">
     <div class="card stat"><div class="val cg-num" id="stat-backup">—</div><div class="cap">Last backup <span class="cg-num" id="stat-backup-interval"></span></div></div>
     <div class="card stat"><div class="val cg-num" id="stat-next">—</div><div class="cap">Next backup due</div></div>
     <div class="card stat"><div class="val cg-num" id="stat-alerts">—</div><div class="cap">Active alerts</div></div>
   </div>
-  <h2 class="section-label">COMPONENT HEALTH</h2>
-  <div class="card component-health"><ul class="activity" id="component-list"></ul></div>
-  <h2 class="section-label">RECENT ACTIVITY</h2>
-  <ul class="activity" id="recent-activity"></ul>
+  <h2 class="section-label">PROTECTION CHECKS</h2>
+  <div class="card component-health routine-only"><ul class="activity" id="component-list"></ul></div>
+  <h2 class="section-label routine-only">RECENT ACTIVITY</h2>
+  <ul class="activity routine-only" id="recent-activity"></ul>
 </section>
 
 <section id="view-alerts" class="view" hidden>
   <h1>Alerts</h1>
-  <p class="lead">If something looks like a ransomware attack, it shows up here first, with a clear next step.</p>
+  <p class="lead">When we spot something that could be ransomware, it appears here with a clear next step.</p>
   <div id="alert-list"></div>
   <p id="alert-cap" class="cap-note" hidden>Showing the 50 most recent alerts. Older alerts are still stored.</p>
   <h2 class="section-label">ALERT HISTORY</h2>
@@ -80,7 +92,7 @@
   <div class="tiles">
     <div class="card stat"><div class="cap">TOTAL BACKUPS</div><div class="val cg-num" id="tile-total">—</div></div>
     <div class="card stat"><div class="cap">LAST BACKUP</div><div class="val cg-num" id="tile-last">—</div></div>
-    <div class="card stat"><div class="cap">POSSIBLY AFFECTED</div><div class="val cg-num" id="tile-suspect">—</div></div>
+    <div class="card stat"><div class="cap">MAY CONTAIN LOCKED FILES</div><div class="val cg-num" id="tile-suspect">—</div></div>
   </div>
   <h2 class="section-label">SAVED COPIES OF YOUR FILES</h2>
   <ul class="backups" id="backup-list"></ul>
@@ -88,23 +100,23 @@
 </section>
 
 <section id="view-network" class="view" hidden>
-  <h1>Network Containment <span class="pill orange" id="containment-mode">SIMULATED</span></h1>
-  <p class="lead">Current adapter state and containment controls.</p>
+  <h1>Network isolation <span class="pill orange" id="containment-mode">SIMULATED</span></h1>
+  <p class="lead">Take this computer off the network if you suspect an attack. In this prototype, that's a practice run by default. No real connection is changed.</p>
   <div id="network-outcome"></div>
   <ul class="backups" id="adapter-list"><li class="empty">Checking adapters…</li></ul>
   <div class="btn-row" style="margin-top:18px">
-    <button class="btn danger" id="btn-disconnect" type="button">Disconnect computer</button>
-    <button class="btn primary" id="btn-reconnect" type="button">Reconnect computer</button>
+    <button class="btn danger" id="btn-disconnect" type="button">Disconnect from network</button>
+    <button class="btn primary" id="btn-reconnect" type="button">Reconnect to network</button>
   </div>
   <div class="modal-fields" style="margin-top:18px">
-    <label for="adapter-select">Interface</label>
+    <label for="adapter-select">Network adapter</label>
     <select id="adapter-select"></select>
   </div>
 </section>
 
 <section id="view-commands" class="view" hidden>
   <h1>Command History</h1>
-  <p class="lead">Queued, running, completed and failed actions sent through the command service.</p>
+  <p class="lead">Every action you asked for, what happened, and when. We explain it in plain language and show the exact result alongside.</p>
   <ul class="activity" id="cmd-list"><li class="empty">No commands yet.</li></ul>
   <p id="cmd-cap" class="cap-note" hidden>Showing the 50 most recent commands. Older commands are still stored.</p>
 </section>
