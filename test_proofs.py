@@ -31,7 +31,7 @@ import threading
 import time
 from pathlib import Path
 
-FINAL = r"C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final"
+FINAL = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, FINAL)
 PY = sys.executable
 
