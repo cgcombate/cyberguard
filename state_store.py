@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     distinct_extensions INTEGER NOT NULL,
     avg_entropy       REAL NOT NULL,
     status            TEXT NOT NULL DEFAULT 'active',
-    resolved_at       TEXT
+    resolved_at       TEXT,
+    source            TEXT NOT NULL DEFAULT 'behavioral'
 );
 CREATE TABLE IF NOT EXISTS snapshots (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,6 +149,17 @@ def init_db(db_path: str = DEFAULT_DB) -> None:
                     "ALTER TABLE snapshots "
                     "ADD COLUMN files_failed INTEGER DEFAULT 0"
                 )
+            # Additive migration for databases created before alerts.source
+            # existed. Only ALTER TABLE when the column is actually missing.
+            alert_columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(alerts)").fetchall()
+            }
+            if "source" not in alert_columns:
+                conn.execute(
+                    "ALTER TABLE alerts "
+                    "ADD COLUMN source TEXT NOT NULL DEFAULT 'behavioral'"
+                )
             conn.commit()
         finally:
             conn.close()
@@ -202,16 +214,22 @@ def _execute(db_path, fn, retries_out=None):
 # ---------------------------------------------------------------------------
 
 def insert_alert(db_path, folder, event_count, window_seconds,
-                 distinct_extensions, avg_entropy):
-    """Insert a new active alert. Returns (row_id, retries)."""
+                 distinct_extensions, avg_entropy, source: str = "behavioral"):
+    """Insert a new active alert. Returns (row_id, retries).
+
+    ``source`` is "behavioral" for threshold alerts and "canary" for canary
+    tripwire alerts; any other value is rejected.
+    """
+    if source not in ("behavioral", "canary"):
+        raise ValueError(f"invalid alert source: {source!r}")
     retries_out = []
     row_id = _execute(db_path, lambda conn: conn.execute(
         """INSERT INTO alerts
            (detected_at, folder, event_count, window_seconds,
-            distinct_extensions, avg_entropy, status)
-           VALUES (?, ?, ?, ?, ?, ?, 'active')""",
+            distinct_extensions, avg_entropy, status, source)
+           VALUES (?, ?, ?, ?, ?, ?, 'active', ?)""",
         (_now(), folder, int(event_count), int(window_seconds),
-         int(distinct_extensions), float(avg_entropy)),
+         int(distinct_extensions), float(avg_entropy), source),
     ).lastrowid, retries_out=retries_out)
     return row_id, (retries_out[0] if retries_out else 0)
 

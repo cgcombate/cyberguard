@@ -58,10 +58,10 @@ class _AlertWriter:
         self._thread.start()
 
     def enqueue(self, folder, event_count, window_seconds,
-                distinct_extensions, avg_entropy):
+                distinct_extensions, avg_entropy, source="behavioral"):
         if self._q is not None:
             self._q.put((folder, event_count, window_seconds,
-                         distinct_extensions, avg_entropy))
+                         distinct_extensions, avg_entropy, source))
 
     def _run(self):
         while True:
@@ -566,14 +566,41 @@ class WatchedFolderHandler(FileSystemEventHandler):
         print("=" * 60 + "\n")
         if self.db_path and self.alert_writer is not None:
             # Non-blocking: enqueue; a background thread writes to SQLite.
+            source = ("canary" if alert.get("reason") == "canary_tripwire"
+                      else "behavioral")
             self.alert_writer.enqueue(
                 self.folder,
                 alert["event_count"], alert["window_seconds"],
                 alert["distinct_extensions"], alert["avg_entropy"],
+                source,
             )
         # This is the hook point for Objective 3 (alert & isolation):
         # call your alert/notification code and network-isolation
         # code from right here once those pieces exist.
+
+
+CANARY_COMPONENT = "canary_tripwire"
+
+
+def canary_heartbeat_state(handler) -> str:
+    """Return 'armed' while at least one deployed decoy is still on disk."""
+    baseline = getattr(handler, "_canary_baseline", None) or {}
+    if not baseline:
+        return "disabled"
+    return "armed" if any(os.path.exists(path) for path in baseline) else "disabled"
+
+
+def write_canary_heartbeat(db_path, handler) -> None:
+    """Heartbeat the canary_tripwire component; no-op when canaries are off."""
+    if not getattr(handler, "enable_canary", False):
+        return
+    try:
+        state_store.heartbeat(
+            db_path, CANARY_COMPONENT, canary_heartbeat_state(handler)
+        )
+    except Exception:
+        # Same policy as the file_monitor heartbeat: never crash the monitor.
+        pass
 
 
 def main():
@@ -684,6 +711,11 @@ def main():
     observer.schedule(handler, args.folder, recursive=True)
     observer.start()
 
+    # Emit the canary heartbeat once at startup, after deployment. Only when
+    # canaries are enabled and a shared DB is in use.
+    if args.db and state_store is not None:
+        write_canary_heartbeat(args.db, handler)
+
     print(f"Watching: {os.path.abspath(args.folder)}")
     if enable_canary:
         debounce_note = (f"{canary_debounce_seconds:g}s"
@@ -707,6 +739,7 @@ def main():
                 now_ts = time.time()
                 if now_ts - last_heartbeat >= heartbeat_interval:
                     state_store.heartbeat(args.db, "file_monitor", "monitoring")
+                    write_canary_heartbeat(args.db, handler)
                     last_heartbeat = now_ts
     except KeyboardInterrupt:
         print("\nStopping monitor...")

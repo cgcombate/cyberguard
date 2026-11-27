@@ -35,7 +35,11 @@ from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 
 # Import shared config so the backup interval served by /api/status is
 # consistent with config.py (not hardcoded in the API).
-from config import BACKUP_INTERVAL_MINUTES as CONFIG_BACKUP_INTERVAL, DATABASE_PATH as CONFIG_DATABASE_PATH  # noqa: E402
+from config import (  # noqa: E402
+    BACKUP_INTERVAL_MINUTES as CONFIG_BACKUP_INTERVAL,
+    DATABASE_PATH as CONFIG_DATABASE_PATH,
+    MONITOR_STALE_SECONDS,
+)
 
 app = Flask(__name__)
 
@@ -46,6 +50,25 @@ PORT = 5000
 # Backup interval in minutes - sourced from config.py so the UI never sees
 # a hardcoded value. Override via config.py for demo sessions.
 BACKUP_INTERVAL_MINUTES = CONFIG_BACKUP_INTERVAL
+
+# The canary heartbeat is written by file_monitor.py under this component
+# name. It is surfaced as the top-level "canary_armed" flag and deliberately
+# kept OUT of the public "components" list.
+CANARY_COMPONENT = "canary_tripwire"
+
+
+def _heartbeat_is_fresh(last_seen) -> bool:
+    """True when *last_seen* is within MONITOR_STALE_SECONDS of now."""
+    if not last_seen:
+        return False
+    try:
+        ts = datetime.fromisoformat(last_seen)
+    except (TypeError, ValueError):
+        return False
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - ts).total_seconds()
+    return age <= MONITOR_STALE_SECONDS
 
 # The dashboard (UI/) is served by this same Flask app on the same origin,
 # so the UI and the JSON API share one origin and no CORS is required.
@@ -61,7 +84,22 @@ def _row_dict(row):
 
 @app.get("/api/status")
 def status():
-    components = state_store.get_component_statuses(DB_PATH)
+    all_components = state_store.get_component_statuses(DB_PATH)
+    # Keep the public components list exactly as it was: the canary heartbeat
+    # is reported separately via "canary_armed" only.
+    components = [
+        c for c in all_components
+        if c.get("component") != CANARY_COMPONENT
+    ]
+    canary = next(
+        (c for c in all_components if c.get("component") == CANARY_COMPONENT),
+        None,
+    )
+    canary_armed = bool(
+        canary
+        and canary.get("state") == "armed"
+        and _heartbeat_is_fresh(canary.get("last_seen"))
+    )
     active_alerts = state_store.count_active_alerts(DB_PATH)
     last_backup = state_store.get_last_backup_time(DB_PATH)
     total_snapshots = state_store.count_snapshots(DB_PATH)
@@ -72,13 +110,19 @@ def status():
         "total_snapshots": total_snapshots,
         "backup_interval_minutes": BACKUP_INTERVAL_MINUTES,
         "server_time": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+        "canary_armed": canary_armed,
     })
 
 
 @app.get("/api/alerts")
 def alerts():
     limit = request.args.get("limit", default=100, type=int)
-    return jsonify({"alerts": state_store.get_alerts(DB_PATH, limit=limit)})
+    alerts = state_store.get_alerts(DB_PATH, limit=limit)
+    # Every alert carries its source; legacy/un-migrated rows read as
+    # behavioral. setdefault keeps the key additive for old databases.
+    for alert in alerts:
+        alert.setdefault("source", "behavioral")
+    return jsonify({"alerts": alerts})
 
 
 @app.get("/api/snapshots")
