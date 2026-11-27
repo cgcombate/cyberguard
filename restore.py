@@ -52,6 +52,51 @@ def _console_ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+def _is_safe_rel_path(rel_path: str) -> bool:
+    """Return True when rel_path is a safe relative snapshot path.
+
+    Rejects empty paths, absolute paths, Windows drive-letter paths
+    (e.g. 'C:\\...'), UNC paths, and any '..' traversal segments.
+    """
+    if not rel_path:
+        return False
+    normalized = rel_path.replace("\\", "/")
+    if normalized.startswith("/"):
+        # Absolute path (POSIX leading '/' or Windows UNC '//server/share').
+        return False
+    parts = [p for p in normalized.split("/") if p not in ("", ".")]
+    if not parts:
+        # Only separators / '.' segments -> effectively an empty path.
+        return False
+    for part in parts:
+        if len(part) >= 2 and part[0].isalpha() and part[1] == ":":
+            # Windows drive-letter path (e.g. 'C:' or 'C:/x').
+            return False
+        if part == "..":
+            # Path traversal segment.
+            return False
+    return True
+
+
+def _has_symlink(path: Path) -> bool:
+    """Return True if `path` itself or any of its ancestors is a symlink."""
+    current = Path(path)
+    if current.is_symlink():
+        return True
+    for parent in current.parents:
+        if parent.is_symlink():
+            return True
+    return False
+
+
+def _resolve_within(path: Path, root: Path) -> bool:
+    """Return True if path resolves to root or a descendant of root."""
+    try:
+        return path.resolve().is_relative_to(root.resolve())
+    except (OSError, ValueError):
+        return False
+
+
 def list_snapshots(dest_root: Path) -> List[Path]:
     """Returns snapshot folders sorted oldest->newest (lexicographic = chronological)."""
     return sorted(dest_root.glob("backup_*"))
@@ -179,6 +224,12 @@ def find_file_in_snapshots(
     for i in range(target_idx, -1, -1):
         candidate = snapshots[i] / rel_path
         if candidate.exists():
+            # Security: the candidate must resolve strictly inside its own
+            # snapshot directory (rejects traversal/symlink escapes).
+            if not _resolve_within(candidate, snapshots[i]):
+                return None
+            if _has_symlink(candidate):
+                return None
             return candidate
     return None
 
@@ -226,16 +277,40 @@ def restore_snapshot(
             return (0, max(len(file_list), 1), 0)
 
     for rel_path in file_list:
+        # Security: only safe relative paths may be restored.
+        if not _is_safe_rel_path(rel_path):
+            print(f"  [{_console_ts()}] REJECTED unsafe path: {rel_path}")
+            failed += 1
+            continue
+
         # Find the file in the snapshot chain (for incremental backups)
-        if all_snapshots and target_snapshot_name:
-            src = find_file_in_snapshots(all_snapshots, target_snapshot_name, rel_path)
-        else:
-            src = snapshot_dir / rel_path
+        incremental = bool(all_snapshots and target_snapshot_name)
+        src = (find_file_in_snapshots(all_snapshots, target_snapshot_name, rel_path)
+               if incremental else snapshot_dir / rel_path)
+        source_root = None if incremental else snapshot_dir
 
         dst = target_root / rel_path
 
         if src is None or not src.exists():
             print(f"  [{_console_ts()}] MISSING in snapshot chain: {rel_path}")
+            failed += 1
+            continue
+
+        # Security: reject symlinked source files/ancestors.
+        if _has_symlink(src):
+            print(f"  [{_console_ts()}] REJECTED symlinked source: {rel_path} (from {src})")
+            failed += 1
+            continue
+
+        # Security: source must stay inside its snapshot (validated per
+        # candidate for incremental chains); destination strictly inside
+        # the target root.
+        if source_root is not None and not _resolve_within(src, source_root):
+            print(f"  [{_console_ts()}] REJECTED source outside snapshot: {rel_path}")
+            failed += 1
+            continue
+        if not _resolve_within(dst, target_root):
+            print(f"  [{_console_ts()}] REJECTED destination outside target root: {rel_path}")
             failed += 1
             continue
 

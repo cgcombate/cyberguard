@@ -38,6 +38,12 @@ BACKUP_INTERVAL_MINUTES = 5
 # backup destination and any restore target.
 RESTORE_ROOT = BASE_DIR
 
+# Failsafe auto-reconnect: seconds after a successful real disconnect before
+# the command worker automatically re-enables the interface. 0 disables it.
+# Override per run with the CYBERGUARD_FAILSAFE_SECONDS env var or
+# command_worker.py --failsafe-seconds.
+CONTAINMENT_FAILSAFE_SECONDS = 0
+
 # ----------------------------------------------------------------------
 # Derived / computed constants
 # ----------------------------------------------------------------------

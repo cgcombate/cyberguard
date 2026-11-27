@@ -23,6 +23,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -33,10 +34,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state_store  # noqa: E402
 import restore      # noqa: E402
 
-# Import shared config for default paths.
+# Import shared config for default paths and containment settings.
+import config  # noqa: E402
 from config import WATCHED_FOLDER, BACKUP_DESTINATION, DATABASE_PATH, RESTORE_TARGET  # noqa: E402
 
 ADAPTERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adapters.json")
+
+
+def _default_failsafe_seconds() -> int:
+    """Default failsafe delay: env var, then config, then 0."""
+    raw = os.environ.get("CYBERGUARD_FAILSAFE_SECONDS")
+    if raw is None:
+        return int(config.CONTAINMENT_FAILSAFE_SECONDS)
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return int(config.CONTAINMENT_FAILSAFE_SECONDS)
 
 
 def _now_ts() -> str:
@@ -55,7 +68,7 @@ def _detect_adapters() -> list:
     try:
         result = subprocess.run(
             ["netsh", "interface", "show", "interface"],
-            check=False, capture_output=True, text=True, timeout=15,
+            check=False, capture_output=True, text=True, timeout=10,
         )
         lines = result.stdout.splitlines()
         for line in lines:
@@ -74,6 +87,9 @@ def _detect_adapters() -> list:
                     "connection_state": conn_state.lower(),
                     "active": conn_state.lower() == "connected",
                 })
+    except subprocess.TimeoutExpired:
+        _log("netsh adapter detection timed out")
+        return []
     except Exception as exc:
         _log(f"Failed to detect adapters: {exc}")
     return adapters
@@ -83,18 +99,39 @@ def _publish_adapters() -> None:
     """Write detected adapters to a JSON file for the API to serve."""
     adapters = _detect_adapters()
     try:
-        with open(ADAPTERS_FILE, "w") as f:
-            json.dump(adapters, f)
+        adapters_path = Path(ADAPTERS_FILE)
+        if adapters_path.is_symlink():
+            _log(f"Refusing to publish adapters: {ADAPTERS_FILE} is a symlink")
+            return
+        adapters_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(adapters_path.parent), prefix=".adapters_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w") as f:
+                json.dump(adapters, f)
+            os.chmod(tmp_name, 0o644)
+            os.replace(tmp_name, ADAPTERS_FILE)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
     except Exception as exc:
         _log(f"Failed to publish adapters: {exc}")
 
 
-def _real_disconnect(payload: dict, allow_real: bool) -> str:
+def _netsh_failure_detail(proc) -> str:
+    """Return trimmed stderr (preferred) or stdout from a netsh result."""
+    return (proc.stderr or "").strip() or (proc.stdout or "").strip()
+
+
+def _real_disconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
     """
     Handle disconnect_computer.
 
-    SIMULATED by default: log that it would disconnect and update state; no
-    real network change happens.
+    Returns (ok, message). Simulated mode is reported as ok=True so the
+    command row stays 'done' and existing behaviour is preserved.
 
     Real network disconnection is only attempted when --allow-real-disconnect
     is passed AND the payload names a specific interface (we refuse to act
@@ -106,39 +143,123 @@ def _real_disconnect(payload: dict, allow_real: bool) -> str:
 
     if not allow_real:
         _log(f"SIMULATED disconnect ({reason}) - no network change made")
-        return f"SIMULATED: would disconnect ({reason}); no network change made"
+        return True, f"SIMULATED: would disconnect ({reason}); no network change made"
 
     # Real path: explicit opt-in + explicit interface required.
     if not iface:
         _log("REAL disconnect requested but no interface named; refusing to act blindly")
-        return ("REAL disconnection refused: --allow-real-disconnect is set but "
-                "no 'interface' was supplied in the payload")
+        return False, ("REAL disconnection refused: --allow-real-disconnect is set but "
+                       "no 'interface' was supplied in the payload")
 
-    # Verify interface exists
+    # Verify interface exists before asking netsh to change it.
     adapters = _detect_adapters()
-    matching = [a for a in adapters if a["name"] == iface]
-    if not matching:
+    if not any(a["name"] == iface for a in adapters):
         _log(f"REAL disconnect: interface '{iface}' not found")
-        return f"REAL disconnect failed: interface '{iface}' not found"
+        return False, f"REAL disconnect failed: interface '{iface}' not found"
 
-    import subprocess
     try:
         _log(f"REALLY disabling interface '{iface}' (opt-in, dangerous)")
-        subprocess.run(
+        proc = subprocess.run(
             ["netsh", "interface", "set", "interface", f"name={iface}", "admin=disabled"],
-            check=False, capture_output=True, text=True, timeout=15,
+            check=False, capture_output=True, text=True, timeout=10,
         )
-        # Verify the interface is now disabled
-        adapters_after = _detect_adapters()
-        still_enabled = any(a["name"] == iface and a["connection_state"] == "connected"
-                           for a in adapters_after)
-        if still_enabled:
-            _log(f"REAL disconnect: interface '{iface}' still connected after disable")
-            return f"REAL: interface '{iface}' disable requested but still connected"
-        return f"REAL: interface '{iface}' disabled (opt-in)"
+    except subprocess.TimeoutExpired:
+        _log(f"REAL disconnect timed out while disabling interface '{iface}'")
+        return False, (f"REAL disconnect failed: netsh timed out while disabling "
+                       f"interface '{iface}'")
     except Exception as exc:
         _log(f"REAL disconnect failed: {exc}")
-        return f"REAL disconnect failed: {exc}"
+        return False, f"REAL disconnect failed: {exc}"
+
+    if proc.returncode != 0:
+        detail = _netsh_failure_detail(proc)
+        msg = f"REAL disconnect failed: netsh exited {proc.returncode}"
+        if detail:
+            msg = f"{msg}: {detail}"
+        _log(msg)
+        return False, msg
+
+    # Strict post-check: the interface must still be listed AND must actually
+    # be admin-disabled / not connected. Never report success by absence.
+    adapters_after = _detect_adapters()
+    target = next((a for a in adapters_after if a["name"] == iface), None)
+    if target is None:
+        msg = f"REAL disconnect failed: interface '{iface}' missing after disable"
+        _log(msg)
+        return False, msg
+    if (target["admin_state"] != "disabled"
+            or target["connection_state"] == "connected"
+            or target["active"]):
+        msg = (f"REAL disconnect failed: interface '{iface}' still "
+               f"admin={target['admin_state']} state={target['connection_state']}")
+        _log(msg)
+        return False, msg
+
+    return True, f"REAL: interface '{iface}' disabled (opt-in)"
+
+
+def _real_reconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
+    """
+    Handle reconnect_computer.
+
+    Returns (ok, message). Mirrors _real_disconnect's strict validation:
+    netsh must exit 0 and the interface must be found and admin-enabled.
+    """
+    iface = payload.get("interface")
+
+    if not allow_real:
+        return True, (f"SIMULATED: would reconnect "
+                      f"({iface or 'default interface'}); no network change made")
+
+    if not iface:
+        return False, ("REAL reconnect refused: --allow-real-disconnect is set but "
+                       "no 'interface' was supplied")
+
+    # Verify interface exists before asking netsh to change it.
+    adapters = _detect_adapters()
+    if not any(a["name"] == iface for a in adapters):
+        msg = f"REAL reconnect failed: interface '{iface}' not found"
+        _log(msg)
+        return False, msg
+
+    try:
+        _log(f"REALLY enabling interface '{iface}' (opt-in)")
+        proc = subprocess.run(
+            ["netsh", "interface", "set", "interface", f"name={iface}", "admin=enabled"],
+            check=False, capture_output=True, text=True, timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        msg = (f"REAL reconnect failed: netsh timed out while enabling "
+               f"interface '{iface}'")
+        _log(msg)
+        return False, msg
+    except Exception as exc:
+        msg = f"REAL reconnect failed: {exc}"
+        _log(msg)
+        return False, msg
+
+    if proc.returncode != 0:
+        detail = _netsh_failure_detail(proc)
+        msg = f"REAL reconnect failed: netsh exited {proc.returncode}"
+        if detail:
+            msg = f"{msg}: {detail}"
+        _log(msg)
+        return False, msg
+
+    # Strict post-check: the interface must be listed and admin-enabled.
+    adapters_after = _detect_adapters()
+    target = next((a for a in adapters_after if a["name"] == iface), None)
+    if target is None:
+        msg = f"REAL reconnect failed: interface '{iface}' missing after enable"
+        _log(msg)
+        return False, msg
+    if target["admin_state"] != "enabled":
+        msg = (f"REAL reconnect failed: interface '{iface}' admin state is "
+               f"'{target['admin_state']}' after enable")
+        _log(msg)
+        return False, msg
+
+    return True, f"REAL: interface '{iface}' reconnected (opt-in)"
 
 
 def _is_within_root(path: Path, root: Path) -> bool:
@@ -150,15 +271,40 @@ def _is_within_root(path: Path, root: Path) -> bool:
         return False
 
 
+def _is_safe_snapshot_name(snapshot_name) -> bool:
+    """True if snapshot_name is a single safe basename.
+
+    Rejects anything that is not a plain file-name-safe string: no path
+    separators, no drive-letter/colon components, no traversal segments.
+    """
+    if not isinstance(snapshot_name, str):
+        return False
+    name = snapshot_name.replace("\\", "/")
+    if not name or name in (".", ".."):
+        return False
+    parts = [p for p in name.split("/") if p not in ("", ".")]
+    if len(parts) != 1 or parts[0] == "..":
+        return False
+    return not any(":" in p for p in parts)
+
+
 def process_command(cmd: dict, db_path: str, backups_root: str,
                     allow_real_disconnect: bool,
-                    restore_root: str = None) -> None:
+                    restore_root: str = None,
+                    failsafe_seconds: int = 0,
+                    failsafe_deadlines: dict = None) -> None:
     """Execute a single command and record its status/result.
 
     restore_root (from --restore-root) bounds where restore_snapshot may
     write: target_folder must resolve to a path inside it, otherwise the
     command is rejected as failed.
+
+    failsafe_seconds/failsafe_deadlines implement the optional poll-loop
+    auto-reconnect: a successful real disconnect arms one deadline keyed by
+    interface name, and a successful manual reconnect cancels it.
     """
+    if failsafe_deadlines is None:
+        failsafe_deadlines = {}
     cmd_id = cmd["id"]
     ctype = cmd["type"]
     payload = cmd["payload"]
@@ -190,7 +336,6 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
         elif ctype == "restore_snapshot":
             snapshot_name = payload["snapshot_name"]
             target_folder = payload["target_folder"]
-            payload_backup_root = payload.get("backup_root")
 
             # --- target_folder validation (path traversal guard) ---
             try:
@@ -215,8 +360,29 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                 _log(result)
                 return
 
-            backup_root = payload_backup_root or row["backup_root"] or backups_root
-            snapshot_dir = Path(backup_root) / snapshot_name
+            # Security: only the DB row's backup_root (or the worker's own
+            # backups_root) may be used; payload-supplied backup roots are
+            # ignored entirely.
+            backup_root = row["backup_root"] or backups_root
+            backup_root_resolved = Path(backup_root).resolve()
+
+            # Security: snapshot_name must be a single safe basename and the
+            # snapshot dir must resolve strictly inside the backup root.
+            if not _is_safe_snapshot_name(snapshot_name):
+                result = f"REJECTED: unsafe snapshot name: {snapshot_name}"
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            snapshot_dir = backup_root_resolved / snapshot_name
+            if not snapshot_dir.resolve().is_relative_to(backup_root_resolved):
+                result = (f"REJECTED: snapshot directory '{snapshot_dir}' is "
+                          f"outside the allowed backup root '{backup_root}'")
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+
             if not snapshot_dir.is_dir():
                 result = f"Snapshot folder not found: {snapshot_dir}"
                 state_store.update_command(db_path, cmd_id, "failed",
@@ -242,8 +408,14 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
             _log(result)
 
         elif ctype == "disconnect_computer":
-            result = _real_disconnect(payload, allow_real_disconnect)
-            state_store.update_command(db_path, cmd_id, "done",
+            ok, result = _real_disconnect(payload, allow_real_disconnect)
+            if allow_real_disconnect:
+                _publish_adapters()
+                iface = payload.get("interface")
+                if ok and failsafe_seconds > 0 and iface:
+                    failsafe_deadlines[iface] = time.monotonic() + failsafe_seconds
+            state_store.update_command(db_path, cmd_id,
+                                       "done" if ok else "failed",
                                        result_message=result)
             _log(result)
 
@@ -262,41 +434,15 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
 
         elif ctype == "reconnect_computer":
             iface = payload.get("interface")
-            if not allow_real_disconnect:
-                result = f"SIMULATED: would reconnect ({iface or 'default interface'}); no network change made"
-                state_store.update_command(db_path, cmd_id, "done",
-                                           result_message=result)
-                _log(result)
-                return
-            if not iface:
-                result = "REAL reconnect refused: --allow-real-disconnect is set but no 'interface' was supplied"
-                state_store.update_command(db_path, cmd_id, "failed",
-                                           result_message=result)
-                _log(result)
-                return
-            try:
-                _log(f"REALLY enabling interface '{iface}' (opt-in)")
-                subprocess.run(
-                    ["netsh", "interface", "set", "interface", f"name={iface}", "admin=enabled"],
-                    check=False, capture_output=True, text=True, timeout=15,
-                )
-                adapters_after = _detect_adapters()
-                now_connected = any(a["name"] == iface and a["connection_state"] == "connected"
-                                   for a in adapters_after)
-                if now_connected:
-                    result = f"REAL: interface '{iface}' reconnected (opt-in)"
-                    state_store.update_command(db_path, cmd_id, "done",
-                                               result_message=result)
-                else:
-                    result = f"REAL: interface '{iface}' reconnect requested but not yet connected"
-                    state_store.update_command(db_path, cmd_id, "failed",
-                                               result_message=result)
-                _log(result)
-            except Exception as exc:
-                result = f"REAL reconnect failed: {exc}"
-                state_store.update_command(db_path, cmd_id, "failed",
-                                           result_message=result)
-                _log(result)
+            ok, result = _real_reconnect(payload, allow_real_disconnect)
+            if allow_real_disconnect:
+                _publish_adapters()
+            if ok and iface:
+                failsafe_deadlines.pop(iface, None)
+            state_store.update_command(db_path, cmd_id,
+                                       "done" if ok else "failed",
+                                       result_message=result)
+            _log(result)
 
         else:
             result = f"Unknown command type: {ctype}"
@@ -309,6 +455,35 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
         state_store.update_command(db_path, cmd_id, "failed",
                                    result_message=result)
         _log(result)
+
+
+def _process_failsafe_reconnects(db_path: str, deadlines: dict,
+                                 allow_real_disconnect: bool) -> None:
+    """Fire any expired failsafe auto-reconnect deadlines exactly once.
+
+    The deadline is removed before the reconnect attempt so a failed
+    reconnect cannot cause a tight retry loop on subsequent poll ticks.
+    """
+    if not deadlines:
+        return
+
+    now = time.monotonic()
+    expired = [iface for iface, deadline in list(deadlines.items())
+               if now >= deadline]
+    for iface in expired:
+        deadlines.pop(iface, None)
+        payload = {"interface": iface, "reason": "failsafe_timeout"}
+        ok, message = _real_reconnect(payload, allow_real_disconnect)
+        _publish_adapters()
+
+        # Surface the automatic reconnect in the normal command/activity feed
+        # without any API or UI changes.
+        cmd_id = state_store.insert_command(db_path, "reconnect_computer", payload)
+        state_store.update_command(db_path, cmd_id,
+                                   "done" if ok else "failed",
+                                   result_message=message)
+        _log(f"Failsafe auto-reconnect {'succeeded' if ok else 'failed'} "
+             f"for '{iface}': {message}")
 
 
 def main() -> int:
@@ -331,7 +506,16 @@ def main() -> int:
                         help=f"If set, restore_snapshot target_folder must "
                              f"resolve to a path inside this root; commands "
                              f"targeting paths outside are rejected. (default: {RESTORE_TARGET})")
+    parser.add_argument("--failsafe-seconds", type=int,
+                        default=_default_failsafe_seconds(),
+                        help="Seconds after a successful real disconnect before "
+                             "the worker automatically reconnects the interface "
+                             "(0 disables). Default: CYBERGUARD_FAILSAFE_SECONDS "
+                             "env var or config.CONTAINMENT_FAILSAFE_SECONDS.")
     args = parser.parse_args()
+
+    if args.failsafe_seconds < 0:
+        parser.error("--failsafe-seconds must be >= 0")
 
     state_store.init_db(args.db)
 
@@ -358,6 +542,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
 
+    failsafe_deadlines = {}
     try:
         while running:
             cmds = state_store.list_pending_commands(args.db)
@@ -369,12 +554,19 @@ def main() -> int:
                     continue
                 process_command(cmd, args.db, args.backups_root,
                                 args.allow_real_disconnect,
-                                restore_root=args.restore_root)
+                                restore_root=args.restore_root,
+                                failsafe_seconds=args.failsafe_seconds,
+                                failsafe_deadlines=failsafe_deadlines)
+            _process_failsafe_reconnects(args.db, failsafe_deadlines,
+                                         args.allow_real_disconnect)
             if not cmds:
                 state_store.heartbeat(args.db, "command_worker", "idle")
             time.sleep(args.poll_interval)
     finally:
         state_store.heartbeat(args.db, "command_worker", "stopped")
+        if failsafe_deadlines:
+            pending = ", ".join(sorted(failsafe_deadlines))
+            _log(f"WARNING: failsafe auto-reconnect still pending for: {pending}")
         _log("Stopped")
 
     return 0
