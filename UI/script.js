@@ -6,7 +6,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   const POLL_MS = 3000, MONITOR_STALE_S = 15, WORKER_STALE_S = 30, BACKUP_SLACK_S = 60;
-  const state = {status: null, alerts: [], snapshots: [], commands: [], error: null};
+  const state = {status: null, alerts: [], snapshots: [], commands: [], adapters: [], error: null, canary_armed: false};
   const hashes = {};
   const seenAlerts = new Set();
   let busy = false, polling = false, modal = null;
@@ -69,6 +69,25 @@
       msg: 'No unusual file activity found.' + (s.last_backup ? ' Last backup: ' + fmt(s.last_backup) + '.' : ' No backup yet.'), warns};
   }
 
+  // ---------- top status bar (API connection, canary armed, refresh controls) ----------
+  function renderStatusBar() {
+    const s = state.status || {};
+    const apiUp = !state.error && !!s;
+    const sbApiPill = $('#sb-api-pill');
+    const sbApiState = $('#sb-api-state');
+    if (sbApiPill) sbApiPill.className = 'pill ' + (state.error ? 'red' : (apiUp ? 'green' : 'gray'));
+    if (sbApiState) sbApiState.textContent = state.error ? 'UNREACHABLE' : (apiUp ? 'CONNECTED' : 'CHECKING');
+    const armed = !!state.canary_armed;
+    const sbCanPill = $('#sb-canary-pill');
+    const sbCanState = $('#sb-canary-state');
+    if (sbCanPill) sbCanPill.className = 'pill ' + (armed ? 'red' : 'green');
+    if (sbCanState) sbCanState.textContent = armed ? 'ARMED' : (state.status ? 'NOT ARMED' : 'UNKNOWN');
+    const btnRefresh = $('#btn-refresh');
+    if (btnRefresh) btnRefresh.textContent = 'Refresh now';
+    const btnAuto = $('#btn-autorefresh');
+    if (btnAuto) btnAuto.textContent = polling ? 'Auto: ON' : 'Auto: OFF';
+  }
+
   // ---------- renderers ----------
   function renderStatus(vm) {
     const s = state.status || {};
@@ -100,9 +119,11 @@
         <div><dt>FILE CHANGES</dt><dd>${esc(a.event_count)} in ${esc(a.window_seconds)}s</dd></div>
         <div><dt>FILE TYPES TOUCHED</dt><dd>${esc(a.distinct_extensions)}</dd></div>
         <div><dt>DATA RANDOMNESS</dt><dd>${Number(a.avg_entropy).toFixed(1)} of 8</dd></div>
+        <div><dt>SOURCE</dt><dd>${esc(a.source || 'behavioral')}</dd></div>
       </dl>
       <div class="btn-row">
         <button class="btn secondary" data-act="dismiss" data-id="${a.id}">This is a false alarm</button>
+        <button class="btn secondary" data-act="resolve" data-id="${a.id}">Mark resolved</button>
         <button class="btn primary" data-act="recover" data-id="${a.id}">Recover files</button>
         <button class="btn danger" data-act="disconnect" data-id="${a.id}">Disconnect computer</button>
       </div></article>`;
@@ -114,7 +135,7 @@
     const past = state.alerts.filter(a => a.status !== 'active');
     $('#alert-history').innerHTML = past.length ? past.map(a => {
       const [t, c] = alertTag(a.status);
-      return `<li><span>Unusual file activity in ${esc(a.folder)} (${esc(a.event_count)} file changes)</span><span class="when">${esc(fmt(a.detected_at))} <em class="badge ${c}">${t}</em></span></li>`;
+      return `<li><span>Unusual file activity in ${esc(a.folder)} (${esc(a.event_count)} file changes) · Source: ${esc(a.source || 'behavioral')}</span><span class="when">${esc(fmt(a.detected_at))} <em class="badge ${c}">${t}</em></span></li>`;
     }).join('') : '<li><span class="muted-text">No alert history yet.</span></li>';
   }
 
@@ -165,6 +186,42 @@
       : '<li><span class="muted-text">No activity yet.</span></li>';
   }
 
+  function renderCommands() {
+    const cmds = state.commands || [];
+    $('#cmd-list').innerHTML = cmds.length ? cmds.map(c => {
+      const [t, k] = PILL[c.status] || [c.status, 'gray'];
+      const simulated = String(c.result_message || '').startsWith('SIMULATED');
+      const label = (CMD[c.type] || c.type) + (simulated ? ' (simulated)' : '');
+      return `<li>
+        <span><strong>${esc(label)}</strong><br><span class="muted-text">${esc(c.result_message || '')}</span></span>
+        <span class="when">${esc(fmt(c.created_at))} <em class="pill ${k}">${esc(t)}</em></span>
+      </li>`;
+    }).join('')
+      : '<li class="empty">No commands yet.</li>';
+  }
+
+  function renderAdapters() {
+    const list = $('#adapter-list');
+    const adapters = state.adapters || [];
+    const sel = $('#adapter-select');
+    if (sel) {
+      sel.innerHTML = adapters.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+    }
+    if (state.adaptersError) {
+      if (list) list.innerHTML = `<li class="empty">${esc(state.adaptersError)}</li>`;
+      return;
+    }
+    if (list) list.innerHTML = adapters.length ? adapters.map(a => `
+      <li class="backup">
+        <span class="ico" aria-hidden="true">⇢</span>
+        <div class="info"><strong>${esc(a.name)}</strong>
+          <small>Admin: ${esc(a.admin_state)} · Connection: ${esc(a.connection_state)} · Active: ${a.active ? 'yes' : 'no'}</small>
+        </div>
+        <span class="badge ${a.active ? 'green' : 'gray'}">${esc(a.active ? 'connected' : 'disconnected')}</span>
+      </li>`).join('')
+      : '<li class="empty">No adapter state available.</li>';
+  }
+
   // Re-render a section only when ITS data changed; one failing section never stops the others.
   function section(name, data, fn) {
     const h = JSON.stringify(data);
@@ -185,9 +242,12 @@
 
   function renderAll() {
     const vm = computeStatus(), s = state.status || {};
+    renderStatusBar();
     section('status', {vm, last: s.last_backup, active: s.active_alerts}, () => renderStatus(vm));
     section('alerts', state.alerts, renderAlerts);
     section('backups', [state.snapshots, s.last_backup, s.total_snapshots], renderBackups);
+    section('adapters', [state.adapters, state.adaptersError], renderAdapters);
+    section('cmds', state.commands, renderCommands);
     section('notifs', state.commands, renderNotifications);
     section('recent', [state.alerts, state.snapshots, state.commands], renderRecent);
     try { updateLive(); } catch (e) { console.error('updateLive', e); }
@@ -289,6 +349,11 @@
         openModal({title: 'Mark as a false alarm?', body: '<p>The alert will be closed. No files or computers are changed.</p>',
           confirm: 'Mark as false alarm', onConfirm: () => runCommand('dismiss_alert', {alert_id: id})});
         break;
+      case 'resolve':
+        if (!alert) return;
+        openModal({title: 'Mark this alert resolved?', body: '<p>The alert will be marked resolved.</p>',
+          confirm: 'Mark resolved', onConfirm: () => runCommand('resolve_alert', {alert_id: id})});
+        break;
       case 'recover': {
         if (!alert) return;
         const t = Date.parse(alert.detected_at);   // newest backup that is not suspect and predates the alert
@@ -315,6 +380,25 @@
     if (b && !busy) onAction(b);
   });
 
+  $('#btn-refresh').addEventListener('click', () => poll());
+  $('#btn-autorefresh').addEventListener('click', () => { polling = !polling; renderStatusBar(); });
+  $('#btn-disconnect').addEventListener('click', () => openModal({
+    title: 'Disconnect this computer?',
+    danger: true,
+    body: '<p>This asks the system to cut the computer off from the network. Unless real disconnection was enabled by an administrator, this is only simulated and the result will say so.</p>',
+    confirm: 'Disconnect',
+    onConfirm: () => {
+      const sel = $('#adapter-select');
+      const iface = (sel && sel.value) || (state.adapters[0] && state.adapters[0].name) || '';
+      runCommand('disconnect_computer', {reason: 'dashboard', interface: iface});
+    },
+  }));
+  $('#btn-reconnect').addEventListener('click', () => {
+    const sel = $('#adapter-select');
+    const iface = (sel && sel.value) || (state.adapters[0] && state.adapters[0].name) || '';
+    runCommand('reconnect_computer', {interface: iface, reason: 'dashboard'});
+  });
+
   // ---------- polling ----------
   function checkNewAlerts() {
     state.alerts.filter(a => a.status === 'active' && !seenAlerts.has(a.id)).forEach(a => {
@@ -327,12 +411,14 @@
     if (polling) return;   // never overlap requests
     polling = true;
     try {
-      const [st, al, sn, cm] = await Promise.allSettled([
-        api('/api/status'), api('/api/alerts?limit=50'), api('/api/snapshots?limit=50'), api('/api/commands?limit=50')]);
-      if (st.status === 'rejected') state.error = st.reason.message; else { state.error = null; state.status = st.value; }
+      const [st, al, sn, cm, ad] = await Promise.allSettled([
+        api('/api/status'), api('/api/alerts?limit=50'), api('/api/snapshots?limit=50'), api('/api/commands?limit=50'), api('/api/adapters')]);
+      if (st.status === 'rejected') state.error = st.reason.message; else { state.error = null; state.status = st.value; if (st.value && typeof st.value.canary_armed !== 'undefined') state.canary_armed = !!st.value.canary_armed; }
       if (al.status === 'fulfilled') state.alerts = al.value.alerts || [];
       if (sn.status === 'fulfilled') state.snapshots = sn.value.snapshots || [];
       if (cm.status === 'fulfilled') state.commands = cm.value.commands || [];
+      if (ad.status === 'fulfilled') { state.adapters = ad.value.adapters || []; state.adaptersError = null; }
+      else { state.adapters = []; state.adaptersError = (ad.reason && ad.reason.message) || 'Failed to read adapter state'; }
       renderAll();
       checkNewAlerts();
     } catch (e) { console.error('poll failed', e); }
@@ -340,7 +426,7 @@
   }
 
   // ---------- navigation ----------
-  const VIEWS = ['home', 'alerts', 'backups', 'notifications'];
+  const VIEWS = ['home', 'alerts', 'backups', 'notifications', 'network', 'commands'];
   function show(v) {
     if (!VIEWS.includes(v)) v = 'home';
     $$('.view').forEach(x => { x.hidden = x.id !== 'view-' + v; });

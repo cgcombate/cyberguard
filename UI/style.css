@@ -107,3 +107,12 @@ dt{font-size:11px;letter-spacing:.05em;color:var(--muted)}dd{font-weight:700;fon
 body.busy [data-act]{pointer-events:none;opacity:.55}
 
 @media(max-width:600px){.tiles{grid-template-columns:1fr}.modal-foot{flex-direction:column-reverse}}
+
+/* ===== pywebview UI task: top status bar (API / canary / refresh) ===== */
+.status-bar{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 18px;margin-bottom:22px;box-shadow:0 4px 14px rgba(28,43,38,.08)}
+.status-bar-item{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--text)}
+.status-bar-spacer{flex:1}
+.status-bar .btn{margin:0}
+
+/* ===== pywebview UI task: network containment view ===== */
+#view-network .backups{margin-bottom:0}

@@ -17,10 +17,26 @@
     <li><a href="#alerts" data-view="alerts">Alerts</a></li>
     <li><a href="#backups" data-view="backups">Backups</a></li>
     <li><a href="#notifications" data-view="notifications">Notifications</a></li>
+    <li><a href="#network" data-view="network">Network</a></li>
+    <li><a href="#commands" data-view="commands">Commands</a></li>
   </ul></nav>
-</header>
+  </header>
 
-<main id="app-main">
+  <div id="status-bar" class="status-bar">
+    <div class="status-bar-item">
+      <span class="pill gray" id="sb-api-pill">API</span>
+      <span id="sb-api-state">CHECKING</span>
+    </div>
+    <div class="status-bar-item">
+      <span class="pill gray" id="sb-canary-pill">CANARY</span>
+      <span id="sb-canary-state">UNKNOWN</span>
+    </div>
+    <div class="status-bar-spacer"></div>
+    <button class="btn small" id="btn-refresh" type="button">Refresh now</button>
+    <button class="btn small" id="btn-autorefresh" type="button">Auto: ON</button>
+  </div>
+
+  <main id="app-main">
 <section id="view-home" class="view">
   <h1>Good day, Sky's Blooms</h1>
   <p class="lead">Here is how things stand right now.</p>
@@ -56,6 +72,26 @@
   </div>
   <h3 class="section-label">SAVED COPIES OF YOUR FILES</h3>
   <ul class="backups" id="backup-list"></ul>
+</section>
+
+<section id="view-network" class="view" hidden>
+  <h1>Network Containment</h1>
+  <p class="lead">Current adapter state and containment controls.</p>
+  <ul class="backups" id="adapter-list"><li class="empty">Checking adapters…</li></ul>
+  <div class="btn-row" style="margin-top:18px">
+    <button class="btn danger" id="btn-disconnect" type="button">Disconnect computer</button>
+    <button class="btn primary" id="btn-reconnect" type="button">Reconnect computer</button>
+  </div>
+  <div class="modal-fields" style="margin-top:18px">
+    <label for="adapter-select">Interface</label>
+    <select id="adapter-select"></select>
+  </div>
+</section>
+
+<section id="view-commands" class="view" hidden>
+  <h1>Command History</h1>
+  <p class="lead">Queued, running, completed and failed actions sent through the command service.</p>
+  <ul class="activity" id="cmd-list"><li class="empty">No commands yet.</li></ul>
 </section>
 
 <section id="view-notifications" class="view" hidden>
