@@ -25,6 +25,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import webbrowser
@@ -442,6 +443,10 @@ def main():
         help="Arm canary decoy files in the watched folder and alert "
              "immediately on tampering (also CG_ENABLE_CANARY=1)"
     )
+    parser.add_argument(
+        "--browser", "--no-window", dest="browser", action="store_true", default=False,
+        help="Open the dashboard in the default browser instead of a native window"
+    )
     args = parser.parse_args()
 
     CANARY_ENABLED = (
@@ -463,6 +468,7 @@ def main():
     if CANARY_ENABLED:
         print("Canary tripwire:  enabled")
     print(f"Demo mode:        {args.demo}")
+    print(f"Dashboard:        {'browser' if args.browser else 'native window'}")
     print("=" * 60)
 
     # ---- Python version check (non-blocking warning only) ----
@@ -560,27 +566,52 @@ def main():
         return 1
     print("[launcher] API is ready (GET /api/status -> 200).")
 
-    # Open dashboard browser.
     dashboard_url = f"http://127.0.0.1:{API_PORT}/"
-    print(f"[launcher] Opening dashboard: {dashboard_url}")
-    try:
-        webbrowser.open(dashboard_url)
-    except Exception as exc:
-        print(f"[launcher] Could not open browser: {exc}")
+    window = None
+    webview = None
+    if not args.browser:
+        try:
+            import webview as _webview
+            webview = _webview
+            window = webview.create_window(
+                "CyberGuard SME", dashboard_url,
+                width=1280, height=840, min_size=(960, 640))
+            print(f"[launcher] Opening dashboard window: {dashboard_url}")
+        except Exception as exc:
+            print(f"[launcher] Could not start dashboard window ({exc}); using browser instead.")
+            window = None
+            webview = None
 
-    print("\n[launcher] All components running. Supervising...")
-    print("[launcher] Press Ctrl+C to stop everything.\n")
+    if window is None:
+        print(f"[launcher] Opening dashboard: {dashboard_url}")
+        try:
+            webbrowser.open(dashboard_url)
+        except Exception as exc:
+            print(f"[launcher] Could not open browser: {exc}")
 
-    # ---- Supervision loop ----
-    def handle_signal(signum, frame):
+    stop_flag = Path(os.environ.get("CG_STOP_FLAG", str(BASE_DIR / "stop.flag")))
+
+    def destroy_window():
+        if window is not None:
+            try:
+                window.destroy()
+            except Exception:
+                pass
+
+    def request_shutdown():
         global shutting_down
+        if shutting_down:
+            return
         shutting_down = True
-        raise KeyboardInterrupt
+        destroy_window()
 
-    signal.signal(signal.SIGINT, handle_signal)
-    signal.signal(signal.SIGTERM, handle_signal)
+    def on_window_closed():
+        request_shutdown()
 
-    try:
+    if window is not None:
+        window.events.closed += on_window_closed
+
+    def supervision_loop():
         while not shutting_down:
             print_status()
             time.sleep(1)
@@ -598,9 +629,43 @@ def main():
                     print_status(force_newline=True)
                     if not restart_component(name):
                         print(f"[launcher] {name} will not be restarted.")
+
+            if stop_flag.exists():
+                print("\n[launcher] Stop flag found; shutting down.")
+                request_shutdown()
+                break
+
+    def handle_signal(signum, frame):
+        request_shutdown()
+
+    signal.signal(signal.SIGINT, handle_signal)
+    signal.signal(signal.SIGTERM, handle_signal)
+
+    supervisor = threading.Thread(target=supervision_loop, name="supervisor", daemon=True)
+    supervisor.start()
+    print("\n[launcher] All components running. Supervising...")
+    print("[launcher] Press Ctrl+C, use a stop flag, or close the window to stop everything.\n")
+
+    try:
+        if window is not None:
+            try:
+                webview.start()
+            except Exception as exc:
+                print(f"\n[launcher] Dashboard window failed ({exc}); opening browser instead.")
+                try:
+                    webbrowser.open(dashboard_url)
+                except Exception as exc2:
+                    print(f"[launcher] Could not open browser: {exc2}")
+                while not shutting_down:
+                    time.sleep(0.5)
+        else:
+            while not shutting_down:
+                time.sleep(0.5)
     except KeyboardInterrupt:
         pass
     finally:
+        request_shutdown()
+        supervisor.join(timeout=3)
         stop_all()
         print("[launcher] All components stopped. Goodbye.")
 
