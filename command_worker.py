@@ -23,6 +23,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -67,7 +68,7 @@ def _detect_adapters() -> list:
     try:
         result = subprocess.run(
             ["netsh", "interface", "show", "interface"],
-            check=False, capture_output=True, text=True, timeout=15,
+            check=False, capture_output=True, text=True, timeout=10,
         )
         lines = result.stdout.splitlines()
         for line in lines:
@@ -86,6 +87,9 @@ def _detect_adapters() -> list:
                     "connection_state": conn_state.lower(),
                     "active": conn_state.lower() == "connected",
                 })
+    except subprocess.TimeoutExpired:
+        _log("netsh adapter detection timed out")
+        return []
     except Exception as exc:
         _log(f"Failed to detect adapters: {exc}")
     return adapters
@@ -95,8 +99,24 @@ def _publish_adapters() -> None:
     """Write detected adapters to a JSON file for the API to serve."""
     adapters = _detect_adapters()
     try:
-        with open(ADAPTERS_FILE, "w") as f:
-            json.dump(adapters, f)
+        adapters_path = Path(ADAPTERS_FILE)
+        if adapters_path.is_symlink():
+            _log(f"Refusing to publish adapters: {ADAPTERS_FILE} is a symlink")
+            return
+        adapters_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(adapters_path.parent), prefix=".adapters_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w") as f:
+                json.dump(adapters, f)
+            os.chmod(tmp_name, 0o644)
+            os.replace(tmp_name, ADAPTERS_FILE)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
     except Exception as exc:
         _log(f"Failed to publish adapters: {exc}")
 
@@ -141,8 +161,12 @@ def _real_disconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
         _log(f"REALLY disabling interface '{iface}' (opt-in, dangerous)")
         proc = subprocess.run(
             ["netsh", "interface", "set", "interface", f"name={iface}", "admin=disabled"],
-            check=False, capture_output=True, text=True, timeout=15,
+            check=False, capture_output=True, text=True, timeout=10,
         )
+    except subprocess.TimeoutExpired:
+        _log(f"REAL disconnect timed out while disabling interface '{iface}'")
+        return False, (f"REAL disconnect failed: netsh timed out while disabling "
+                       f"interface '{iface}'")
     except Exception as exc:
         _log(f"REAL disconnect failed: {exc}")
         return False, f"REAL disconnect failed: {exc}"
@@ -202,8 +226,13 @@ def _real_reconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
         _log(f"REALLY enabling interface '{iface}' (opt-in)")
         proc = subprocess.run(
             ["netsh", "interface", "set", "interface", f"name={iface}", "admin=enabled"],
-            check=False, capture_output=True, text=True, timeout=15,
+            check=False, capture_output=True, text=True, timeout=10,
         )
+    except subprocess.TimeoutExpired:
+        msg = (f"REAL reconnect failed: netsh timed out while enabling "
+               f"interface '{iface}'")
+        _log(msg)
+        return False, msg
     except Exception as exc:
         msg = f"REAL reconnect failed: {exc}"
         _log(msg)
@@ -240,6 +269,23 @@ def _is_within_root(path: Path, root: Path) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _is_safe_snapshot_name(snapshot_name) -> bool:
+    """True if snapshot_name is a single safe basename.
+
+    Rejects anything that is not a plain file-name-safe string: no path
+    separators, no drive-letter/colon components, no traversal segments.
+    """
+    if not isinstance(snapshot_name, str):
+        return False
+    name = snapshot_name.replace("\\", "/")
+    if not name or name in (".", ".."):
+        return False
+    parts = [p for p in name.split("/") if p not in ("", ".")]
+    if len(parts) != 1 or parts[0] == "..":
+        return False
+    return not any(":" in p for p in parts)
 
 
 def process_command(cmd: dict, db_path: str, backups_root: str,
@@ -290,7 +336,6 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
         elif ctype == "restore_snapshot":
             snapshot_name = payload["snapshot_name"]
             target_folder = payload["target_folder"]
-            payload_backup_root = payload.get("backup_root")
 
             # --- target_folder validation (path traversal guard) ---
             try:
@@ -315,8 +360,29 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                 _log(result)
                 return
 
-            backup_root = payload_backup_root or row["backup_root"] or backups_root
-            snapshot_dir = Path(backup_root) / snapshot_name
+            # Security: only the DB row's backup_root (or the worker's own
+            # backups_root) may be used; payload-supplied backup roots are
+            # ignored entirely.
+            backup_root = row["backup_root"] or backups_root
+            backup_root_resolved = Path(backup_root).resolve()
+
+            # Security: snapshot_name must be a single safe basename and the
+            # snapshot dir must resolve strictly inside the backup root.
+            if not _is_safe_snapshot_name(snapshot_name):
+                result = f"REJECTED: unsafe snapshot name: {snapshot_name}"
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            snapshot_dir = backup_root_resolved / snapshot_name
+            if not snapshot_dir.resolve().is_relative_to(backup_root_resolved):
+                result = (f"REJECTED: snapshot directory '{snapshot_dir}' is "
+                          f"outside the allowed backup root '{backup_root}'")
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+
             if not snapshot_dir.is_dir():
                 result = f"Snapshot folder not found: {snapshot_dir}"
                 state_store.update_command(db_path, cmd_id, "failed",

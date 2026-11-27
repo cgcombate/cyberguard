@@ -25,12 +25,14 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 # Ensure the script's directory is on sys.path so `state_store` resolves
 # when launched from another working directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import state_store  # noqa: E402
+
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 
 # Import shared config so the backup interval served by /api/status is
@@ -38,6 +40,7 @@ from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 from config import BACKUP_INTERVAL_MINUTES as CONFIG_BACKUP_INTERVAL, DATABASE_PATH as CONFIG_DATABASE_PATH  # noqa: E402
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
 DB_PATH = CONFIG_DATABASE_PATH
 HOST = "127.0.0.1"
@@ -53,6 +56,51 @@ BACKUP_INTERVAL_MINUTES = CONFIG_BACKUP_INTERVAL
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "UI")
 
 ADAPTERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adapters.json")
+
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
+SAFE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+
+
+@app.before_request
+def _host_origin_guard():
+    """Reject requests whose Host header (and mutating requests' Origin
+    header) fall outside the loopback allowlist."""
+    host_header = request.host or ""
+    hostname = None
+    try:
+        host_parts = urlsplit(f"//{host_header}")
+        hostname = host_parts.hostname
+        host_netloc = host_parts.netloc
+    except Exception:
+        return jsonify({"error": "Forbidden host"}), 403
+    if not hostname or "@" in host_netloc or hostname not in ALLOWED_HOSTS:
+        return jsonify({"error": "Forbidden host"}), 403
+
+    if request.method in SAFE_METHODS:
+        origin = request.headers.get("Origin")
+        if origin is not None:
+            try:
+                origin_parts = urlsplit(origin)
+                origin_hostname = origin_parts.hostname
+            except Exception:
+                return jsonify({"error": "Forbidden origin"}), 403
+            if not origin_hostname or origin_hostname not in ALLOWED_HOSTS:
+                return jsonify({"error": "Forbidden origin"}), 403
+    return None
+
+
+@app.after_request
+def _security_headers(resp):
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
+@app.errorhandler(413)
+def _request_too_large(_err):
+    return jsonify({"error": "Request body too large"}), 413
 
 
 def _row_dict(row):
@@ -75,25 +123,47 @@ def status():
     })
 
 
+def _clamp_limit(raw, default_value: int) -> int:
+    """Clamp ?limit= to 1..500; fall back to the default when non-integer."""
+    limit = default_value
+    if raw is not None:
+        try:
+            parsed = int(str(raw))
+        except (TypeError, ValueError):
+            parsed = default_value
+        limit = min(500, max(1, parsed))
+    return limit
+
+
 @app.get("/api/alerts")
 def alerts():
-    limit = request.args.get("limit", default=100, type=int)
+    limit = _clamp_limit(request.args.get("limit"), 100)
     return jsonify({"alerts": state_store.get_alerts(DB_PATH, limit=limit)})
 
 
 @app.get("/api/snapshots")
 def snapshots():
-    limit = request.args.get("limit", default=100, type=int)
+    limit = _clamp_limit(request.args.get("limit"), 100)
     return jsonify({"snapshots": state_store.get_snapshots(DB_PATH, limit=limit)})
+
+
+COMMAND_TYPES = {"dismiss_alert", "resolve_alert", "restore_snapshot",
+                 "disconnect_computer", "reconnect_computer"}
 
 
 @app.post("/api/commands")
 def create_command():
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
     ctype = data.get("type")
-    if not ctype:
-        return jsonify({"error": "missing 'type'"}), 400
-    payload = data.get("payload", {})
+    if not isinstance(ctype, str) or ctype not in COMMAND_TYPES:
+        return jsonify({"error": "Invalid command type"}), 400
+    payload = data.get("payload")
+    if payload is None:
+        payload = {}
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Invalid command payload"}), 400
     cmd_id = state_store.insert_command(DB_PATH, ctype, payload)
     return jsonify({"id": cmd_id, "status": "pending"}), 201
 
@@ -109,7 +179,7 @@ def get_command(cmd_id):
 @app.get("/api/commands")
 def list_commands():
     """List all commands newest first (for the dashboard activity feed)."""
-    limit = request.args.get("limit", default=50, type=int)
+    limit = _clamp_limit(request.args.get("limit"), 50)
     return jsonify({"commands": state_store.list_commands(DB_PATH, limit=limit)})
 
 
@@ -122,8 +192,9 @@ def get_adapters():
         return jsonify({"adapters": adapters})
     except FileNotFoundError:
         return jsonify({"adapters": []})
-    except Exception as exc:
-        return jsonify({"error": str(exc)}), 500
+    except Exception:
+        app.logger.exception("Failed to read adapter state")
+        return jsonify({"error": "Failed to read adapter state"}), 500
 
 
 # --- Dashboard UI (same origin as the API; no CORS needed) ----------------
