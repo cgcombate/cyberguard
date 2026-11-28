@@ -567,6 +567,13 @@ def main():
         return 1
     print("[launcher] API is ready (GET /api/status -> 200).")
 
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("CyberGuard.SME.Desktop")
+        except Exception:
+            pass
+
     dashboard_url = f"http://127.0.0.1:{API_PORT}/"
     icon_path = BASE_DIR / "assets" / "cyberguard.ico"
     window = None
