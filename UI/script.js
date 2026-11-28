@@ -2499,6 +2499,7 @@
     };
 
     document.body.classList.add('modal-open');
+    document.documentElement.classList.add('modal-open');
     backdrop.hidden = false;
     cancelBtn.focus();
   }
@@ -2516,6 +2517,7 @@
 
     backdrop.hidden = true;
     document.body.classList.remove('modal-open');
+    document.documentElement.classList.remove('modal-open');
     modalContext = null;
 
     if (restoreFocus && lastFocusedElement && lastFocusedElement.isConnected) {

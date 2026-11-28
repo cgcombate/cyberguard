@@ -27,12 +27,16 @@ body {
   font-size: var(--cg-text-body);
   line-height: 1.5;
   overscroll-behavior: none;
-  overflow-x: hidden;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
 }
 
 body.modal-open {
+  overflow: hidden;
+}
+
+html.modal-open {
   overflow: hidden;
 }
 
