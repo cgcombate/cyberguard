@@ -482,3 +482,102 @@ def get_ui_settings(db_path, default_interval=5):
         "default_restore_target": default_restore_target,
         "custom_restore_folder": custom_restore_folder,
     }
+
+from datetime import datetime, timezone, timedelta
+
+def _iso_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def _parse_iso(s):
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(str(s).replace("Z","+00:00"))
+    except Exception:
+        return None
+
+def get_protection_state(db_path):
+    """Return protection pause state with atomic auto-resume."""
+    def _do(conn):
+        # read
+        rows = {r["key"]: r["value"] for r in conn.execute(
+            "SELECT key, value FROM settings WHERE key IN ('protection_paused','protection_paused_until','protection_pause_reason')"
+        ).fetchall()}
+        paused = rows.get("protection_paused") == "1"
+        until_raw = rows.get("protection_paused_until")
+        until = until_raw if until_raw else None
+        reason = rows.get("protection_pause_reason") or ""
+        # auto-resume check
+        transitioned = False
+        if paused and until:
+            dt = _parse_iso(until)
+            if dt is not None and datetime.now(timezone.utc) >= dt:
+                # atomic clear
+                conn.execute(
+                    "INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                    ("protection_paused", "0", _now()),
+                )
+                conn.execute(
+                    "INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                    ("protection_paused_until", "", _now()),
+                )
+                transitioned = True
+                paused = False
+                until = None
+        return paused, until, reason, transitioned
+    paused, until, reason, transitioned = _execute(db_path, _do)
+    if transitioned:
+        # write audit entry (completed, not pending)
+        try:
+            _execute(db_path, lambda conn: conn.execute(
+                "INSERT INTO commands (type, payload, status, created_at, completed_at, result_message) "
+                "VALUES (?,?,?,?,?,?)",
+                ("protection_auto_resumed", json.dumps({}), "completed", _now(), _now(),
+                 "Protection auto-resumed after timed pause expired."),
+            ))
+        except Exception:
+            pass
+    return {"paused": bool(paused), "paused_until": until, "reason": reason}
+
+def set_protection_state(db_path, paused, minutes=None, reason=""):
+    """Set pause state. Returns (state_dict, changed_bool, event_type)."""
+    # determine paused_until
+    until = None
+    if paused and minutes in (15, 60):
+        until = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    # read current
+    cur = get_protection_state(db_path)
+    # idempotency: if same state, no change
+    same = (cur["paused"] == bool(paused)) and (cur["paused_until"] == until) and (cur["reason"] == (reason or ""))
+    if same:
+        return get_protection_state(db_path), False, None
+    # write
+    _execute(db_path, lambda conn: conn.execute(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+        ("protection_paused", "1" if paused else "0", _now()),
+    ))
+    _execute(db_path, lambda conn: conn.execute(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+        ("protection_paused_until", until or "", _now()),
+    ))
+    _execute(db_path, lambda conn: conn.execute(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+        ("protection_pause_reason", reason or "", _now()),
+    ))
+    # audit log
+    event = "protection_paused" if paused else "protection_resumed"
+    msg = "Protection paused." if paused else "Protection resumed."
+    try:
+        _execute(db_path, lambda conn: conn.execute(
+            "INSERT INTO commands (type, payload, status, created_at, completed_at, result_message) "
+            "VALUES (?,?,?,?,?,?)",
+            (event, json.dumps({"minutes": minutes, "reason": reason}), "completed", _now(), _now(), msg),
+        ))
+    except Exception:
+        pass
+    return get_protection_state(db_path), True, event

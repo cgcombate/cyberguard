@@ -537,6 +537,13 @@ def main():
         else:
             print("[launcher] Baseline check passed — no attack artifacts detected.")
 
+    # Fail-safe: always boot into protected mode (clear stale pause flag).
+    try:
+        import state_store as _ss
+        _ss.set_protection_state(DATABASE_PATH, False, minutes=None, reason="boot reset")
+    except Exception:
+        pass
+
     # ---- Start components in order: api, worker, monitor, backup ----
     for comp in COMPONENTS:
         if not comp["auto"]:

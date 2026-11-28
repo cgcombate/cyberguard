@@ -286,6 +286,40 @@ def snapshots():
     limit = _clamp_limit(request.args.get("limit"), 100)
     return jsonify({"snapshots": state_store.get_snapshots(DB_PATH, limit=limit)})
 
+@app.get("/api/protection")
+def get_protection():
+    return jsonify(state_store.get_protection_state(DB_PATH))
+
+
+@app.post("/api/protection/pause")
+def pause_protection():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    minutes = data.get("minutes", None)
+    if minutes is not None:
+        if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes not in (15, 60):
+            return jsonify({"error": "minutes must be 15, 60, or null"}), 400
+    reason = data.get("reason", "")
+    if reason is not None and not isinstance(reason, str):
+        return jsonify({"error": "reason must be a string"}), 400
+    state, changed, _ = state_store.set_protection_state(DB_PATH, True, minutes=minutes, reason=reason or "")
+    return jsonify(state)
+
+
+@app.post("/api/protection/resume")
+def resume_protection():
+    data = request.get_json(silent=True)
+    if data is not None and not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    reason = ""
+    if isinstance(data, dict):
+        reason = data.get("reason", "") or ""
+        if not isinstance(reason, str):
+            return jsonify({"error": "reason must be a string"}), 400
+    state, changed, _ = state_store.set_protection_state(DB_PATH, False, minutes=None, reason=reason)
+    return jsonify(state)
+
 
 COMMAND_TYPES = {"dismiss_alert", "resolve_alert", "restore_snapshot",
                  "delete_snapshot", "disconnect_computer", "reconnect_computer"}

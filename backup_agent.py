@@ -479,6 +479,13 @@ def main():
         while True:
             run_count += 1
             if args.db and state_store is not None:
+                try:
+                    if state_store.get_protection_state(args.db).get("paused"):
+                        print(f"[{_console_ts()}] Protection paused - skipping backup run.")
+                        time.sleep(2.0)
+                        continue
+                except Exception:
+                    pass
                 state_store.heartbeat(args.db, "backup_agent", "running")
             print(f"[{_console_ts()}] Starting backup run #{run_count}...")
             prev_index, copied, bytes_copied, duration = run_backup_cycle(

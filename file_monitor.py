@@ -373,6 +373,7 @@ class WatchedFolderHandler(FileSystemEventHandler):
         self.alert_writer = alert_writer
         self.enable_canary = enable_canary
         self.canary_debounce_seconds = float(canary_debounce_seconds)
+        self._paused = threading.Event()
         # normalized canary path -> time.monotonic() of the last alert for it.
         # Per-path so two different canaries can each alert inside the window.
         self._canary_last_alert = {}
@@ -461,17 +462,36 @@ class WatchedFolderHandler(FileSystemEventHandler):
             "reason": "canary_tripwire",
         }, force=True)
 
+    def set_paused(self, paused):
+        if paused:
+            self._paused.set()
+        else:
+            if self._paused.is_set():
+                try:
+                    self.tracker.recent_events.clear()
+                    self.tracker.created.clear()
+                    self.tracker._created_order.clear()
+                except Exception:
+                    pass
+            self._paused.clear()
+
     def on_created(self, event):
+        if self._paused.is_set():
+            return
         if event.is_directory:
             return
         self._handle("created", event.src_path)
 
     def on_modified(self, event):
+        if self._paused.is_set():
+            return
         if event.is_directory:
             return
         self._handle("modified", event.src_path)
 
     def on_moved(self, event):
+        if self._paused.is_set():
+            return
         if event.is_directory:
             return
         # A "moved" event with a changed extension often means a rename,
@@ -509,6 +529,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
             ext, entropy, event_kind="renamed", path=event.dest_path))
 
     def on_deleted(self, event):
+        if self._paused.is_set():
+            return
         if event.is_directory:
             return
         self.logger.log("deleted", event.src_path)
@@ -518,6 +540,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
             self._canary_tripwire("deleted", event.src_path)
 
     def _handle(self, event_type: str, path: str):
+        if self._paused.is_set():
+            return
         sample = read_sample(path)
         entropy = calculate_entropy(sample) if sample else None
         self.logger.log(event_type, path, entropy)
@@ -736,6 +760,11 @@ def main():
         while True:
             time.sleep(1)
             if args.db and state_store is not None:
+                try:
+                    _st = state_store.get_protection_state(args.db)
+                    handler.set_paused(bool(_st.get("paused")))
+                except Exception:
+                    pass
                 now_ts = time.time()
                 if now_ts - last_heartbeat >= heartbeat_interval:
                     state_store.heartbeat(args.db, "file_monitor", "monitoring")
