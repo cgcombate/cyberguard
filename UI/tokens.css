@@ -1,58 +1,150 @@
-:root{
-  --cg-header:#103d34;
-  --cg-primary:#1d6654;
-  --cg-surface:#f5f6f1;
-  --cg-surface-raised:#fff;
-  --cg-surface-sunken:#ecede7;
-  --cg-ink-1:#1c2b26;
-  --cg-ink-2:#5b6f65;
-  --cg-ink-3:#526065;
-  --cg-border:#dce1d8;
-  --cg-line:var(--cg-border);
-  --cg-line-strong:#87978e;
-  --cg-success:#29945f;
-  --cg-success-ink:#146c43;
-  --cg-success-bg:#dff3e8;
-  --cg-danger:#b9382d;
-  --cg-danger-ink:#9c2a20;
-  --cg-danger-border:#eab4aa;
-  --cg-danger-bg:#fbe6e3;
-  --cg-warning:#e89a2c;
-  --cg-warning-ink:#8a5500;
-  --cg-warning-bg:#fff0dc;
-  --cg-info:#3f7fc8;
-  --cg-info-ink:#2b5f9e;
-  --cg-info-bg:#e5edf7;
-  --cg-teal-bg:#e2f3f1;
-  --cg-font-sans:Arial,Helvetica,sans-serif;
-  --cg-font-serif:Georgia,"Times New Roman",serif;
-  --cg-font-mono:"Cascadia Mono",Consolas,"Courier New",monospace;
-  --cg-text-xl:22px;
-  --cg-text-2xl:32px;
-  --cg-radius-sm:8px;
-  --cg-radius-card:14px;
-  --cg-radius-pill:99px;
-  --cg-space-1:4px;
-  --cg-space-2:8px;
-  --cg-space-3:12px;
-  --cg-space-4:18px;
-  --cg-space-5:40px;
-  --cg-space-6:24px;
-  --cg-space-7:32px;
-  --cg-target:44px;
-  --cg-focus-ring:#3b9a82;
-  --cg-shadow:0 4px 14px rgba(28,43,38,.08);
+/* ==========================================================================
+   CyberGuard SME — Sovereign Shield Design System Tokens (DESIGN.md)
+   100% Offline-Ready CSS Custom Properties
+   ========================================================================== */
+
+:root {
+  /* Sovereign Shield Material Surfaces (DESIGN.md) */
+  --cg-surface: #f8f9ff;
+  --cg-surface-dim: #cbdbf5;
+  --cg-surface-bright: #f8f9ff;
+  --cg-surface-lowest: #ffffff;
+  --cg-surface-low: #eff4ff;
+  --cg-surface-container: #e5eeff;
+  --cg-surface-high: #dce9ff;
+  --cg-surface-highest: #d3e4fe;
+
+  /* Ink & Outlines */
+  --cg-ink: #0b1c30;
+  --cg-ink-secondary: #414845;
+  --cg-ink-muted: #5b6561;
+  --cg-outline: #727975;
+  --cg-outline-variant: #c1c8c4;
+  --cg-line: rgba(15, 23, 42, 0.08);
+  --cg-line-strong: rgba(15, 23, 42, 0.16);
+
+  /* Brand Forest & Evergreen */
+  --cg-primary: #001a12;
+  --cg-primary-ink: #ffffff;
+  --cg-primary-container: #112f26;
+  --cg-primary-container-hover: #0d221c;
+  --cg-on-primary-container: #78988b;
+  --cg-primary-fixed: #c9eadc;
+  --cg-primary-fixed-dim: #adcec0;
+
+  /* Emerald Secondary */
+  --cg-safe: #006c49;
+  --cg-safe-bright: #10b981;
+  --cg-safe-fixed: #6ffbbe;
+  --cg-safe-container: #6cf8bb;
+  --cg-on-safe-fixed: #002113;
+  --cg-safe-bg: #ecfdf5;
+  --cg-safe-ring: #d1fae5;
+  --cg-safe-ink: #005236;
+
+  /* Warning & Critical */
+  --cg-warn: #d97706;
+  --cg-warn-bg: #fffbeb;
+  --cg-warn-border: #fcd34d;
+  --cg-warn-ink: #92400e;
+
+  --cg-danger: #ba1a1a;
+  --cg-danger-hover: #93000a;
+  --cg-danger-bg: #fff8f8;
+  --cg-danger-chip: #ffdad6;
+  --cg-danger-border: #fca5a5;
+  --cg-danger-ink: #93000a;
+  --cg-badge-alert: #dc2626;
+  --cg-threat-hero: #2a0d10;
+  --cg-threat-card: #421519;
+
+  /* Neutral */
+  --cg-neutral-bg: #eff4ff;
+  --cg-neutral-ink: #414845;
+  --cg-secondary-bg: #e5eeff;
+  --cg-secondary-hover: #dce9ff;
+  --cg-secondary-ink: #0b1c30;
+
+  /* Focus Rings */
+  --cg-focus-ring: 0 0 0 3px rgba(0, 108, 73, 0.35);
+  --cg-focus-ring-danger: 0 0 0 3px rgba(186, 26, 26, 0.35);
+
+  /* Typography Families (Offline Windows Desktop Fallbacks) */
+  --cg-font-display: 'Newsreader', 'Georgia', 'Cambria', 'Times New Roman', serif;
+  --cg-font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --cg-font-mono: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+
+  /* Typography Scale (DESIGN.md) */
+  --cg-text-display: 2.25rem;
+  --cg-text-h1: 1.75rem;
+  --cg-text-h2: 1.375rem;
+  --cg-text-h3: 1.125rem;
+  --cg-text-title: 1rem;
+  --cg-text-body: 0.9375rem;
+  --cg-text-sm: 0.8125rem;
+  --cg-text-label: 0.75rem;
+  --cg-text-label-sm: 0.6875rem;
+
+  /* Spacing Rhythm (DESIGN.md) */
+  --cg-space-1: 4px;
+  --cg-space-2: 8px;
+  --cg-space-3: 12px;
+  --cg-space-4: 16px;
+  --cg-space-5: 20px;
+  --cg-space-6: 24px;
+  --cg-space-8: 32px;
+
+  /* Hit Target & Radii */
+  --cg-target: 44px;
+  --cg-radius-sm: 8px;
+  --cg-radius-md: 12px;
+  --cg-radius-lg: 16px;
+  --cg-radius-pill: 9999px;
+
+  /* Elevation */
+  --cg-shadow-header: 0 1px 8px rgba(0, 0, 0, 0.04);
+  --cg-shadow-card: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --cg-shadow-hero: 0 8px 24px rgba(0, 26, 18, 0.14);
+  --cg-shadow-threat: 0 4px 16px rgba(186, 26, 26, 0.08);
+  --cg-shadow-modal: 0 16px 40px rgba(17, 47, 38, 0.22);
+  --cg-backdrop: rgba(11, 28, 48, 0.55);
 }
 
-:focus-visible{outline:3px solid var(--cg-focus-ring);outline-offset:2px}
+.cg-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
 
-.cg-num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;letter-spacing:.01em}
-.cg-mono{font-family:var(--cg-font-mono);font-size:11px;overflow-wrap:anywhere}
+.cg-mono {
+  font-family: var(--cg-font-mono);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-@media(forced-colors:active){
-  .card,.status-bar,.activity,.backup,.modal,.toast,.component-health{border:1px solid CanvasText}
-  .pill,.badge{border:1px solid CanvasText}
-  .btn{border:1px solid ButtonText}
-  .bar i{forced-color-adjust:none}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .cg-card,
+  .hero-banner,
+  .threat-card,
+  .paused-banner,
+  .modal-dialog,
+  .toast-item,
+  .backup-row {
+    border: 1px solid CanvasText;
+  }
+  .btn,
+  .filter-chip,
+  .nav-tab {
+    border: 1px solid ButtonText;
+  }
 }

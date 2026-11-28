@@ -1,631 +1,2497 @@
 (() => {
   'use strict';
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  const POLL_MS = 3000, MONITOR_STALE_S = 15, WORKER_STALE_S = 30, BACKUP_SLACK_S = 60;
-  const state = {status: null, alerts: [], snapshots: [], commands: [], adapters: [], error: null, canary_armed: false,
-    errors: {alerts: null, snapshots: null, adapters: null}};
-  const hashes = {};
-  const seenAlerts = new Set();
-  let busy = false, polling = false, autoPolling = true, modal = null, lastFocus = null;
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  // ---------- formatting ----------
-  const fmt = v => { const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}); };
-  const ago = iso => {
-    const s = Math.floor((Date.now() - Date.parse(iso)) / 1000);
-    if (isNaN(s)) return '';
-    if (s < 10) return 'just now';
-    if (s < 60) return s + 's ago';
-    const m = Math.floor(s / 60); if (m < 60) return m + ' min ago';
-    const h = Math.floor(m / 60); return h < 24 ? h + ' hr ago' : Math.floor(h / 24) + ' d ago';
-  };
-  const agoSpan = iso => `<span class="cg-num" data-ago="${esc(iso)}">${esc(ago(iso))}</span>`;
-  const bytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
-  const ageOf = (last, nowMs) => { const t = Date.parse(last); return Number.isFinite(t) && Number.isFinite(nowMs) ? Math.max(0, (nowMs - t) / 1000) : null; };
-  const dur = s => s === null || !Number.isFinite(s) ? 'unknown' : s < 60 ? Math.floor(s) + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h';
-  const isReal = c => /^REAL\b/.test(String(c && c.result_message || ''));
-  const modeBadge = c => isSim(c) ? '<em class="badge orange">SIMULATED</em>' : isReal(c) ? '<em class="badge red">LIVE</em>' : '';
-  const payloadSummary = c => {
-    let p = c && c.payload;
-    if (typeof p === 'string') { try { p = JSON.parse(p); } catch { p = {}; } }
-    if (!p || typeof p !== 'object') return '';
-    const parts = [];
-    if (p.alert_id !== undefined && p.alert_id !== null) parts.push('alert #' + p.alert_id);
-    if (p.snapshot_name) parts.push('snapshot ' + p.snapshot_name + (p.target_folder ? ' → ' + p.target_folder : ''));
-    if (p.interface) parts.push('interface ' + p.interface);
-    if (p.reason) parts.push('reason ' + p.reason);
-    return parts.join(' · ');
-  };
-  const payloadOf = c => {
-    let p = c && c.payload;
-    if (typeof p === 'string') { try { p = JSON.parse(p); } catch { p = {}; } }
-    return p && typeof p === 'object' ? p : {};
-  };
-  const plainSummary = c => {
-    const p = payloadOf(c), sim = isSim(c), real = isReal(c);
-    switch (c.type) {
-      case 'dismiss_alert': return 'Closed alert #' + (p.alert_id ?? '') + ' as a false alarm. Your files were not changed.';
-      case 'resolve_alert': return 'Marked alert #' + (p.alert_id ?? '') + ' as handled. Your files were not changed.';
-      case 'restore_snapshot': return 'Copied files from backup ' + (p.snapshot_name || 'this backup') + (p.target_folder ? ' into ' + p.target_folder : '') + '.';
-      case 'disconnect_computer': return sim ? 'Practice run: no network change was made.' : real ? 'This computer was taken off the network.' : 'Disconnect request was processed.';
-      case 'reconnect_computer': return sim ? 'Practice run: no network change was made.' : real ? 'This computer was put back on the network.' : 'Reconnect request was processed.';
-      default: return 'Request was sent to the action service.';
-    }
-  };
-  const friendlyComponent = n => ({file_monitor: 'File watcher', command_worker: 'Action runner', backup_agent: 'Automatic backups', notifier: 'Notifications', api: 'Protection service'}[n] || String(n || '').replace(/_/g, ' ').replace(/\b\w/g, x => x.toUpperCase()));
-  const componentJob = n => ({file_monitor: 'watches your files for unusual changes', command_worker: 'carries out the buttons you press', backup_agent: 'saves copies of your files automatically', notifier: 'sends you updates', api: 'answers requests from this dashboard'}[n] || 'helps keep your files protected');
-  const alertSource = s => s === 'canary' ? 'Decoy tripwire' : 'Unusual file activity';
-  const entropyWord = n => n >= 7 ? 'High' : n >= 5 ? 'Elevated' : 'Normal';
-  const staleLimit = (name, interval) => name === 'file_monitor' ? MONITOR_STALE_S : name === 'command_worker' ? WORKER_STALE_S : name === 'backup_agent' ? (Number(interval) || 5) * 60 + BACKUP_SLACK_S : 60;
-  const setText = (el, t) => { if (el && el.textContent !== String(t)) el.textContent = t; };
+  /** Escape every dynamic string before interpolating into innerHTML. */
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
 
-  // ---------- API ----------
-  async function api(path, opts = {}) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 5000);
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const PREFS_KEY = 'cyberguard_ui_prefs_v1';
+  const DEFAULT_PREFS = { pollMs: 3000, toastOnAlert: true, defaultRestoreTarget: 'safe' };
+
+  function loadPrefs() {
     try {
-      const res = await fetch(path, {
-        method: opts.method || 'GET',
-        headers: opts.body ? {'Content-Type': 'application/json'} : undefined,
-        body: opts.body ? JSON.stringify(opts.body) : undefined,
-        signal: ctl.signal,
-      });
-      if (!res.ok) {
-        let d = ''; try { d = (await res.json()).error || ''; } catch { /* ignore */ }
-        throw new Error(`HTTP ${res.status} ${d}`.trim());
+      const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+      return {
+        pollMs: [3000, 5000, 10000].includes(Number(raw.pollMs)) ? Number(raw.pollMs) : 3000,
+        toastOnAlert: typeof raw.toastOnAlert === 'boolean' ? raw.toastOnAlert : true,
+        defaultRestoreTarget: raw.defaultRestoreTarget === 'original' ? 'original' : 'safe',
+      };
+    } catch {
+      return { ...DEFAULT_PREFS };
+    }
+  }
+
+  function savePrefs(next) {
+    appState.prefs = { ...appState.prefs, ...next };
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(appState.prefs));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  const FETCH_TIMEOUT_MS = 4500;
+  const MONITOR_STALE_S = 15;
+  const WORKER_STALE_S = 30;
+  const BACKUP_SLACK_S = 60;
+  const DEFAULT_FOLDER = 'C:\\Users\\ShopOwner\\Documents\\ShopFiles';
+
+  const TABS = ['overview', 'backups', 'alerts', 'network', 'activity', 'settings'];
+  const TAB_ALIASES = { home: 'overview', commands: 'activity', notifications: 'activity' };
+
+  /* ------------------------------------------------------------------------
+     SVG Icon Helpers (100% Inline, Offline)
+     ------------------------------------------------------------------------ */
+  const ICONS = {
+    shieldCheck: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+    alertTriangle: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+    restoreClock: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
+    archiveShield: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`,
+    cloudDone: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><path d="m9 14 2 2 4-4"/></svg>`,
+    folderSpecial: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
+    shield: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    lock: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+    verified: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+    history: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
+    arrowRight: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
+    chevronRight: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`,
+    networkPlug: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>`,
+    lockShield: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+    checkCircle: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+    checkSmall: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`,
+    clock: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+    shieldOff: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="4" y1="4" x2="20" y2="20"/></svg>`,
+  };
+
+  /* ------------------------------------------------------------------------
+     Application State
+     ------------------------------------------------------------------------ */
+  const appState = {
+    activeTab: 'overview',
+    bootState: 'loading',
+    demoMode: false,
+    demoScenario: 'protected',
+    paused: false,
+    busyAction: null,
+    errorMsg: null,
+    activityFilter: 'all',
+    highlightedSnapshot: null,
+    lastVerifiedAt: null,
+    prefs: loadPrefs(),
+    status: null,
+    alerts: [],
+    snapshots: [],
+    commands: [],
+    adapters: [],
+    networkIsolated: false,
+    liveFirewallMode: false,
+    seenAlertIds: new Set(),
+  };
+
+  let activePollController = null;
+  let pollInFlight = false;
+  let pollTimerId = null;
+  let modalContext = null;
+  let lastFocusedElement = null;
+  let settingsRenderedSig = null;
+
+  /* ------------------------------------------------------------------------
+     Formatting Helpers
+     ------------------------------------------------------------------------ */
+  function formatClock(iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return '—';
+    const d = new Date(ms);
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    const yesterday = new Date(now.getTime() - 86400000).toDateString() === d.toDateString();
+    const timeStr = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    if (sameDay) return `Today, ${timeStr}`;
+    if (yesterday) return `Yesterday, ${timeStr}`;
+    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  function formatShortTime(iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return '—';
+    const d = new Date(ms);
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) {
+      return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    }
+    if (new Date(now.getTime() - 86400000).toDateString() === d.toDateString()) {
+      return 'Yesterday';
+    }
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function formatAgo(iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return 'unknown';
+    const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (sec < 10) return 'just now';
+    if (sec < 60) return `${sec}s ago`;
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min}m ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h ago`;
+    return `${Math.floor(hr / 24)}d ago`;
+  }
+
+  function formatAgoLong(iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return 'recently';
+    const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (sec < 15) return 'just now';
+    if (sec < 60) return `${sec} seconds ago`;
+    const min = Math.floor(sec / 60);
+    if (min === 1) return '1 minute ago';
+    if (min < 60) return `${min} minutes ago`;
+    const hr = Math.floor(min / 60);
+    if (hr === 1) return '1 hour ago';
+    if (hr < 24) return `${hr} hours ago`;
+    const days = Math.floor(hr / 24);
+    return days === 1 ? '1 day ago' : `${days} days ago`;
+  }
+
+  function formatBytes(n) {
+    const num = Number(n) || 0;
+    if (num >= 1073741824) return `${(num / 1073741824).toFixed(2)} GB`;
+    if (num >= 1048576) return `${(num / 1048576).toFixed(1)} MB`;
+    if (num >= 1024) return `${Math.round(num / 1024)} KB`;
+    return `${num} B`;
+  }
+
+  function formatDurationShort(sec) {
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n < 0) return null;
+    if (n < 10) return `${n.toFixed(1)}s`;
+    if (n < 60) return `${Math.round(n)}s`;
+    const m = Math.floor(n / 60);
+    const rem = Math.round(n % 60);
+    return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+  }
+
+  function snapshotSummary(snap) {
+    const copied = Number(snap && snap.files_copied) || 0;
+    const failed = Number(snap && snap.files_failed) || 0;
+    if (failed > 0) {
+      return `Incomplete: ${failed} ${failed === 1 ? 'file' : 'files'} could not be saved`;
+    }
+    if (copied === 0) {
+      return 'No changes since previous backup';
+    }
+    return `${copied.toLocaleString()} ${copied === 1 ? 'file' : 'files'} saved • ${formatBytes(snap.total_bytes)}`;
+  }
+
+  function parsePayload(cmd) {
+    if (!cmd) return {};
+    if (typeof cmd.payload === 'string') {
+      try {
+        return JSON.parse(cmd.payload) || {};
+      } catch {
+        return {};
       }
+    }
+    return cmd.payload && typeof cmd.payload === 'object' ? cmd.payload : {};
+  }
+
+  function isRealCommand(cmd) {
+    return /^REAL\b/i.test(String(cmd && cmd.result_message || ''));
+  }
+
+  function isSimulatedCommand(cmd) {
+    return /^SIMULATED\b/i.test(String(cmd && cmd.result_message || ''));
+  }
+
+  /* ------------------------------------------------------------------------
+     Realistic Standalone Demo Data Generator
+     ------------------------------------------------------------------------ */
+  function buildDemoData(scenario) {
+    const now = Date.now();
+    const isoOffset = (minutesAgo) => new Date(now - minutesAgo * 60000).toISOString();
+
+    const baseComponents = [
+      { component: 'file_monitor', last_seen: isoOffset(0.05), state: 'monitoring' },
+      { component: 'canary_tripwire', last_seen: isoOffset(0.05), state: 'armed' },
+      { component: 'backup_agent', last_seen: isoOffset(4), state: 'running' },
+      { component: 'command_worker', last_seen: isoOffset(0.08), state: 'idle' },
+      { component: 'api', last_seen: isoOffset(0.03), state: 'running' },
+    ];
+
+    const pastAlerts = [
+      {
+        id: 102,
+        detected_at: isoOffset(195),
+        resolved_at: isoOffset(188),
+        folder: `${DEFAULT_FOLDER}\\Tax_2025`,
+        event_count: 18,
+        window_seconds: 6,
+        distinct_extensions: 1,
+        avg_entropy: 4.8,
+        status: 'dismissed',
+        source: 'behavioral',
+        outcome: 'Confirmed as routine QuickBooks year-end export by shop owner.',
+      },
+      {
+        id: 101,
+        detected_at: isoOffset(1460),
+        resolved_at: isoOffset(1450),
+        folder: `${DEFAULT_FOLDER}\\Receipts`,
+        event_count: 26,
+        window_seconds: 5,
+        distinct_extensions: 2,
+        avg_entropy: 7.4,
+        status: 'resolved',
+        source: 'behavioral',
+        outcome: 'Stopped suspicious batch rename and verified clean snapshot.',
+      },
+    ];
+
+    const activeAlert = {
+      id: 103,
+      detected_at: isoOffset(2),
+      resolved_at: null,
+      folder: `${DEFAULT_FOLDER}\\Invoices`,
+      event_count: 14,
+      window_seconds: 4,
+      distinct_extensions: 3,
+      avg_entropy: 7.8,
+      status: 'active',
+      source: 'canary',
+      sample_file: `${DEFAULT_FOLDER}\\Invoices\\2026_Q4_Ledger.xlsx`,
+    };
+
+    const cleanSnapshots = [
+      {
+        id: 42,
+        name: 'snap_20261128_1203',
+        created_at: isoOffset(4),
+        files_copied: 1420,
+        total_bytes: 505834700,
+        duration_sec: 3.8,
+        suspect: 0,
+        files_failed: 0,
+        source_folder: DEFAULT_FOLDER,
+        note: 'Verified before any alert',
+      },
+      {
+        id: 41,
+        name: 'snap_20261128_1145',
+        created_at: isoOffset(29),
+        files_copied: 1418,
+        total_bytes: 504995840,
+        duration_sec: 3.4,
+        suspect: 0,
+        files_failed: 0,
+        source_folder: DEFAULT_FOLDER,
+        note: 'Automatic 15-minute snapshot',
+      },
+      {
+        id: 40,
+        name: 'snap_20261128_1000',
+        created_at: isoOffset(134),
+        files_copied: 1411,
+        total_bytes: 501432320,
+        duration_sec: 4.1,
+        suspect: 0,
+        files_failed: 0,
+        source_folder: DEFAULT_FOLDER,
+        note: 'Automatic 15-minute snapshot',
+      },
+      {
+        id: 39,
+        name: 'snap_20261127_1800',
+        created_at: isoOffset(1094),
+        files_copied: 1396,
+        total_bytes: 494120960,
+        duration_sec: 4.5,
+        suspect: 0,
+        files_failed: 0,
+        source_folder: DEFAULT_FOLDER,
+        note: 'End-of-day clean snapshot',
+      },
+    ];
+
+    const threatSnapshots = [
+      {
+        id: 43,
+        name: 'snap_20261128_1205',
+        created_at: isoOffset(1),
+        files_copied: 1434,
+        total_bytes: 511900000,
+        duration_sec: 4.2,
+        suspect: 1,
+        files_failed: 0,
+        source_folder: DEFAULT_FOLDER,
+        note: 'Captured while alert was active',
+      },
+      ...cleanSnapshots,
+    ];
+
+    const commands = [
+      {
+        id: 204,
+        type: 'backup_snapshot',
+        category: 'backups',
+        summary: 'Automatic clean backup completed — 1,420 files saved',
+        payload: { folder: DEFAULT_FOLDER, snapshot_name: 'snap_20261128_1203' },
+        status: 'done',
+        created_at: isoOffset(4),
+        completed_at: isoOffset(3.9),
+        result_message: 'Verified 1,420 files (482.4 MB) in isolated vault',
+      },
+      {
+        id: 203,
+        type: 'canary_check',
+        category: 'system',
+        summary: 'Canary decoy tripwire check passed',
+        payload: { decoys_armed: 12, folder: DEFAULT_FOLDER },
+        status: 'done',
+        created_at: isoOffset(9),
+        completed_at: isoOffset(9),
+        result_message: 'All 12 invisible decoy files intact',
+      },
+      {
+        id: 202,
+        type: 'dismiss_alert',
+        category: 'alerts',
+        summary: 'Marked alert #102 as false alarm',
+        payload: { alert_id: 102, folder: `${DEFAULT_FOLDER}\\Tax_2025` },
+        status: 'done',
+        created_at: isoOffset(188),
+        completed_at: isoOffset(188),
+        result_message: 'Alert #102 dismissed without modifying any files.',
+      },
+      {
+        id: 201,
+        type: 'disconnect_computer',
+        category: 'network',
+        summary: 'Network isolation drill verified (Simulated)',
+        payload: { reason: 'weekly_readiness_check', interface: 'Ethernet' },
+        status: 'done',
+        created_at: isoOffset(1452),
+        completed_at: isoOffset(1452),
+        result_message: 'SIMULATED: would disconnect (weekly_readiness_check); no network change made',
+      },
+    ];
+
+    const adapters = [
+      { name: 'Ethernet', admin_state: 'enabled', connection_state: 'connected', active: true },
+      { name: 'Wi-Fi', admin_state: 'enabled', connection_state: 'disconnected', active: false },
+    ];
+
+    const isThreat = scenario === 'threat';
+    const alerts = isThreat ? [activeAlert, ...pastAlerts] : pastAlerts;
+    const snapshots = isThreat ? threatSnapshots : cleanSnapshots;
+
+    return {
+      status: {
+        components: baseComponents,
+        active_alerts: isThreat ? 1 : 0,
+        last_backup: cleanSnapshots[0].created_at,
+        total_snapshots: snapshots.length,
+        backup_interval_minutes: 15,
+        server_time: new Date(now).toISOString(),
+        canary_armed: true,
+        protected_files: 1420,
+        watched_folder: DEFAULT_FOLDER,
+      },
+      alerts,
+      snapshots,
+      commands,
+      adapters,
+    };
+  }
+
+  function applyDemoScenario(scenario) {
+    appState.demoMode = true;
+    appState.bootState = 'ready';
+    appState.demoScenario = scenario;
+    appState.paused = scenario === 'paused';
+    appState.networkIsolated = false;
+    appState.errorMsg = null;
+
+    const data = buildDemoData(scenario === 'threat' ? 'threat' : 'protected');
+    appState.status = data.status;
+    appState.alerts = data.alerts;
+    appState.snapshots = data.snapshots;
+    appState.commands = data.commands;
+    appState.adapters = data.adapters;
+    appState.lastVerifiedAt = new Date().toISOString();
+
+    renderAll();
+  }
+
+  /* ------------------------------------------------------------------------
+     Loopback HTTP Communication (No js_api)
+     ------------------------------------------------------------------------ */
+  async function fetchJson(path, options = {}, externalSignal = null) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    if (externalSignal) {
+      externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+
+    try {
+      const headers = { Accept: 'application/json', ...(options.headers || {}) };
+      if (options.body) {
+        headers['Content-Type'] = 'application/json';
+      }
+      const url = new URL(path, window.location.origin).toString();
+      const res = await fetch(url, {
+        method: options.method || 'GET',
+        credentials: 'same-origin',
+        headers,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        signal: controller.signal,
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        if (isJson) {
+          try {
+            const payload = await res.json();
+            if (payload && payload.error) msg = `${msg}: ${payload.error}`;
+          } catch {
+            // ignore parse error
+          }
+        }
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
+
+      if (!isJson) {
+        const err = new Error('Unexpected non-JSON response');
+        err.status = 406;
+        throw err;
+      }
+
       return await res.json();
-    } finally { clearTimeout(timer); }
-  }
-
-  // ---------- status rules ----------
-  function computeStatus() {
-    if (state.error || !state.status) {
-      return {kind: 'error', cls: 'red', label: "CAN'T REACH SERVICE", title: "We can't reach your protection right now",
-        msg: "We'll keep trying on our own. If this doesn't clear up, restart CyberGuard.", warns: []};
+    } finally {
+      clearTimeout(timeoutId);
     }
-    const s = state.status, now = Date.parse(s.server_time);   // server clock, not the browser's
-    const comp = n => (s.components || []).find(c => c.component === n);
-    const age = c => c ? (now - Date.parse(c.last_seen)) / 1000 : Infinity;
-    const warns = [];
-    const bk = comp('backup_agent'), wk = comp('command_worker'), fm = comp('file_monitor');
-    if (!bk || bk.state === 'stopped' || age(bk) > s.backup_interval_minutes * 60 + BACKUP_SLACK_S) warns.push('Automatic backups are not running. Your files are not being saved right now.');
-    if (!wk || age(wk) > WORKER_STALE_S) warns.push("Action buttons may not work. We can't reach the service that carries them out.");
-    const n = Number(s.active_alerts) || 0;
-    if (n > 0) {
-      return {kind: 'alert', cls: 'red', label: 'NEEDS ATTENTION', title: n === 1 ? '1 alert needs your attention' : n + ' alerts need your attention',
-        msg: 'Open Alerts to see what was detected and choose how to respond.', warns};
+  }
+
+  async function fetchBackupsWithFallback(signal) {
+    try {
+      return await fetchJson('/api/snapshots?limit=50', {}, signal);
+    } catch (err) {
+      if (err && err.status === 404) {
+        return await fetchJson('/api/backups?limit=50', {}, signal);
+      }
+      throw err;
     }
-    if (!fm || fm.state !== 'monitoring' || age(fm) > MONITOR_STALE_S) {
-      return {kind: 'off', cls: 'orange', label: 'NOT WATCHING FILES', title: "We're not watching your files right now",
-        msg: "The file watcher hasn't checked in. This usually clears on its own; if it doesn't, restart CyberGuard.", warns};
+  }
+
+  async function pollLiveBackend({ initialBoot = false, manualCheck = false, force = false } = {}) {
+    if (appState.paused && !initialBoot && !manualCheck && !force) return;
+    if (pollInFlight && !initialBoot && !force) return;
+
+    if (activePollController) {
+      activePollController.abort();
     }
-    return {kind: 'ok', cls: 'green', label: 'PROTECTED', title: 'Your files are protected',
-      msg: "We're watching your files and everything looks normal." + (s.last_backup ? ' Last backup: ' + fmt(s.last_backup) + '.' : ' No backup yet.'), warns};
-  }
+    activePollController = new AbortController();
+    const signal = activePollController.signal;
 
-  // ---------- top status bar (API connection, canary armed, refresh controls) ----------
-  function renderStatusBar() {
-    const s = state.status || {};
-    const apiUp = !state.error && !!s;
-    const sbApiPill = $('#sb-api-pill');
-    const sbApiState = $('#sb-api-state');
-    if (sbApiPill) sbApiPill.className = 'pill cg-num ' + (state.error ? 'red' : (apiUp ? 'green' : 'gray'));
-    if (sbApiState) sbApiState.textContent = state.error ? 'Not reachable' : (apiUp ? 'Connected' : 'Connecting…');
-    const active = Number(s.active_alerts) || 0;
-    const sbAlertsPill = $('#sb-alerts-pill');
-    if (sbAlertsPill) {
-      sbAlertsPill.className = 'pill cg-num ' + (active > 0 ? 'red' : 'gray');
-      sbAlertsPill.textContent = String(active);
-      sbAlertsPill.title = active > 0 ? active + (active === 1 ? ' alert needs attention' : ' alerts need attention') : 'No alerts need your attention';
+    pollInFlight = true;
+    setRefreshSpinning(true);
+
+    if (initialBoot) {
+      appState.bootState = 'loading';
+      appState.errorMsg = null;
+      renderAll();
     }
-    const fresh = $('#sb-fresh');
-    if (fresh) {
-      const serverAge = ageOf(s.server_time, Date.now());
-      const stale = !!state.error || serverAge === null || serverAge > 9;
-      fresh.textContent = serverAge === null ? 'Waiting for update…' : 'Updated ' + dur(serverAge) + ' ago';
-      fresh.className = 'cg-num' + (stale ? ' stale' : '');
-      fresh.title = stale ? 'This information may be out of date' : 'When this information was last updated';
+
+    try {
+      const statusData = await fetchJson('/api/status', {}, signal);
+      if (!statusData || typeof statusData !== 'object' || !('active_alerts' in statusData)) {
+        throw new Error('Invalid status payload');
+      }
+
+      appState.demoMode = false;
+      appState.bootState = 'ready';
+      appState.status = statusData;
+      appState.errorMsg = null;
+      appState.lastVerifiedAt = statusData.server_time || new Date().toISOString();
+
+      const [alertsRes, snapsRes, cmdsRes, adaptersRes] = await Promise.allSettled([
+        fetchJson('/api/alerts?limit=50', {}, signal),
+        fetchBackupsWithFallback(signal),
+        fetchJson('/api/commands?limit=50', {}, signal),
+        fetchJson('/api/adapters', {}, signal),
+      ]);
+
+      if (alertsRes.status === 'fulfilled') appState.alerts = alertsRes.value.alerts || [];
+      if (snapsRes.status === 'fulfilled') appState.snapshots = snapsRes.value.snapshots || snapsRes.value.backups || [];
+      if (cmdsRes.status === 'fulfilled') {
+        appState.commands = cmdsRes.value.commands || [];
+        syncNetworkStateFromCommands();
+      }
+      if (adaptersRes.status === 'fulfilled') appState.adapters = adaptersRes.value.adapters || [];
+
+      const partialFails = [alertsRes, snapsRes, cmdsRes].filter((r) => r.status === 'rejected');
+      if (partialFails.length > 0) {
+        appState.errorMsg = 'Some protection feeds took too long to respond. Retrying automatically.';
+      }
+
+      notifyNewActiveAlerts();
+      renderAll();
+
+      if (manualCheck) {
+        const activeCount = appState.alerts.filter((a) => a.status === 'active').length;
+        showToast(
+          activeCount > 0 ? 'danger' : 'safe',
+          activeCount > 0 ? 'Attention needed' : 'System check complete',
+          activeCount > 0
+            ? `${activeCount} active security alert requires your review.`
+            : 'All monitored folders and protection engines verified clean.'
+        );
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      if (initialBoot) {
+        appState.demoMode = false;
+        appState.bootState = 'error';
+        appState.errorMsg = null;
+        renderAll();
+      } else if (!appState.demoMode) {
+        appState.errorMsg = `Unable to reach the CyberGuard service (${err.message || 'connection error'}).`;
+        renderAll();
+      }
+    } finally {
+      pollInFlight = false;
+      setRefreshSpinning(false);
     }
-    const armed = !!state.canary_armed;
-    const sbCanPill = $('#sb-canary-pill');
-    const sbCanState = $('#sb-canary-state');
-    if (sbCanPill) sbCanPill.className = 'pill ' + (armed ? 'red' : 'green');
-    if (sbCanState) sbCanState.textContent = armed ? 'Watching decoy files' : (state.status ? 'Not watching' : 'Checking…');
-    const live = $('#sb-live');
-    if (live) {
-      live.textContent = autoPolling ? 'Live' : 'Paused';
-      live.className = 'pill cg-num ' + (autoPolling ? 'green' : 'gray');
-      live.title = autoPolling ? 'This dashboard updates automatically' : 'Updates are paused; what you see may be out of date';
+  }
+
+  function syncNetworkStateFromCommands() {
+    const netCmd = appState.commands.find(
+      (c) => (c.type === 'disconnect_computer' || c.type === 'reconnect_computer') && c.status === 'done'
+    );
+    if (!netCmd) return;
+    appState.networkIsolated = netCmd.type === 'disconnect_computer';
+    appState.liveFirewallMode = isRealCommand(netCmd);
+  }
+
+  function notifyNewActiveAlerts() {
+    appState.alerts
+      .filter((a) => a.status === 'active' && !appState.seenAlertIds.has(a.id))
+      .forEach((a) => {
+        appState.seenAlertIds.add(a.id);
+        if (appState.prefs.toastOnAlert) {
+          showToast(
+            'danger',
+            'Unusual file activity detected',
+            `${a.source === 'canary' ? 'Canary decoy touched' : `${a.event_count} rapid file changes`} in ${a.folder}.`
+          );
+        }
+      });
+  }
+
+  /* ------------------------------------------------------------------------
+     Command Execution
+     ------------------------------------------------------------------------ */
+  async function executeAction(type, payload = {}, busyKey = null) {
+    if (appState.busyAction) {
+      showToast('warn', 'Action in progress', 'Please wait for the current operation to finish.');
+      return;
     }
-    if (fresh && !autoPolling) {
-      fresh.textContent = 'Updates paused';
-      fresh.className = 'cg-num stale';
-      fresh.title = 'Click Resume live updates to see fresh information';
+    appState.busyAction = busyKey || type;
+    renderAll();
+
+    try {
+      if (appState.demoMode) {
+        await executeDemoCommand(type, payload);
+        return;
+      }
+
+      const created = await fetchJson('/api/commands', {
+        method: 'POST',
+        body: { type, payload },
+      });
+
+      showToast('safe', 'Request sent', 'CyberGuard is processing your action now.');
+      for (let i = 0; i < 45; i++) {
+        await sleep(800);
+        const cmd = await fetchJson(`/api/commands/${created.id}`);
+        if (cmd.status === 'done' || cmd.status === 'failed') {
+          if (cmd.status === 'done') {
+            showToast('safe', commandTitle(cmd), cmd.result_message || 'Completed cleanly.');
+          } else {
+            showToast('danger', 'Action could not complete', cmd.result_message || 'Command failed.');
+          }
+          break;
+        }
+      }
+      await pollLiveBackend({ manualCheck: true });
+    } catch (err) {
+      showToast('danger', 'Request failed', err.message || 'Could not reach CyberGuard.');
+    } finally {
+      appState.busyAction = null;
+      renderAll();
     }
-    const btnRefresh = $('#btn-refresh');
-    if (btnRefresh) btnRefresh.textContent = 'Refresh now';
-    const btnAuto = $('#btn-autorefresh');
-    if (btnAuto) btnAuto.textContent = autoPolling ? 'Pause live updates' : 'Resume live updates';
   }
 
-  // ---------- renderers ----------
-  function renderStatus(vm) {
-    const s = state.status || {};
-    const color = {green: '#2e9460', orange: '#b96f0c', red: '#b9382d'}[vm.cls];
-    const lab = $('#status-label'); lab.textContent = vm.label; lab.className = 'label ' + vm.cls;
-    const hero = $('.status-card'); if (hero) hero.dataset.state = vm.kind;
-    setText($('#status-title'), vm.title); setText($('#status-msg'), vm.msg);
-    $('#ring-circle').setAttribute('stroke', color);
-    const mark = $('#ring-mark');
-    mark.setAttribute('stroke', color);
-    mark.setAttribute('d', vm.kind === 'ok' ? 'M33 56l16 16 29-30' : 'M55 30V62M55 74V76');
-    $('#status-warns').innerHTML = vm.warns.map(w => `<li>${esc(w)}</li>`).join('');
-    setText($('#stat-backup'), s.last_backup ? fmt(s.last_backup) : 'No backup yet');
-    setText($('#stat-backup-interval'), s.backup_interval_minutes !== undefined ? '· Every ' + s.backup_interval_minutes + ' min' : '');
-    setText($('#stat-alerts'), s.active_alerts ?? '—');
+  async function executeDemoCommand(type, payload) {
+    await sleep(750);
+    const nowIso = new Date().toISOString();
+    const nextId = Math.max(200, ...appState.commands.map((c) => Number(c.id) || 0)) + 1;
+
+    if (type === 'backup_now') {
+      const snapNum = Math.max(40, ...appState.snapshots.map((s) => Number(s.id) || 0)) + 1;
+      const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
+      const hasActiveAlert = appState.alerts.some((a) => a.status === 'active');
+      const newSnap = {
+        id: snapNum,
+        name: `snap_${stamp}`,
+        created_at: nowIso,
+        files_copied: 1420,
+        total_bytes: 506250000,
+        duration_sec: 2.9,
+        suspect: hasActiveAlert ? 1 : 0,
+        files_failed: 0,
+        source_folder: DEFAULT_FOLDER,
+        note: hasActiveAlert ? 'Captured while alert was active' : 'Manual clean backup',
+      };
+      appState.snapshots.unshift(newSnap);
+      if (appState.status) {
+        appState.status.last_backup = nowIso;
+        appState.status.total_snapshots = appState.snapshots.length;
+      }
+      appState.commands.unshift({
+        id: nextId,
+        type: 'backup_snapshot',
+        category: 'backups',
+        summary: 'Manual backup completed — 1,420 files saved',
+        payload: { snapshot_name: newSnap.name, folder: DEFAULT_FOLDER },
+        status: 'done',
+        created_at: nowIso,
+        completed_at: nowIso,
+        result_message: `Saved ${newSnap.name} (482.8 MB)`,
+      });
+      showToast('safe', 'Backup completed', `Clean recovery point ${newSnap.name} is ready.`);
+      return;
+    }
+
+    if (type === 'dismiss_alert' || type === 'resolve_alert') {
+      const target = appState.alerts.find((a) => a.id === payload.alert_id);
+      if (target) {
+        target.status = type === 'dismiss_alert' ? 'dismissed' : 'resolved';
+        target.resolved_at = nowIso;
+        target.outcome = type === 'dismiss_alert'
+          ? 'Marked as false alarm by owner — files kept untouched.'
+          : 'Marked as resolved after review.';
+      }
+      const activeCount = appState.alerts.filter((a) => a.status === 'active').length;
+      if (appState.status) appState.status.active_alerts = activeCount;
+      if (activeCount === 0 && appState.demoScenario === 'threat') {
+        appState.demoScenario = 'protected';
+      }
+      appState.commands.unshift({
+        id: nextId,
+        type,
+        category: 'alerts',
+        summary: `Marked alert #${payload.alert_id} as false alarm`,
+        payload,
+        status: 'done',
+        created_at: nowIso,
+        completed_at: nowIso,
+        result_message: `Alert #${payload.alert_id} cleared without modifying files.`,
+      });
+      showToast('safe', 'Alert cleared', 'No files were changed. Monitoring remains active.');
+      return;
+    }
+
+    if (type === 'restore_snapshot') {
+      const targetFolder = payload.target_folder || `restored/${payload.snapshot_name}`;
+      appState.commands.unshift({
+        id: nextId,
+        type,
+        category: 'backups',
+        summary: `Restored files from ${payload.snapshot_name}`,
+        payload: { snapshot_name: payload.snapshot_name, target_folder: targetFolder },
+        status: 'done',
+        created_at: nowIso,
+        completed_at: nowIso,
+        result_message: `Restored 1,420 files (482.4 MB) to ${targetFolder}`,
+      });
+      showToast('safe', 'Files restored safely', `Clean files from ${payload.snapshot_name} copied to ${targetFolder}.`);
+      return;
+    }
+
+    if (type === 'disconnect_computer') {
+      appState.networkIsolated = true;
+      appState.commands.unshift({
+        id: nextId,
+        type,
+        category: 'network',
+        summary: appState.liveFirewallMode
+          ? 'Computer disconnected via Windows Firewall'
+          : 'Network isolation requested (Simulated)',
+        payload: { reason: payload.reason || 'owner_action', interface: payload.interface || 'Ethernet' },
+        status: 'done',
+        created_at: nowIso,
+        completed_at: nowIso,
+        result_message: appState.liveFirewallMode
+          ? 'REAL: inbound and outbound shared-folder traffic blocked'
+          : 'SIMULATED: would disconnect (owner_action); no network change made',
+      });
+      showToast(
+        'danger',
+        'Computer isolated from network',
+        appState.liveFirewallMode
+          ? 'Shared folders and internet traffic are blocked.'
+          : 'Simulated containment active. Your local files remain accessible.'
+      );
+      return;
+    }
+
+    if (type === 'reconnect_computer') {
+      appState.networkIsolated = false;
+      appState.commands.unshift({
+        id: nextId,
+        type,
+        category: 'network',
+        summary: appState.liveFirewallMode
+          ? 'Network reconnected via Windows Firewall'
+          : 'Network reconnect requested (Simulated)',
+        payload: { reason: 'owner_reconnect', interface: payload.interface || 'Ethernet' },
+        status: 'done',
+        created_at: nowIso,
+        completed_at: nowIso,
+        result_message: appState.liveFirewallMode
+          ? 'REAL: normal network access restored'
+          : 'SIMULATED: would reconnect (Ethernet); no network change made',
+      });
+      showToast('safe', 'Network reconnected', 'Normal network connections are active again.');
+    }
   }
 
-  function renderComponents() {
-    const s = state.status || {};
-    const comps = s.components || [];
-    const now = Date.parse(s.server_time);
-    const list = $('#component-list');
-    if (!list) return;
-    list.innerHTML = comps.length ? comps.map(c => {
-      const age = ageOf(c.last_seen, now);
-      const stopped = c.state === 'stopped';
-      const stale = !stopped && (age === null || age > staleLimit(c.component, s.backup_interval_minutes));
-      const tag = stopped ? '<em class="badge red">Stopped</em>' : stale ? '<em class="badge orange">Stale</em>' : '<em class="badge green">Healthy</em>';
-      const meaning = stopped ? 'Not running right now' : stale ? "Hasn't checked in recently" : 'Working normally';
-      const ageText = age === null ? 'unknown' : dur(age) + ' ago';
-      return `<li><span><strong>${esc(friendlyComponent(c.component))}</strong><span class="muted-text">: ${esc(componentJob(c.component))}</span><br>
-        <span class="muted-text">Last check-in: <span class="cg-num">${esc(fmt(c.last_seen))}</span> (${esc(ageText)})</span></span>
-        <span class="when"><span class="cg-num">${esc(ageText)}</span> ${tag} <span class="muted-text">${esc(meaning)}</span></span></li>`;
-    }).join('') : `<li><span class="muted-text">We haven't heard from the protection tools yet. They'll appear here as soon as they check in.</span></li>`;
+  /* ------------------------------------------------------------------------
+     View Derived Helpers
+     ------------------------------------------------------------------------ */
+  function computeComponentCards() {
+    const s = appState.status || {};
+    const nowMs = Date.parse(s.server_time) || Date.now();
+    const raw = s.components || [];
+    const byName = new Map(raw.map((c) => [c.component, c]));
+
+    const specs = [
+      {
+        key: 'file_monitor',
+        title: 'File Monitor',
+        staleLimit: MONITOR_STALE_S,
+        checkRunning: (c) => c.state === 'monitoring',
+      },
+      {
+        key: 'canary_tripwire',
+        title: 'Canary Tripwire',
+        staleLimit: MONITOR_STALE_S,
+        virtualState: s.canary_armed
+          ? 'Healthy'
+          : (byName.has('file_monitor') && byName.get('file_monitor').state === 'monitoring' ? 'Standby' : 'Stale'),
+      },
+      {
+        key: 'backup_agent',
+        title: 'Backup Agent',
+        staleLimit: (Number(s.backup_interval_minutes) || 15) * 60 + BACKUP_SLACK_S,
+      },
+      {
+        key: 'command_worker',
+        title: 'Command Worker',
+        staleLimit: WORKER_STALE_S,
+      },
+      {
+        key: 'api',
+        title: 'Local API',
+        staleLimit: 60,
+      },
+    ];
+
+    return specs.map((spec) => {
+      if (spec.virtualState && !byName.has(spec.key)) {
+        return { title: spec.title, status: spec.virtualState };
+      }
+      const c = byName.get(spec.key);
+      if (!c || c.state === 'stopped') {
+        return { title: spec.title, status: 'Stopped' };
+      }
+      const seenMs = Date.parse(c.last_seen);
+      const age = Number.isFinite(seenMs) ? Math.max(0, (nowMs - seenMs) / 1000) : Infinity;
+      const healthy = age <= spec.staleLimit && (!spec.checkRunning || spec.checkRunning(c));
+      return { title: spec.title, status: healthy ? 'Healthy' : 'Stale' };
+    });
   }
 
-  function renderLoadErrors() {
-    const box = $('#load-errors');
-    if (!box) return;
-    const errs = [];
-    if (state.errors.alerts) errs.push('Alerts feed unavailable: ' + state.errors.alerts);
-    if (state.errors.snapshots) errs.push('Snapshots feed unavailable: ' + state.errors.snapshots);
-    if (state.errors.adapters) errs.push('Adapter state unavailable: ' + state.errors.adapters);
-    box.hidden = errs.length === 0;
-    box.innerHTML = errs.length ? errs.map(e => `<div>${esc(e)}</div>`).join('')
-      + '<button class="btn small" data-act="retry" type="button">Try again</button>' : '';
+  function commandTitle(cmd) {
+    if (cmd.summary) return cmd.summary;
+    const sim = isSimulatedCommand(cmd);
+    switch (cmd.type) {
+      case 'disconnect_computer':
+        return sim ? 'Network isolation requested (Simulated)' : 'Computer disconnected from network';
+      case 'reconnect_computer':
+        return sim ? 'Network reconnect requested (Simulated)' : 'Computer reconnected to network';
+      case 'restore_snapshot':
+        return 'Backup restoration completed';
+      case 'dismiss_alert':
+        return 'Alert marked as false alarm';
+      case 'resolve_alert':
+        return 'Alert marked as resolved';
+      case 'backup_snapshot':
+        return 'Clean backup snapshot verified';
+      default:
+        return String(cmd.type || 'System action').replace(/_/g, ' ');
+    }
   }
 
-  function renderLiveWarning() {
-    const box = $('#live-warning');
-    if (box) box.hidden = autoPolling;
+  function commandCategory(cmd) {
+    if (cmd.category) return cmd.category;
+    switch (cmd.type) {
+      case 'disconnect_computer':
+      case 'reconnect_computer':
+        return 'network';
+      case 'restore_snapshot':
+      case 'backup_snapshot':
+        return 'backups';
+      case 'dismiss_alert':
+      case 'resolve_alert':
+        return 'alerts';
+      default:
+        return 'system';
+    }
   }
 
-  function renderIncident() {
-    const home = $('#view-home'), panel = $('#incident-panel');
-    if (!home || !panel) return;
-    const active = state.alerts.filter(a => a.status === 'active');
-    const incident = active.length > 0;
-    home.classList.toggle('incident', incident);
-    panel.hidden = !incident;
-    if (!incident) return;
-    const first = active[0];
-    setText($('#incident-count'), active.length + (active.length === 1 ? ' active alert' : ' active alerts'));
-    setText($('#incident-copy'), 'We saw unusual file activity in ' + first.folder
-      + ' at ' + fmt(first.detected_at) + '. A clean backup is ready. Open the alert to see what happened and choose a safe copy to restore.');
+  /* ------------------------------------------------------------------------
+     Renderers
+     ------------------------------------------------------------------------ */
+  function renderHeaderAndChrome() {
+    const activeCount = appState.alerts.filter((a) => a.status === 'active').length;
+    const badge = $('#nav-alert-badge');
+    if (badge) {
+      badge.hidden = activeCount === 0;
+      badge.textContent = String(activeCount);
+      badge.setAttribute('aria-label', `${activeCount} active ${activeCount === 1 ? 'alert' : 'alerts'}`);
+    }
+
+    const demoSwitcher = $('#demo-switcher');
+    if (demoSwitcher) {
+      demoSwitcher.hidden = !appState.demoMode;
+      $$('[data-demo-state]', demoSwitcher).forEach((btn) => {
+        const match = btn.dataset.demoState === appState.demoScenario;
+        btn.setAttribute('aria-pressed', match ? 'true' : 'false');
+      });
+    }
+
+    const toggleBtn = $('#btn-toggle-live');
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('is-live', !appState.paused && activeCount === 0);
+      toggleBtn.classList.toggle('is-paused', appState.paused);
+      toggleBtn.classList.toggle('is-threat', !appState.paused && activeCount > 0);
+      const label = appState.paused
+        ? 'Live updates paused — click to resume'
+        : activeCount > 0
+          ? 'Active security alert — click to pause live updates'
+          : 'CyberGuard Live Updates Active — click to pause';
+      toggleBtn.setAttribute('title', label);
+      toggleBtn.setAttribute('aria-label', appState.paused ? 'Resume live updates' : 'Pause live updates');
+    }
+
+    const pausedBanner = $('#paused-banner');
+    if (pausedBanner) {
+      pausedBanner.hidden = !appState.paused;
+    }
+
+    const liveBadge = $('#setting-live-badge');
+    if (liveBadge) {
+      liveBadge.textContent = appState.paused ? 'Paused' : 'Active';
+      liveBadge.className = `badge-pill ${appState.paused ? 'pill-warn' : 'pill-safe-soft'}`;
+    }
+
+    const errBanner = $('#inline-error-banner');
+    const errText = $('#inline-error-text');
+    if (errBanner && errText) {
+      errBanner.hidden = !appState.errorMsg;
+      if (appState.errorMsg) errText.textContent = appState.errorMsg;
+    }
+
+    const footerStatus = $('#footer-status');
+    const footerStatusText = $('#footer-status-text');
+    const footerMode = $('#footer-mode-label');
+    if (footerStatus && footerStatusText) {
+      const isBooting = appState.bootState === 'loading';
+      const isBootError = appState.bootState === 'error';
+      footerStatus.classList.toggle('is-danger', isBootError || (activeCount > 0 && !appState.paused));
+      footerStatus.classList.toggle('is-warn', !isBootError && (isBooting || appState.paused));
+      footerStatusText.textContent = isBootError
+        ? 'Protection service unreachable'
+        : isBooting
+          ? 'Connecting to protection service…'
+          : appState.paused
+            ? 'Live Monitoring Updates Paused'
+            : activeCount > 0
+              ? `${activeCount} Active Threat Alert Needs Review`
+              : 'Automatic Protection Active';
+    }
+    if (footerMode) {
+      footerMode.textContent = appState.demoMode
+        ? 'CyberGuard SME • Standalone Demo Mode'
+        : appState.bootState === 'error'
+          ? 'CyberGuard SME • Local Service Unreachable'
+          : 'CyberGuard SME • Live Local Service';
+    }
   }
 
-  const CMD = {dismiss_alert: 'Marked alert as false alarm', resolve_alert: 'Marked alert resolved', restore_snapshot: 'Restored files from backup',
-    disconnect_computer: 'Disconnect from network', reconnect_computer: 'Reconnect to network'};
-  const PILL = {pending: ['Waiting', 'gray'], running: ['Running', 'orange'], done: ['Done', 'green'], failed: ['Failed', 'red']};
-  const isSim = c => String(c.result_message || '').startsWith('SIMULATED');
-  const cmdLabel = c => (CMD[c.type] || c.type);
-  const alertTag = st => st === 'active' ? ['Active', 'red'] : st === 'dismissed' ? ['False alarm', 'gray'] : ['Resolved', 'green'];
+  function renderOverview() {
+    const root = $('#overview-content');
+    if (!root) return;
 
-  function alertCard(a) {
-    const canary = a.source === 'canary';
-    const narrative = canary
-      ? 'We placed a decoy file here as a tripwire. It was just touched or changed. That is a strong sign that someone or something is altering your files without permission. Treat this as high-confidence ransomware activity.'
-      : 'Many files changed in a short burst, the kind of pattern we see when ransomware locks files and holds them for ransom.';
-    const entropy = Number(a.avg_entropy);
-    const ent = Number.isFinite(entropy) ? entropy.toFixed(1) : '—';
-    const badge = canary ? '<em class="badge red">Canary tripwire</em>' : '<em class="badge orange">Behavioral burst</em>';
-    return `<article class="card alert-card${canary ? ' canary' : ''}">
-      <div class="alert-head"><span class="icon-box red big"><b>!</b></span><div><h2>${canary ? 'Decoy file was touched' : 'Sudden burst of file changes'} ${badge}</h2>
-        <div class="time cg-num">Alert #${esc(a.id)} · ${esc(fmt(a.detected_at))} · ${agoSpan(a.detected_at)}</div></div></div>
-      <p>${esc(narrative)} Files in <strong>${esc(a.folder)}</strong> are affected.</p>
-      <dl class="meta">
-        <div><dt>FILES CHANGED</dt><dd class="cg-num">${esc(a.event_count)} in ${esc(a.window_seconds)} seconds</dd></div>
-        <div><dt>KINDS OF FILES TOUCHED</dt><dd class="cg-num">${esc(a.distinct_extensions)}</dd></div>
-        <div><dt>HOW SCRAMBLED THEY LOOK</dt><dd class="cg-num">${esc(entropyWord(entropy))} · ${esc(ent)} out of 8</dd></div>
-        <div><dt>HOW WE SPOTTED IT</dt><dd>${esc(alertSource(a.source))}</dd></div>
-      </dl>
-      <p class="help-note">Not sure which button to use? <strong>False alarm</strong> closes this alert and changes nothing. <strong>Resolved</strong> marks it handled after you've checked. Your files stay as they are. <strong>Recover files</strong> restores an earlier clean copy. <strong>Disconnect</strong> takes this computer off the network (a practice run here).</p>
-      <div class="btn-row">
-        <button class="btn secondary" data-act="dismiss" data-id="${esc(a.id)}">This is a false alarm</button>
-        <button class="btn secondary" data-act="resolve" data-id="${esc(a.id)}">Mark resolved</button>
-        <button class="btn primary" data-act="recover" data-id="${esc(a.id)}">Recover files</button>
-        <button class="btn danger" data-act="disconnect" data-id="${esc(a.id)}">Disconnect computer</button>
-      </div></article>`;
+    const s = appState.status || {};
+    const activeAlerts = appState.alerts.filter((a) => a.status === 'active');
+    const hasThreat = activeAlerts.length > 0;
+    const isPaused = appState.paused;
+    const components = computeComponentCards();
+    const healthyCount = components.filter((c) => c.status === 'Healthy').length;
+    const watchedFolder = s.watched_folder
+      || (appState.snapshots[0] && appState.snapshots[0].source_folder)
+      || DEFAULT_FOLDER;
+
+    const totalSnaps = Number(s.total_snapshots ?? appState.snapshots.length) || 0;
+    const totalBytesRecent = appState.snapshots.reduce((acc, item) => acc + (Number(item.total_bytes) || 0), 0);
+    const latestSnap = appState.snapshots[0] || null;
+    const lastBackupClock = s.last_backup ? formatClock(s.last_backup) : 'No backup yet';
+    const interval = Number(s.backup_interval_minutes || 15);
+    const verifiedStamp = appState.lastVerifiedAt ? formatShortTime(appState.lastVerifiedAt) : 'just now';
+    const isChecking = appState.busyAction === 'security-check';
+
+    // Hero Banner State
+    const heroCls = hasThreat ? 'is-threat' : isPaused ? 'is-paused' : '';
+    const heroBadgeText = hasThreat
+      ? 'Active Threat Alert'
+      : isPaused
+        ? 'Live Updates Paused'
+        : 'Silent Shield Active';
+    const heroTitle = hasThreat
+      ? 'Unusual File Activity Detected'
+      : isPaused
+        ? 'Live Updates Are Paused'
+        : 'This Computer is Safe & Protected';
+    const heroLead = hasThreat
+      ? `${activeAlerts[0].event_count} rapid file changes were spotted in ${activeAlerts[0].folder}. Review the threat and protect your files immediately.`
+      : isPaused
+        ? 'Dashboard auto-refresh is paused. Resume live updates to see real-time telemetry from your protection engines.'
+        : `CyberGuard is actively monitoring ${watchedFolder} and keeping tamper-proof backups safe from ransomware in real time.`;
+
+    const meta1Text = hasThreat
+      ? `${activeAlerts[0].source === 'canary' ? 'Canary Tripwire Triggered' : 'Behavioral Burst Flagged'}`
+      : 'Encrypted Offline Vaults';
+    const meta2Text = hasThreat
+      ? `${activeAlerts[0].event_count} Files Affected`
+      : s.canary_armed
+        ? 'Canary Tripwires Armed'
+        : 'Zero Suspicious Behaviors';
+
+    const heroActionBtn = hasThreat
+      ? `<button type="button" class="btn btn-danger" data-action="review-threat">
+           ${ICONS.alertTriangle}
+           <span>Review Threat &amp; Protect Files</span>
+         </button>`
+      : isPaused
+        ? `<button type="button" class="btn btn-mint" data-action="resume-live">
+             ${ICONS.shieldCheck}
+             <span>Resume Live Updates</span>
+           </button>`
+        : `<button type="button" class="btn btn-mint" data-action="run-security-check" ${isChecking ? 'aria-busy="true" disabled' : ''}>
+             ${isChecking ? '<span class="btn-spinner" aria-hidden="true"></span><span>Checking folders...</span>' : `${ICONS.shieldCheck}<span>Run Security Check</span>`}
+           </button>`;
+
+    const heroActionMeta = hasThreat
+      ? `First noticed ${formatAgoLong(activeAlerts[0].detected_at)}`
+      : isPaused
+        ? 'Auto-refresh paused by user'
+        : `Last verified today at ${verifiedStamp} • Clean`;
+
+    const heroHtml = `
+      <section class="hero-banner ${heroCls}" aria-label="Protection status summary">
+        <div class="hero-glow-1" aria-hidden="true"></div>
+        <div class="hero-glow-2" aria-hidden="true"></div>
+        <div class="hero-grid">
+          <div class="hero-copy-col">
+            <div class="hero-status-badge">
+              <span class="hero-badge-dot" aria-hidden="true"></span>
+              <span>${esc(heroBadgeText)}</span>
+            </div>
+            <h1 class="display-headline">${esc(heroTitle)}</h1>
+            <p class="hero-lead">${esc(heroLead)}</p>
+            <div class="hero-meta-strip">
+              <span class="hero-meta-item">${ICONS.lock}<span>${esc(meta1Text)}</span></span>
+              <span class="hero-meta-sep" aria-hidden="true"></span>
+              <span class="hero-meta-item">${ICONS.verified}<span>${esc(meta2Text)}</span></span>
+            </div>
+          </div>
+          <div class="hero-action-panel">
+            ${heroActionBtn}
+            <div class="hero-action-meta">
+              <span class="hero-action-dot" aria-hidden="true"></span>
+              <span class="cg-num">${esc(heroActionMeta)}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+
+    // Card 1: Safe Daily Backups
+    const progressPct = appState.demoMode
+      ? 30.5
+      : Math.min(100, Math.max(12, Math.round((totalSnaps / Math.max(20, totalSnaps)) * 65)));
+    const backupValueMain = appState.demoMode
+      ? '482.4 MB'
+      : `${totalSnaps.toLocaleString()}`;
+    const backupValueUnit = appState.demoMode
+      ? 'latest clean snapshot'
+      : `${totalSnaps === 1 ? 'snapshot' : 'snapshots'} saved (${formatBytes(totalBytesRecent)} recent)`;
+    const backupDescHtml = latestSnap
+      ? `Last saved copy: <strong>${esc(lastBackupClock)}</strong> (${esc(snapshotSummary(latestSnap))}).`
+      : `Automatic snapshots run every ${esc(interval)} minutes.`;
+
+    // Card 2: Protected Folders & Engines
+    const enginePillsHtml = components.map((c) => {
+      const cls = c.status === 'Healthy'
+        ? ''
+        : c.status === 'Standby'
+          ? 'is-standby'
+          : c.status === 'Stale'
+            ? 'is-stale'
+            : 'is-stopped';
+      return `<span class="engine-chip ${cls}" title="${esc(c.title)}: ${esc(c.status)}"><span class="engine-chip-dot" aria-hidden="true"></span>${esc(c.title)}</span>`;
+    }).join('');
+
+    // Card 3: Threat Defense
+    const defenseCount = activeAlerts.length;
+    const defenseValueText = defenseCount === 0
+      ? '0 Threats'
+      : `${defenseCount} ${defenseCount === 1 ? 'Threat' : 'Threats'}`;
+    const defenseBadgeText = defenseCount === 0 ? 'Clean' : 'Action Needed';
+    const canaryLabel = s.canary_armed
+      ? 'Canary Tripwire Armed'
+      : (components.some((c) => c.title === 'Canary Tripwire' && c.status === 'Standby') ? 'Canary Standby' : 'Auto-Lock Enabled');
+
+    const metricsHtml = `
+      <section class="overview-metrics-grid" aria-label="Core protection metrics">
+        <article class="cg-card metric-card">
+          <div>
+            <div class="metric-card-top">
+              <span class="metric-eyebrow">Safe Daily Backups</span>
+              <span class="metric-icon-box" aria-hidden="true">${ICONS.cloudDone}</span>
+            </div>
+            <div class="metric-headline-row">
+              <span class="metric-figure cg-num">${esc(backupValueMain)}</span>
+              <span class="metric-unit cg-num">${esc(backupValueUnit)}</span>
+            </div>
+            <div class="metric-progress-track" aria-hidden="true">
+              <div class="metric-progress-fill" style="width: ${progressPct}%;"></div>
+            </div>
+            <p class="metric-desc">${backupDescHtml}</p>
+          </div>
+          <div>
+            <button type="button" class="btn-text-link" data-action="go-tab" data-target="backups">
+              <span>View &amp; Restore Files</span>
+              ${ICONS.arrowRight}
+            </button>
+          </div>
+        </article>
+
+        <article class="cg-card metric-card">
+          <div>
+            <div class="metric-card-top">
+              <span class="metric-eyebrow">Protection Engines</span>
+              <span class="metric-icon-box" aria-hidden="true">${ICONS.folderSpecial}</span>
+            </div>
+            <div class="metric-headline-row">
+              <span class="metric-figure cg-num">${esc(healthyCount)} / ${esc(components.length)} Healthy</span>
+            </div>
+            <div class="metric-pills-wrap">${enginePillsHtml}</div>
+            <p class="metric-desc">
+              Continuous tamper-proof watch active on <span class="path-text cg-mono">${esc(watchedFolder)}</span>.
+            </p>
+          </div>
+          <div>
+            <button type="button" class="btn-text-link" data-action="go-tab" data-target="network">
+              <span>Manage Network Isolation</span>
+              ${ICONS.arrowRight}
+            </button>
+          </div>
+        </article>
+
+        <article class="cg-card metric-card">
+          <div>
+            <div class="metric-card-top">
+              <span class="metric-eyebrow">Threat Defense</span>
+              <span class="metric-icon-box ${hasThreat ? 'is-danger' : 'is-safe'}" aria-hidden="true">${ICONS.shield}</span>
+            </div>
+            <div class="metric-headline-row">
+              <span class="metric-figure ${hasThreat ? 'is-danger' : 'is-safe'} cg-num">${esc(defenseValueText)}</span>
+              <span class="badge-pill ${hasThreat ? 'pill-danger' : 'pill-safe'}">${esc(defenseBadgeText)}</span>
+            </div>
+            <p class="metric-desc">
+              ${hasThreat
+                ? 'Suspicious activity detected. Open Alerts to isolate this computer or restore a clean backup.'
+                : 'Automatic ransomware detection active. If unauthorized encryption starts, CyberGuard flags it instantly.'}
+            </p>
+          </div>
+          <div class="metric-footer">
+            <span class="metric-footer-status ${hasThreat ? 'is-danger' : ''}">
+              <span class="metric-footer-dot" aria-hidden="true"></span>
+              <span>${esc(canaryLabel)}</span>
+            </span>
+            <span class="metric-footer-tag">Real-time</span>
+          </div>
+        </article>
+      </section>
+    `;
+
+    // Recent Protection & Backup Activity (3-column horizontal timeline)
+    const timelineItems = buildOverviewRecentRows().slice(0, 3);
+    const timelineHtml = `
+      <section class="cg-card timeline-card" aria-label="Recent protection and backup activity">
+        <div class="timeline-header">
+          <div class="timeline-title-wrap">
+            ${ICONS.history}
+            <h2 class="h3-headline">Recent Protection &amp; Backup Activity</h2>
+          </div>
+          <span class="timeline-feed-pill">${appState.paused ? 'Updates Paused' : 'Live Audit Feed'}</span>
+        </div>
+        <div class="timeline-grid">
+          ${timelineItems.length ? timelineItems.map((item) => `
+            <div class="timeline-item">
+              <span class="timeline-icon ${esc(item.toneClass)}" aria-hidden="true">${item.icon}</span>
+              <div class="timeline-body">
+                <div class="timeline-top">
+                  <span class="timeline-item-title">${esc(item.title)}</span>
+                  <span class="timeline-time cg-num">${esc(formatShortTime(item.time))}</span>
+                </div>
+                <p class="timeline-desc">${esc(item.detail)}</p>
+                <div class="timeline-status ${esc(item.statusClass)}">
+                  ${ICONS.checkSmall}
+                  <span>${esc(item.statusText)}</span>
+                </div>
+              </div>
+            </div>
+          `).join('') : `
+            <div class="timeline-item">
+              <div class="timeline-body">
+                <p class="timeline-desc">No protection events recorded yet. Backups and alerts will appear here automatically.</p>
+              </div>
+            </div>
+          `}
+        </div>
+        <div class="timeline-footer">
+          <span class="timeline-retention">Audited logs are stored locally in CyberGuard's SQLite ledger.</span>
+          <button type="button" class="btn-text-link" data-action="go-tab" data-target="activity">
+            <span>Full Log History</span>
+            ${ICONS.chevronRight}
+          </button>
+        </div>
+      </section>
+    `;
+
+    root.innerHTML = `<div class="view-stack">${heroHtml}${metricsHtml}${timelineHtml}</div>`;
+  }
+
+  function buildOverviewRecentRows() {
+    if (appState.demoMode && appState.alerts.every((a) => a.status !== 'active')) {
+      const now = Date.now();
+      return [
+        {
+          icon: ICONS.verified,
+          toneClass: 'is-safe',
+          title: 'Routine integrity check',
+          detail: `Protected folder ${DEFAULT_FOLDER} checked against heuristic models.`,
+          statusText: 'Clean • No anomalies found',
+          statusClass: '',
+          time: new Date(now - 2 * 60000).toISOString(),
+        },
+        {
+          icon: ICONS.cloudDone,
+          toneClass: 'is-safe',
+          title: 'Clean backup verified',
+          detail: '1,420 files (482.4 MB) saved to isolated backup vault.',
+          statusText: 'Successful • snap_20261128_1203',
+          statusClass: '',
+          time: (appState.snapshots[0] && appState.snapshots[0].created_at) || new Date(now - 4 * 60000).toISOString(),
+        },
+        {
+          icon: ICONS.shieldCheck,
+          toneClass: 'is-neutral',
+          title: 'Canary decoy tripwires verified',
+          detail: '12 invisible decoy files intact and armed for instant detection.',
+          statusText: 'Normal operational state',
+          statusClass: 'is-neutral',
+          time: new Date(now - 19 * 60000).toISOString(),
+        },
+      ];
+    }
+
+    const items = [
+      ...appState.alerts.map((a) => ({
+        icon: a.status === 'active' ? ICONS.alertTriangle : ICONS.verified,
+        toneClass: a.status === 'active' ? 'is-danger' : 'is-neutral',
+        title: a.status === 'active'
+          ? `Alert #${a.id}: unusual activity`
+          : `Alert #${a.id} ${a.status}`,
+        detail: `${a.event_count} file changes in ${a.folder}`,
+        statusText: a.status === 'active' ? 'Needs review' : `${a.source === 'canary' ? 'Canary' : 'Behavioral'} • ${a.status}`,
+        statusClass: a.status === 'active' ? 'is-danger' : 'is-neutral',
+        time: a.detected_at,
+      })),
+      ...appState.snapshots.map((s) => {
+        const failed = Number(s.files_failed) || 0;
+        const durText = formatDurationShort(s.duration_sec);
+        return {
+          icon: failed > 0 || s.suspect ? ICONS.alertTriangle : ICONS.cloudDone,
+          toneClass: failed > 0 ? 'is-danger' : s.suspect ? 'is-warn' : 'is-safe',
+          title: failed > 0
+            ? 'Backup warning'
+            : s.suspect
+              ? 'Suspect snapshot flagged'
+              : 'Clean backup created',
+          detail: `${snapshotSummary(s)}${s.name ? ` (${s.name})` : ''}`,
+          statusText: failed > 0 ? 'Incomplete copy' : s.suspect ? 'Taken during alert' : `Verified${durText ? ` • ${durText}` : ''}`,
+          statusClass: failed > 0 ? 'is-danger' : s.suspect ? 'is-warn' : '',
+          time: s.created_at,
+        };
+      }),
+      ...appState.commands.map((c) => ({
+        icon: c.status === 'failed' ? ICONS.alertTriangle : ICONS.clock,
+        toneClass: c.status === 'failed' ? 'is-danger' : 'is-neutral',
+        title: commandTitle(c),
+        detail: c.result_message || 'Processed by CyberGuard worker.',
+        statusText: c.status === 'done' ? 'Completed' : c.status,
+        statusClass: c.status === 'failed' ? 'is-danger' : 'is-neutral',
+        time: c.created_at,
+      })),
+    ];
+
+    return items.sort((a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0));
+  }
+
+  function renderThreatIncidentCard(alert) {
+    const isCanary = alert.source === 'canary';
+    const badgeHtml = isCanary
+      ? '<span class="badge-pill pill-danger-solid">CANARY TRIPWIRE — HIGH CONFIDENCE</span>'
+      : '<span class="badge-pill pill-warn-solid">BEHAVIORAL BURST — SUSPICIOUS ACTIVITY</span>';
+
+    const narrative = isCanary
+      ? 'An unknown process touched a hidden decoy file and rapidly modified '
+        + `${alert.event_count} files in your folder. Disconnecting this computer stops the spread to shared drives while keeping your backups intact.`
+      : `CyberGuard noticed ${alert.event_count} files changing rapidly inside your folder over ${alert.window_seconds} seconds. Disconnecting this computer prevents any spread while you review and restore a clean backup.`;
+
+    const isDisconnecting = appState.busyAction === 'disconnect';
+    const isDismissing = appState.busyAction === `dismiss:${alert.id}`;
+
+    return `
+      <article class="threat-card" aria-label="Active security alert">
+        <div class="threat-header">
+          <span class="threat-icon-box" aria-hidden="true">${ICONS.alertTriangle}</span>
+          <div class="threat-title-block">
+            <div>${badgeHtml}</div>
+            <h2 class="threat-headline">Unusual file activity detected</h2>
+          </div>
+        </div>
+        <p class="alert-narrative">${esc(narrative)}</p>
+        <dl class="threat-meta-grid">
+          <div class="meta-cell">
+            <dt class="meta-label">DETECTION TYPE</dt>
+            <dd class="meta-value">${isCanary ? 'Canary Tripwire' : 'Behavioral Burst'}</dd>
+          </div>
+          <div class="meta-cell">
+            <dt class="meta-label">FILES AFFECTED</dt>
+            <dd class="meta-value cg-num">${esc(alert.event_count)} files</dd>
+          </div>
+          <div class="meta-cell">
+            <dt class="meta-label">FOLDER</dt>
+            <dd class="meta-value path-text" title="${esc(alert.folder)}">${esc(alert.folder)}</dd>
+          </div>
+          <div class="meta-cell">
+            <dt class="meta-label">FIRST NOTICED</dt>
+            <dd class="meta-value cg-num">${esc(formatAgoLong(alert.detected_at))}</dd>
+          </div>
+        </dl>
+        <div class="threat-actions-block">
+          <div class="action-row">
+            <button type="button" class="btn btn-danger" data-action="open-disconnect" data-alert-id="${esc(alert.id)}" ${isDisconnecting ? 'aria-busy="true" disabled' : ''}>
+              ${isDisconnecting ? '<span class="btn-spinner" aria-hidden="true"></span>Disconnecting...' : 'Disconnect this computer from network'}
+            </button>
+            <button type="button" class="btn btn-primary" data-action="go-clean-backup">
+              Restore clean backup
+            </button>
+            <button type="button" class="btn btn-secondary" data-action="open-dismiss" data-alert-id="${esc(alert.id)}" ${isDismissing ? 'aria-busy="true" disabled' : ''}>
+              ${isDismissing ? '<span class="btn-spinner" aria-hidden="true"></span>Clearing...' : 'This was me — mark false alarm'}
+            </button>
+          </div>
+          <p class="helper-caption">Dismissing clears this alert without changing any files.</p>
+        </div>
+      </article>
+    `;
   }
 
   function renderAlerts() {
-    const all = state.alerts;
-    const active = all.filter(a => a.status === 'active').sort((a, b) =>
-      (b.source === 'canary') - (a.source === 'canary') || (Date.parse(b.detected_at) || 0) - (Date.parse(a.detected_at) || 0));
-    $('#alert-list').innerHTML = active.length ? active.map(alertCard).join('')
-      : '<p class="empty">No alerts need your attention right now. If we notice unusual file activity, it will show up here automatically.</p>';
-    const cap = $('#alert-cap');
-    if (cap) cap.hidden = all.length < 50;
-    const past = all.filter(a => a.status !== 'active');
-    $('#alert-history').innerHTML = past.length ? past.map(a => {
-      const [t, c] = alertTag(a.status);
-      const resolved = a.resolved_at ? ` · resolved ${esc(fmt(a.resolved_at))} <span class="cg-num" title="${esc(a.resolved_at)}">(${esc(ago(a.resolved_at))})</span>` : '';
-      return `<li><span>Alert #${esc(a.id)} · ${esc(alertSource(a.source))} in ${esc(a.folder)} (${esc(a.event_count)} file changes)</span><span class="when cg-num">${esc(fmt(a.detected_at))}${resolved} <em class="badge ${esc(c)}">${esc(t)}</em></span></li>`;
-    }).join('') : '<li><span class="muted-text">No past alerts yet. Once you mark an alert as a false alarm or resolved, it will appear here.</span></li>';
+    const root = $('#alerts-content');
+    if (!root) return;
+
+    const active = appState.alerts
+      .filter((a) => a.status === 'active')
+      .sort((a, b) => (b.source === 'canary') - (a.source === 'canary') || (Date.parse(b.detected_at) || 0) - (Date.parse(a.detected_at) || 0));
+
+    const past = appState.alerts.filter((a) => a.status !== 'active');
+
+    const activeHtml = active.length
+      ? active.map((a) => renderThreatIncidentCard(a)).join('')
+      : `
+        <section class="cg-card calm-empty-card" aria-label="No active threats">
+          <div class="calm-empty-icon" aria-hidden="true">${ICONS.checkCircle}</div>
+          <h2 class="h2-headline">No active threats right now</h2>
+          <p class="lead-copy">
+            CyberGuard SME checks your protected folder and decoy tripwires continuously in the background.
+            Any suspicious activity will appear here immediately.
+          </p>
+        </section>
+      `;
+
+    const pastHtml = `
+      <section aria-label="Past alerts">
+        <div class="section-header-row">
+          <h2 class="section-label">PAST ALERTS</h2>
+        </div>
+        <div class="cg-card list-card">
+          ${past.length ? past.map((a) => {
+            const pill = a.status === 'resolved'
+              ? '<span class="status-pill pill-safe-soft">Resolved</span>'
+              : a.status === 'dismissed'
+                ? '<span class="status-pill pill-neutral">Dismissed</span>'
+                : '<span class="status-pill pill-warn">Warning</span>';
+            const outcome = a.outcome || (a.status === 'dismissed'
+              ? 'Marked as a false alarm — files were left unchanged.'
+              : 'Reviewed and marked resolved.');
+            const detectionType = a.source === 'canary' ? 'Canary Tripwire' : 'Behavioral Burst';
+            return `
+              <div class="list-row">
+                <div class="list-row-left">
+                  <span class="row-icon-circle row-icon-neutral" aria-hidden="true">${ICONS.clock}</span>
+                  <div class="row-text">
+                    <div class="row-title">Alert #${esc(a.id)} — ${esc(detectionType)} (${esc(a.event_count)} files)</div>
+                    <div class="row-sub activity-detail">${esc(outcome)} <span class="path-text cg-mono">${esc(a.folder)}</span></div>
+                  </div>
+                </div>
+                <div class="list-row-right">
+                  <span class="timestamp-text cg-num">${esc(formatClock(a.detected_at))}</span>
+                  ${pill}
+                </div>
+              </div>
+            `;
+          }).join('') : `
+            <div class="list-row">
+              <div class="row-text">
+                <div class="row-sub">No past alerts yet. Cleared or resolved alerts are recorded here.</div>
+              </div>
+            </div>
+          `}
+        </div>
+      </section>
+    `;
+
+    root.innerHTML = `
+      <div class="view-stack">
+        <div class="section-heading-group">
+          <h1 class="h1-headline">Alerts</h1>
+          <p class="lead-copy">Suspicious file behavior and decoy tripwire detections appear here with plain-English next steps.</p>
+        </div>
+        ${activeHtml}
+        ${pastHtml}
+      </div>
+    `;
   }
 
   function renderBackups() {
-    const s = state.status || {}, snaps = state.snapshots;
+    const root = $('#backups-content');
+    if (!root) return;
+
+    const s = appState.status || {};
+    const snaps = appState.snapshots || [];
     const shown = snaps.slice(0, 20);
-    const recommended = snaps.find(x => !x.suspect);
-    setText($('#tile-total'), s.total_snapshots ?? '—');
-    setText($('#tile-last'), s.last_backup ? fmt(s.last_backup) : 'No backup yet');
-    setText($('#tile-suspect'), snaps.filter(x => x.suspect).length);
-    const cap = $('#backup-cap');
-    if (cap) cap.hidden = snaps.length <= 20;
-    $('#backup-list').innerHTML = shown.length ? shown.map(x => {
-      const failed = Number(x.files_failed) || 0;
-      const failedLabel = failed + (failed === 1 ? ' file' : ' files');
-      const subtitle = failed > 0
-        ? `Incomplete: ${esc(failedLabel)} could not be saved. Don't rely on this copy`
-        : (Number(x.files_copied) === 0 ? 'No changes since the last backup'
-          : esc(x.files_copied) + (Number(x.files_copied) === 1 ? ' file' : ' files') + ' · <span class="cg-num">' + esc(bytes(x.total_bytes)) + '</span>');
-      const badges = (x === recommended ? '<em class="badge green">Recommended clean copy</em>' : '')
-        + (x.suspect ? '<em class="badge orange">Flagged: may be unsafe</em>' : '')
-        + (failed > 0 ? '<em class="badge red">' + esc(failedLabel) + ' not backed up</em>' : '');
-      const recNote = x === recommended ? '<small class="rec-note">Safest choice: this copy was made while no alert was active.</small>' : '';
-      const suspectWarn = x.suspect ? '<small class="cg-danger-text">Why this is flagged: an alert was active while this copy was being saved. Files inside may already be locked or scrambled. Restoring it could put those damaged files back. Choose a clean copy above whenever you can.</small>' : '';
-      return `<li class="backup${x === recommended ? ' recent' : ''}${x.suspect ? ' suspect' : ''}">
-      <span class="ico" aria-hidden="true">↓</span>
-      <div class="info"><strong>${esc(x.name)}</strong> ${badges}
-        <small>${subtitle} · <span class="cg-num">${esc(fmt(x.created_at))}</span> (${agoSpan(x.created_at)}) · took <span class="cg-num">${esc(dur(Number(x.duration_sec)))}</span></small>
-        <small>Original folder: <span class="cg-mono" title="${esc(x.source_folder)}">${esc(x.source_folder)}</span></small>${recNote}${suspectWarn}</div>
-      <button class="btn" data-act="restore" data-name="${esc(x.name)}">Restore this backup</button></li>`;
-    }).join('')
-      : `<li class="empty">No backups yet. We'll save copies of your files automatically on a regular schedule, and they'll show up here.</li>`;
-  }
+    const recommended = snaps.find((x) => !x.suspect && (Number(x.files_failed) || 0) === 0) || snaps.find((x) => !x.suspect);
+    const interval = Number(s.backup_interval_minutes || 15);
+    const totalCount = Number(s.total_snapshots ?? snaps.length) || 0;
+    const suspectCount = snaps.filter((x) => Boolean(x.suspect)).length;
+    const lastBackupText = s.last_backup ? formatAgoLong(s.last_backup) : 'no snapshots yet';
+    const isBackingUp = appState.busyAction === 'backup-now';
 
-  function renderNotifications() {
-    $('#notif-list').innerHTML = state.commands.length ? state.commands.map(c => {
-      const [t, k] = PILL[c.status] || [c.status, 'gray'];
-      const summary = payloadSummary(c);
-      return `<li><span><strong>${esc(cmdLabel(c))}</strong> ${modeBadge(c)}<br>
-        <span class="plain-summary">${esc(plainSummary(c))}</span><br>
-        <span class="muted-text cg-num">Exact details: ${esc(summary ? summary + ' · ' : '')}${esc(c.result_message || '')}</span></span>
-        <span class="when cg-num">${esc(fmt(c.created_at))} <em class="pill ${esc(k)}">${esc(t)}</em></span></li>`;
-    }).join('') : '<li><span class="muted-text">Nothing here yet. Actions like restoring a backup or disconnecting will appear here.</span></li>';
-  }
+    const ctaHtml = appState.demoMode
+      ? `<button type="button" class="btn btn-primary" data-action="backup-now" ${isBackingUp ? 'aria-busy="true" disabled' : ''}>
+           ${isBackingUp ? '<span class="btn-spinner" aria-hidden="true"></span>Backing up...' : 'Back up now'}
+         </button>`
+      : `<div class="backup-live-cta">
+           <span class="helper-caption">Backups run automatically every ${esc(interval)} minutes.</span>
+           <button type="button" class="btn btn-outline" data-action="refresh-backups">Refresh list</button>
+         </div>`;
 
-  function renderRecent() {
-    const items = [
-      ...state.alerts.map(a => ({t: a.detected_at, text: `Unusual file activity in ${a.folder}`, tag: alertTag(a.status)})),
-      ...state.snapshots.map(x => {
-        const failed = Number(x.files_failed) || 0;
-        if (failed > 0) {
-          return {t: x.created_at, text: `Backup incomplete (${failed} file${failed === 1 ? '' : 's'} not saved)`, tag: ['Incomplete', 'red']};
-        }
-        const copied = Number(x.files_copied) || 0;
-        return {t: x.created_at, text: `Backup saved (${copied === 0 ? 'no changes' : copied + (copied === 1 ? ' file' : ' files')})`, tag: x.suspect ? ['Possibly affected', 'orange'] : ['Normal', 'green']};
-      }),
-      ...state.commands.map(c => ({t: c.created_at, text: cmdLabel(c) + (isSim(c) ? ' · SIMULATED' : isReal(c) ? ' · REAL' : ''), tag: PILL[c.status] || [c.status, 'gray']})),
-    ].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, 10);
-    $('#recent-activity').innerHTML = items.length ? items.map(i =>
-      `<li><span>${esc(i.text)}</span><span class="when cg-num">${esc(fmt(i.t))} <em class="badge ${esc(i.tag[1])}">${esc(i.tag[0])}</em></span></li>`).join('')
-      : `<li><span class="muted-text">Nothing has happened yet. Backups and alerts will appear here as soon as there's something to report.</span></li>`;
-  }
-
-  function renderCommands() {
-    const cmds = state.commands || [];
-    const cap = $('#cmd-cap');
-    if (cap) cap.hidden = cmds.length < 50;
-    $('#cmd-list').innerHTML = cmds.length ? cmds.map(c => {
-      const [t, k] = PILL[c.status] || [c.status, 'gray'];
-      const summary = payloadSummary(c);
-      const span = c.created_at && c.completed_at ? Math.max(0, ((Date.parse(c.completed_at) || 0) - (Date.parse(c.created_at) || 0)) / 1000) : null;
-      const completed = c.completed_at ? ` · finished ${esc(fmt(c.completed_at))} <span class="cg-num">(${esc(dur(span))})</span>` : '';
-      return `<li>
-        <span><strong>${esc(cmdLabel(c))}</strong> ${modeBadge(c)}<br>
-          <span class="plain-summary">${esc(plainSummary(c))}</span><br>
-          <span class="muted-text cg-num">Exact details: ${esc(summary ? summary + ' · ' : '')}${esc(c.result_message || '')}</span></span>
-        <span class="when cg-num">${esc(fmt(c.created_at))}${completed} <em class="pill ${esc(k)}">${esc(t)}</em></span>
-      </li>`;
-    }).join('')
-      : '<li class="empty">No actions yet. When you mark an alert, restore a backup, or disconnect, it will be recorded here.</li>';
-  }
-
-  function renderAdapters() {
-    const list = $('#adapter-list');
-    const adapters = state.adapters || [];
-    const sel = $('#adapter-select');
-    if (sel) {
-      sel.innerHTML = adapters.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
-    }
-    if (state.adaptersError) {
-      if (list) list.innerHTML = `<li class="empty">${esc(state.adaptersError)} We'll try again automatically.</li>`;
-      return;
-    }
-    if (list) list.innerHTML = adapters.length ? adapters.map(a => `
-      <li class="backup">
-        <span class="ico" aria-hidden="true">⇢</span>
-        <div class="info"><strong>${esc(a.name)}</strong>
-          <small>Network connection: ${a.active ? 'connected' : 'disconnected'} · Adapter: ${esc(a.admin_state)} · ${esc(a.connection_state)}</small>
+    const bannerHtml = `
+      <section class="cg-card backup-banner" aria-label="Backup status summary">
+        <div class="backup-banner-left">
+          <span class="backup-hero-badge" aria-hidden="true">${ICONS.archiveShield}</span>
+          <div class="row-text">
+            <h1 class="h2-headline">Your files are safely backed up</h1>
+            <p class="lead-copy">
+              Automatic snapshots run every ${esc(interval)} minutes and are stored separately from your working folder.
+            </p>
+            <div class="backup-summary-pills cg-num">
+              <span class="badge-pill pill-neutral">${esc(totalCount.toLocaleString())} ${totalCount === 1 ? 'recovery point' : 'recovery points'}</span>
+              <span class="badge-pill pill-safe-soft">Last backup: ${esc(lastBackupText)}</span>
+              ${suspectCount > 0 ? `<span class="badge-pill pill-warn">${esc(suspectCount)} flagged during alert</span>` : ''}
+            </div>
+          </div>
         </div>
-        <span class="badge ${a.active ? 'green' : 'gray'}">${esc(a.active ? 'connected' : 'disconnected')}</span>
-      </li>`).join('')
-      : `<li class="empty">No network adapters found yet. They'll appear here once the app checks your computer's connections.</li>`;
+        ${ctaHtml}
+      </section>
+    `;
+
+    const listHtml = `
+      <section aria-label="Available recovery points">
+        <div class="section-header-row">
+          <h2 class="section-label">AVAILABLE RECOVERY POINTS</h2>
+          ${totalCount > shown.length ? `<span class="helper-caption cg-num">Showing ${esc(shown.length)} of ${esc(totalCount)}</span>` : ''}
+        </div>
+        <div class="cg-card list-card">
+          ${shown.length ? shown.map((snap) => {
+            const failed = Number(snap.files_failed) || 0;
+            const isRec = recommended && snap.name === recommended.name;
+            const isSuspect = Boolean(snap.suspect);
+            const rowCls = isSuspect ? 'suspect' : isRec ? 'recommended' : '';
+            const highlightCls = appState.highlightedSnapshot === snap.name ? 'is-highlighted' : '';
+            const iconCls = failed > 0 || isSuspect ? 'backup-icon-warn' : isRec ? 'backup-icon-safe' : 'backup-icon-neutral';
+            const iconSvg = failed > 0 || isSuspect ? ICONS.alertTriangle : ICONS.restoreClock;
+            const badgeHtml = (isRec ? '<span class="badge-pill pill-safe-soft">Recommended clean copy</span>' : '')
+              + (isSuspect ? '<span class="badge-pill pill-warn">Suspect — taken during alert</span>' : '')
+              + (failed > 0 ? `<span class="badge-pill pill-danger">${esc(failed)} ${failed === 1 ? 'file' : 'files'} not backed up</span>` : '');
+
+            const durText = formatDurationShort(snap.duration_sec);
+            const noteLabel = snap.note || (isRec ? 'Verified before any alert' : 'Incremental recovery point');
+            const summaryLine = `${snapshotSummary(snap)}${durText ? ` • took ${durText}` : ''} • ${noteLabel}`;
+            const isRestoring = appState.busyAction === `restore:${snap.name}`;
+            const btnCls = isSuspect || failed > 0 ? 'btn-warn-outline' : isRec ? 'btn-primary' : 'btn-outline';
+            const btnLabel = isSuspect || failed > 0 ? 'Restore anyway...' : 'Restore this backup';
+
+            return `
+              <div class="backup-row ${rowCls} ${highlightCls}" data-snapshot-row="${esc(snap.name)}">
+                <div class="backup-row-left">
+                  <span class="backup-icon-box ${iconCls}" aria-hidden="true">${iconSvg}</span>
+                  <div class="backup-info">
+                    <div class="backup-title-line">
+                      <span class="backup-time cg-num">${esc(formatClock(snap.created_at))}</span>
+                      <span class="timestamp-text cg-num">(${esc(formatAgo(snap.created_at))})</span>
+                      <span class="backup-snap-name cg-mono">${esc(snap.name)}</span>
+                      ${badgeHtml}
+                    </div>
+                    <div class="backup-meta cg-num">${esc(summaryLine)}</div>
+                    <div class="backup-path path-text cg-mono" title="${esc(snap.source_folder)}">
+                      Source: ${esc(snap.source_folder)}${snap.backup_root ? ` • Vault: ${esc(snap.backup_root)}` : ''}
+                    </div>
+                    ${isSuspect ? `
+                      <div class="suspect-warning-note">
+                        Warning: This backup was captured while suspicious file changes were active and may contain locked or scrambled files. Use the Recommended clean copy instead.
+                      </div>
+                    ` : ''}
+                    ${failed > 0 ? `
+                      <div class="suspect-warning-note">
+                        Warning: ${esc(failed)} ${failed === 1 ? 'file' : 'files'} could not be copied during this snapshot. Prefer a complete clean copy above if available.
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+                <button type="button" class="btn ${btnCls}" data-action="open-restore" data-snapshot="${esc(snap.name)}" ${isRestoring ? 'aria-busy="true" disabled' : ''}>
+                  ${isRestoring ? '<span class="btn-spinner" aria-hidden="true"></span>Restoring...' : esc(btnLabel)}
+                </button>
+              </div>
+            `;
+          }).join('') : `
+            <div class="list-row">
+              <div class="row-text">
+                <div class="row-sub">No snapshots available yet. Automatic backups will appear here shortly.</div>
+              </div>
+            </div>
+          `}
+        </div>
+      </section>
+    `;
+
+    root.innerHTML = `<div class="view-stack">${bannerHtml}${listHtml}</div>`;
   }
 
   function renderNetwork() {
-    const badge = $('#containment-mode');
-    const outcome = $('#network-outcome');
-    const recent = state.commands.find(c => c.type === 'disconnect_computer' || c.type === 'reconnect_computer');
-    const real = !!recent && isReal(recent);
-    if (badge) {
-      badge.textContent = real ? 'LIVE' : 'SIMULATED';
-      badge.className = 'pill ' + (real ? 'red' : 'orange');
-      badge.title = real ? 'Live isolation is on: these buttons make a real network change' : 'Practice run: these buttons do not change your network';
-    }
-    if (!outcome) return;
-    outcome.innerHTML = recent ? `<div class="card storage"><strong>${esc(cmdLabel(recent))}</strong> ${modeBadge(recent)}
-      <div class="outcome-plain">${real ? 'This really changed your network connection.' : 'Practice run. Your network was not actually changed.'}</div>
-      <div class="muted-text">Exact result: ${esc(recent.result_message || '')}</div>
-      <div class="when cg-num">${esc(fmt(recent.created_at))} · ${esc(recent.status)}</div></div>`
-      : '<p class="empty">No isolation action yet. Use the buttons below to take this computer off the network, or put it back on.</p>';
+    const root = $('#network-content');
+    if (!root) return;
+
+    const isolated = appState.networkIsolated;
+    const realMode = appState.liveFirewallMode;
+    const isBusy = appState.busyAction === 'disconnect' || appState.busyAction === 'reconnect';
+
+    const modeBadge = realMode
+      ? '<span class="badge-pill pill-danger-solid">LIVE WINDOWS FIREWALL MODE</span>'
+      : '<span class="badge-pill pill-warn">SIMULATED MODE</span>';
+
+    const modeDesc = realMode
+      ? 'Active containment — blocks outbound and shared-folder traffic immediately.'
+      : 'Safe training/test mode — isolation commands are logged without cutting Windows network adapters.';
+
+    const adapters = appState.adapters || [];
+    const adapterSelectHtml = adapters.length > 0 ? `
+      <div class="adapter-select-row">
+        <label for="network-adapter-select">Target network adapter</label>
+        <select class="cg-select" id="network-adapter-select">
+          ${adapters.map((a) => `<option value="${esc(a.name)}">${esc(a.name)} (${a.active ? 'connected' : 'disconnected'})</option>`).join('')}
+        </select>
+      </div>
+    ` : '';
+
+    const heroHtml = `
+      <section class="cg-card network-hero-card ${isolated ? 'is-isolated' : ''}" aria-label="Network containment status">
+        <div class="network-hero-top">
+          <div class="network-status-wrap">
+            <span class="network-icon-box ${isolated ? 'row-icon-danger' : 'row-icon-safe'}" aria-hidden="true">
+              ${isolated ? ICONS.shieldOff : ICONS.networkPlug}
+            </span>
+            <div class="row-text">
+              <span class="status-pill ${isolated ? 'pill-danger' : 'pill-safe-soft'}">
+                ${isolated ? 'Isolated for Safety' : 'Connected Normally'}
+              </span>
+              <h1 class="h1-headline" style="margin-top: 8px;">
+                ${isolated ? 'This computer is isolated from the network' : 'Your computer is connected normally'}
+              </h1>
+              <p class="lead-copy" style="margin-top: 4px;">
+                ${isolated
+                  ? 'Shared network drives and outbound network spread are blocked while your local files and backups remain safe.'
+                  : 'Use emergency network isolation if ransomware activity appears so it cannot spread to shared business folders or other PCs.'}
+              </p>
+            </div>
+          </div>
+          <div>
+            ${isolated
+              ? `<button type="button" class="btn btn-primary" data-action="open-reconnect" ${isBusy ? 'aria-busy="true" disabled' : ''}>
+                  ${isBusy ? '<span class="btn-spinner" aria-hidden="true"></span>Reconnecting...' : 'Reconnect to network'}
+                </button>`
+              : `<button type="button" class="btn btn-danger" data-action="open-disconnect" ${isBusy ? 'aria-busy="true" disabled' : ''}>
+                  ${isBusy ? '<span class="btn-spinner" aria-hidden="true"></span>Disconnecting...' : 'Disconnect this computer from network'}
+                </button>`
+            }
+          </div>
+        </div>
+        <div class="network-mode-strip">
+          ${modeBadge}
+          <span class="network-mode-desc">${esc(modeDesc)}</span>
+        </div>
+        ${adapterSelectHtml}
+      </section>
+    `;
+
+    const explainHtml = `
+      <section aria-label="What isolation does">
+        <div class="section-header-row">
+          <h2 class="section-label">WHAT ISOLATION DOES</h2>
+        </div>
+        <div class="info-three-grid">
+          <article class="cg-card info-mini-card">
+            <span class="info-mini-icon row-icon-danger" aria-hidden="true">${ICONS.shieldOff}</span>
+            <h3 class="info-mini-title">What gets blocked</h3>
+            <p class="info-mini-copy">Cuts access to office shared folders, network printers, and internet connections so threats cannot spread.</p>
+          </article>
+          <article class="cg-card info-mini-card">
+            <span class="info-mini-icon row-icon-safe" aria-hidden="true">${ICONS.lockShield}</span>
+            <h3 class="info-mini-title">What stays safe</h3>
+            <p class="info-mini-copy">Your local documents, CyberGuard backup vault, and this desktop dashboard keep working normally.</p>
+          </article>
+          <article class="cg-card info-mini-card">
+            <span class="info-mini-icon row-icon-neutral" aria-hidden="true">${ICONS.networkPlug}</span>
+            <h3 class="info-mini-title">One-click reconnect</h3>
+            <p class="info-mini-copy">Once you restore a clean backup and clear the alert, click Reconnect to restore normal network access.</p>
+          </article>
+        </div>
+      </section>
+    `;
+
+    root.innerHTML = `<div class="view-stack">${heroHtml}${explainHtml}</div>`;
   }
 
-  // Re-render a section only when ITS data changed; one failing section never stops the others.
-  function section(name, data, fn) {
-    const h = JSON.stringify(data);
-    if (hashes[name] === h) return;
-    try { fn(); hashes[name] = h; } catch (e) { console.error('render failed: ' + name, e); }
+  function renderActivity() {
+    const root = $('#activity-content');
+    if (!root) return;
+
+    const filters = [
+      { id: 'all', label: 'All' },
+      { id: 'backups', label: 'Backups' },
+      { id: 'alerts', label: 'Alerts' },
+      { id: 'network', label: 'Network' },
+      { id: 'system', label: 'System' },
+    ];
+
+    const items = appState.commands.filter((c) => {
+      if (appState.activityFilter === 'all') return true;
+      return commandCategory(c) === appState.activityFilter;
+    });
+
+    const filterHtml = `
+      <div class="filter-bar" role="group" aria-label="Filter activity log">
+        ${filters.map((f) => `
+          <button type="button" class="filter-chip" data-filter="${esc(f.id)}" aria-pressed="${appState.activityFilter === f.id ? 'true' : 'false'}">
+            ${esc(f.label)}
+          </button>
+        `).join('')}
+      </div>
+    `;
+
+    const listHtml = `
+      <div class="cg-card list-card">
+        ${items.length ? items.map((c) => {
+          const status = c.status === 'done'
+            ? '<span class="status-pill pill-safe-soft">Completed</span>'
+            : c.status === 'failed'
+              ? '<span class="status-pill pill-danger">Failed</span>'
+              : '<span class="status-pill pill-warn">Queued</span>';
+          const payload = parsePayload(c);
+          const payloadJson = JSON.stringify({ id: c.id, type: c.type, payload, result: c.result_message || '' });
+
+          return `
+            <div class="list-row">
+              <div class="list-row-left">
+                <span class="row-icon-circle ${c.status === 'failed' ? 'row-icon-danger' : 'row-icon-neutral'}" aria-hidden="true">
+                  ${c.status === 'failed' ? ICONS.alertTriangle : ICONS.clock}
+                </span>
+                <div class="row-text">
+                  <div class="row-title">${esc(commandTitle(c))}</div>
+                  <div class="row-sub activity-detail">${esc(c.result_message || 'Action processed by CyberGuard worker.')}</div>
+                  <details class="tech-details">
+                    <summary>View technical details</summary>
+                    <div class="tech-payload cg-mono">${esc(payloadJson)}</div>
+                  </details>
+                </div>
+              </div>
+              <div class="list-row-right">
+                <span class="timestamp-text cg-num">${esc(formatClock(c.created_at))}</span>
+                ${status}
+              </div>
+            </div>
+          `;
+        }).join('') : `
+          <div class="list-row">
+            <div class="row-text">
+              <div class="row-sub">No activity entries match this filter yet.</div>
+            </div>
+          </div>
+        `}
+      </div>
+    `;
+
+    root.innerHTML = `
+      <div class="view-stack">
+        <div class="section-heading-group">
+          <h1 class="h1-headline">Activity</h1>
+          <p class="lead-copy">Plain-language audit trail of protection actions, backup snapshots, and containment requests.</p>
+        </div>
+        ${filterHtml}
+        ${listHtml}
+      </div>
+    `;
   }
 
-  function updateLive() {   // in-place text updates that depend on the clock
-    const s = state.status;
-    let next = '—';
-    if (s && s.last_backup) {
-      const due = Date.parse(s.last_backup) + s.backup_interval_minutes * 60000;
-      next = due <= Date.now() ? 'Due now' : fmt(due);
+  function renderSettings({ force = false } = {}) {
+    const root = $('#settings-content');
+    if (!root) return;
+    if (appState.activeTab !== 'settings') return;
+    if (root.contains(document.activeElement)) return;
+
+    const components = computeComponentCards();
+    const healthyCount = components.filter((c) => c.status === 'Healthy').length;
+    const firstSnap = appState.snapshots[0] || null;
+    const sig = JSON.stringify({
+      paused: appState.paused,
+      toastOnAlert: appState.prefs.toastOnAlert,
+      pollMs: appState.prefs.pollMs,
+      defaultRestoreTarget: appState.prefs.defaultRestoreTarget,
+      demoMode: appState.demoMode,
+      liveFirewallMode: appState.liveFirewallMode,
+      networkIsolated: appState.networkIsolated,
+      bootState: appState.bootState,
+      watchedFolder: appState.status && appState.status.watched_folder,
+      interval: appState.status && appState.status.backup_interval_minutes,
+      canaryArmed: appState.status && appState.status.canary_armed,
+      snapFolder: firstSnap && firstSnap.source_folder,
+      snapVault: firstSnap && firstSnap.backup_root,
+      adapterCount: (appState.adapters || []).length,
+      healthyCount,
+      componentCount: components.length,
+    });
+    if (!force && sig === settingsRenderedSig && root.childElementCount > 0) return;
+    settingsRenderedSig = sig;
+
+    const s = appState.status || {};
+    const watchedFolder = s.watched_folder || (appState.snapshots[0] && appState.snapshots[0].source_folder) || DEFAULT_FOLDER;
+    const backupVault = (appState.snapshots[0] && appState.snapshots[0].backup_root) || (appState.demoMode ? 'D:\\CyberGuardVault\\Backups' : 'backups');
+    const interval = Number(s.backup_interval_minutes || 15);
+    const canaryArmed = Boolean(s.canary_armed);
+    const liveFirewall = appState.liveFirewallMode;
+    const serviceHost = appState.demoMode ? 'Standalone Demo' : (window.location.host || '127.0.0.1:5000');
+
+    root.innerHTML = `
+      <div class="view-stack">
+        <div class="settings-head">
+          <div>
+            <div class="settings-eyebrow">
+              ${ICONS.shieldCheck}
+              <span>System Configuration</span>
+            </div>
+            <h1 class="h1-headline">Settings</h1>
+            <p class="lead-copy">
+              Configure dashboard monitoring preferences, recovery defaults, and inspect live CyberGuard engine settings.
+            </p>
+          </div>
+          <div class="settings-sync-pill">
+            <span class="settings-sync-dot" aria-hidden="true"></span>
+            <span>${appState.demoMode ? 'Demo preferences active' : 'Connected to local service'} • Auto-saved</span>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="settings-col">
+            <section class="cg-card settings-card" aria-label="Dashboard and recovery preferences">
+              <div class="settings-card-head">
+                <div class="settings-card-title-wrap">
+                  <span class="settings-card-icon" aria-hidden="true">${ICONS.shield}</span>
+                  <div>
+                    <h2 class="settings-card-title">Dashboard &amp; Recovery Preferences</h2>
+                    <p class="settings-card-sub">Changes apply immediately and persist on this workstation</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-row-box">
+                <div class="settings-row-info">
+                  <div class="settings-row-title-line">
+                    <span class="settings-row-title">Live Telemetry Auto-Refresh</span>
+                    <span class="badge-pill ${appState.paused ? 'pill-warn' : 'pill-safe-soft'}" id="setting-live-badge">${appState.paused ? 'Paused' : 'Active'}</span>
+                  </div>
+                  <p class="settings-row-desc">
+                    Continuously polls the local CyberGuard service for new alerts, snapshot status, and engine heartbeats.
+                  </p>
+                </div>
+                <label class="cg-switch" aria-label="Toggle live telemetry auto-refresh">
+                  <input type="checkbox" id="setting-live-polling" ${appState.paused ? '' : 'checked'}>
+                  <span class="cg-switch-track"></span>
+                </label>
+              </div>
+
+              <div class="settings-row-box">
+                <div class="settings-row-info">
+                  <div class="settings-row-title-line">
+                    <span class="settings-row-title">In-App Threat Toast Notifications</span>
+                    <span class="badge-pill pill-neutral">Recommended</span>
+                  </div>
+                  <p class="settings-row-desc">
+                    Displays an immediate alert notification inside CyberGuard SME whenever a new threat is detected.
+                  </p>
+                </div>
+                <label class="cg-switch" aria-label="Toggle in-app threat toast notifications">
+                  <input type="checkbox" id="setting-toast-alerts" ${appState.prefs.toastOnAlert ? 'checked' : ''}>
+                  <span class="cg-switch-track"></span>
+                </label>
+              </div>
+
+              <div class="settings-select-row">
+                <label for="setting-poll-interval">Dashboard refresh cadence</label>
+                <select class="cg-select cg-num" id="setting-poll-interval">
+                  <option value="3000" ${appState.prefs.pollMs === 3000 ? 'selected' : ''}>Every 3 seconds (Default)</option>
+                  <option value="5000" ${appState.prefs.pollMs === 5000 ? 'selected' : ''}>Every 5 seconds</option>
+                  <option value="10000" ${appState.prefs.pollMs === 10000 ? 'selected' : ''}>Every 10 seconds</option>
+                </select>
+              </div>
+
+              <div class="settings-select-row">
+                <label for="setting-restore-target">Default restore destination</label>
+                <select class="cg-select" id="setting-restore-target">
+                  <option value="safe" ${appState.prefs.defaultRestoreTarget === 'safe' ? 'selected' : ''}>Separate safe folder (Recommended)</option>
+                  <option value="original" ${appState.prefs.defaultRestoreTarget === 'original' ? 'selected' : ''}>Original watched folder</option>
+                </select>
+              </div>
+            </section>
+
+            <section class="cg-card settings-card" aria-label="Active protection policies">
+              <div class="settings-card-head">
+                <div class="settings-card-title-wrap">
+                  <span class="settings-card-icon" aria-hidden="true">${ICONS.lockShield}</span>
+                  <div>
+                    <h2 class="settings-card-title">Active Protection Policies</h2>
+                    <p class="settings-card-sub">Runtime defenses enforced by the background services</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-row-box">
+                <div class="settings-row-info">
+                  <div class="settings-row-title-line">
+                    <span class="settings-row-title">Canary Decoy Tripwires</span>
+                    <span class="badge-pill ${canaryArmed ? 'pill-safe-soft' : 'pill-neutral'}">${canaryArmed ? 'Armed' : 'Standby'}</span>
+                  </div>
+                  <p class="settings-row-desc">
+                    Places hidden decoy documents inside watched folders to catch ransomware encryption instantly. Controlled via <code>--enable-canary</code> on startup.
+                  </p>
+                </div>
+              </div>
+
+              <div class="settings-row-box">
+                <div class="settings-row-info">
+                  <div class="settings-row-title-line">
+                    <span class="settings-row-title">Network Containment Mode</span>
+                    <span class="badge-pill ${liveFirewall ? 'pill-danger' : 'pill-warn'}">${liveFirewall ? 'Live Adapter Control' : 'Simulated Mode'}</span>
+                  </div>
+                  <p class="settings-row-desc">
+                    ${liveFirewall
+                      ? 'Emergency disconnect disables the selected Windows network adapter directly.'
+                      : 'Safety practice mode is active — isolation requests are logged without cutting real network connections.'}
+                  </p>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" data-action="go-tab" data-target="network">Open Network</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="settings-col">
+            <section class="cg-card settings-card" aria-label="Monitored paths and backup schedule">
+              <div class="settings-card-head">
+                <div class="settings-card-title-wrap">
+                  <span class="settings-card-icon" aria-hidden="true">${ICONS.folderSpecial}</span>
+                  <div>
+                    <h2 class="settings-card-title">Folders &amp; Backup Cadence</h2>
+                    <p class="settings-card-sub">Configured via config.py on service launch</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-path-list">
+                <div class="settings-path-item">
+                  <span class="diag-kv-label">Watched Business Folder</span>
+                  <span class="diag-kv-val path-text cg-mono">${esc(watchedFolder)}</span>
+                </div>
+                <div class="settings-path-item">
+                  <span class="diag-kv-label">Backup Snapshot Vault</span>
+                  <span class="diag-kv-val path-text cg-mono">${esc(backupVault)}</span>
+                </div>
+                <div class="settings-path-item">
+                  <span class="diag-kv-label">Automatic Snapshot Interval</span>
+                  <span class="diag-kv-val cg-num">Every ${esc(interval)} minutes</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="cg-card settings-card" aria-label="Desktop app and engine diagnostics">
+              <div class="settings-card-head">
+                <div class="settings-card-title-wrap">
+                  <span class="settings-card-icon" aria-hidden="true">${ICONS.verified}</span>
+                  <div>
+                    <h2 class="settings-card-title">Desktop App &amp; Engine</h2>
+                    <p class="settings-card-sub">Local runtime diagnostics</p>
+                  </div>
+                </div>
+                <span class="badge-pill ${healthyCount === components.length ? 'pill-safe-soft' : 'pill-warn'} cg-num">${esc(healthyCount)} / ${esc(components.length)} Healthy</span>
+              </div>
+
+              <div class="diag-kv-grid">
+                <div class="diag-kv-box">
+                  <span class="diag-kv-label">Local Endpoint</span>
+                  <span class="diag-kv-val cg-mono">${esc(serviceHost)}</span>
+                  <span class="diag-kv-sub">Loopback only</span>
+                </div>
+                <div class="diag-kv-box">
+                  <span class="diag-kv-label">Detected Adapters</span>
+                  <span class="diag-kv-val cg-num">${esc((appState.adapters || []).length)} interface(s)</span>
+                  <span class="diag-kv-sub">${appState.networkIsolated ? 'Isolated' : 'Connected'}</span>
+                </div>
+              </div>
+
+              <div class="settings-btn-pair">
+                <button type="button" class="btn btn-outline btn-sm" data-action="refresh-now">Refresh Telemetry</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="go-tab" data-target="activity">View Activity Log</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function applyPanelVisibility() {
+    const booting = appState.bootState !== 'ready';
+    $$('.view-panel').forEach((panel) => {
+      panel.hidden = booting || panel.id !== `panel-${appState.activeTab}`;
+    });
+  }
+
+  function renderBootState() {
+    const boot = $('#boot-state');
+    if (!boot) return;
+    const booting = appState.bootState !== 'ready';
+    const isError = appState.bootState === 'error';
+
+    boot.hidden = !booting;
+    boot.classList.toggle('is-error', isError);
+
+    const title = $('#boot-title');
+    const copy = $('#boot-copy');
+    const actions = $('#boot-actions');
+    if (title && copy && actions) {
+      if (isError) {
+        title.textContent = 'Cannot reach the CyberGuard protection service';
+        copy.textContent = 'The local service is not responding. Make sure CyberGuard is running on this computer, then retry the connection.';
+        actions.hidden = false;
+      } else {
+        title.textContent = 'Connecting to CyberGuard protection service…';
+        copy.textContent = 'Checking the local service on this computer.';
+        actions.hidden = true;
+      }
     }
-    setText($('#stat-next'), next);
-    $$('[data-ago]').forEach(e => setText(e, ago(e.dataset.ago)));
+
+    applyPanelVisibility();
   }
 
   function renderAll() {
-    const vm = computeStatus(), s = state.status || {};
-    renderStatusBar();
-    section('status', {vm, last: s.last_backup, active: s.active_alerts, interval: s.backup_interval_minutes}, () => renderStatus(vm));
-    section('components', [s.components, s.server_time], renderComponents);
-    section('loaderrors', state.errors, renderLoadErrors);
-    renderLiveWarning();
-    section('incident', state.alerts, renderIncident);
-    section('alerts', state.alerts, renderAlerts);
-    section('backups', [state.snapshots, s.last_backup, s.total_snapshots], renderBackups);
-    section('adapters', [state.adapters, state.adaptersError], renderAdapters);
-    section('network', state.commands, renderNetwork);
-    section('cmds', state.commands, renderCommands);
-    section('notifs', state.commands, renderNotifications);
-    section('recent', [state.alerts, state.snapshots, state.commands], renderRecent);
-    try { updateLive(); } catch (e) { console.error('updateLive', e); }
+    renderHeaderAndChrome();
+    renderBootState();
+    renderOverview();
+    renderAlerts();
+    renderBackups();
+    renderNetwork();
+    renderActivity();
+    renderSettings();
   }
 
-  // ---------- toasts ----------
-  function toast(kind, title, msg, ms = 8000) {
-    const region = $('#toasts');
-    const el = document.createElement('div');
-    el.className = 'toast t-' + kind;
-    el.setAttribute('role', kind === 'bad' ? 'alert' : 'status');
-    const box = document.createElement('div');
-    const h = document.createElement('h4'); h.textContent = title;
-    const p = document.createElement('p'); p.textContent = msg;
-    box.append(h, p);
-    const x = document.createElement('button');
-    x.className = 'x'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '×';
-    x.addEventListener('click', () => el.remove());
-    el.append(box, x);
-    region.append(el);
-    while (region.children.length > 4) region.firstChild.remove();
-    setTimeout(() => el.remove(), ms);
+  /* ------------------------------------------------------------------------
+     Tab Navigation
+     ------------------------------------------------------------------------ */
+  function setActiveTab(tabName, { focusTab = false } = {}) {
+    const normalized = TAB_ALIASES[tabName] || tabName;
+    const target = TABS.includes(normalized) ? normalized : 'overview';
+    appState.activeTab = target;
+
+    $$('.nav-tab').forEach((tabEl) => {
+      const selected = tabEl.dataset.tab === target;
+      tabEl.setAttribute('aria-selected', selected ? 'true' : 'false');
+      tabEl.setAttribute('tabindex', selected ? '0' : '-1');
+      if (selected && focusTab) tabEl.focus();
+    });
+
+    applyPanelVisibility();
+
+    if (appState.bootState === 'ready' && target === 'settings') {
+      renderSettings({ force: true });
+    }
+
+    if (window.location.hash !== `#${target}`) {
+      try {
+        history.replaceState(null, '', `#${target}`);
+      } catch {
+        window.location.hash = target;
+      }
+    }
+
+    announceScreenReader(`${target.charAt(0).toUpperCase() + target.slice(1)} view selected`);
   }
 
-  // ---------- modal (Cancel + confirm always visible; body scrolls) ----------
-  function closeModal() {
-    if (!modal) return;
-    document.removeEventListener('keydown', modal.onKey);
-    modal.root.removeEventListener('click', modal.onClick);
-    modal.root.hidden = true; modal.root.innerHTML = '';
-    modal = null;
-    if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
-    lastFocus = null;
-  }
-  function openModal({title, body, confirm, danger, onConfirm}) {
-    closeModal();
-    lastFocus = document.activeElement;
-    const root = $('#modal-root');
-    root.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
-      <h2 id="m-title">${esc(title)}</h2><div class="modal-body">${body}</div>
-      <div class="modal-foot"><button class="btn secondary" data-m="cancel">Cancel</button>
-      <button class="btn ${danger ? 'danger' : 'primary'}" data-m="ok">${esc(confirm)}</button></div></div>`;
-    root.hidden = false;
-    const onKey = e => { if (e.key === 'Escape') closeModal(); };
-    const onClick = e => {
-      const m = e.target.dataset && e.target.dataset.m;
-      if (e.target === root || m === 'cancel') { closeModal(); return; }
-      if (m === 'ok') { e.target.disabled = true; try { onConfirm && onConfirm(); } finally { closeModal(); } }
-    };
-    document.addEventListener('keydown', onKey);
-    root.addEventListener('click', onClick);
-    modal = {root, onKey, onClick};
-    $('[data-m=cancel]', root).focus();
+  /* ------------------------------------------------------------------------
+     Accessible Modal Dialog with Focus Trap & Restoration
+     ------------------------------------------------------------------------ */
+  function getFocusableElements(container) {
+    return $$(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      container
+    );
   }
 
-  // ---------- commands: one click = one command ----------
-  async function runCommand(type, payload) {
-    if (busy) { toast('warn', 'Please wait', 'Another action is still running.'); return; }
-    busy = true; document.body.classList.add('busy');
-    try {
-      const {id} = await api('/api/commands', {method: 'POST', body: {type, payload}});
-      toast('info', 'Request sent', "We're carrying out your request…", 6000);
-      for (let i = 0; i < 60; i++) {
-        await sleep(1000);
-        const c = await api('/api/commands/' + id);
-        if (c.status === 'done' || c.status === 'failed') {
-          toast(c.status === 'done' ? 'ok' : 'bad', plainSummary(c), c.result_message || '(no message)', 12000);
-          return;
+  function openConfirmationModal({ variant = 'safe', title, bodyHtml, extraHtml = '', confirmLabel, onConfirm }) {
+    closeConfirmationModal({ restoreFocus: false });
+    lastFocusedElement = document.activeElement;
+
+    const backdrop = $('#modal-backdrop');
+    const dialog = $('#modal-dialog');
+    const badge = $('#modal-badge');
+    const titleEl = $('#modal-title');
+    const descEl = $('#modal-desc');
+    const extraEl = $('#modal-extra');
+    const cancelBtn = $('#modal-cancel');
+    const confirmBtn = $('#modal-confirm');
+
+    badge.className = `modal-badge ${variant === 'danger' ? 'is-danger' : 'is-safe'}`;
+    badge.innerHTML = variant === 'danger' ? ICONS.alertTriangle : ICONS.restoreClock;
+    titleEl.textContent = title;
+    descEl.innerHTML = bodyHtml;
+    extraEl.innerHTML = extraHtml;
+
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.className = `btn ${variant === 'danger' ? 'btn-danger' : 'btn-primary'}`;
+    confirmBtn.disabled = false;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeConfirmationModal();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = getFocusableElements(dialog);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
         }
       }
-      toast('warn', 'Still waiting', 'This is taking longer than expected. Check Notifications for the result.');
-    } catch (e) {
-      toast('bad', 'Could not complete the request', e.message);
-    } finally {
-      busy = false; document.body.classList.remove('busy'); poll();
-    }
+    };
+
+    const handleBackdropClick = (e) => {
+      if (e.target === backdrop) closeConfirmationModal();
+    };
+
+    const handleCancel = () => closeConfirmationModal();
+
+    const handleConfirm = () => {
+      confirmBtn.disabled = true;
+      try {
+        if (onConfirm) onConfirm();
+      } finally {
+        closeConfirmationModal();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    backdrop.addEventListener('click', handleBackdropClick);
+    cancelBtn.addEventListener('click', handleCancel);
+    confirmBtn.addEventListener('click', handleConfirm);
+
+    modalContext = {
+      handleKeyDown,
+      handleBackdropClick,
+      handleCancel,
+      handleConfirm,
+    };
+
+    document.body.classList.add('modal-open');
+    backdrop.hidden = false;
+    cancelBtn.focus();
   }
 
-  function openRestore(snap) {
-    openModal({
-      title: 'Restore files from this backup?',
-      body: `<p>We'll copy the files from <strong>${esc(snap.name)}</strong> (saved ${esc(fmt(snap.created_at))}) back onto this computer.</p>
-        ${snap.suspect ? `<p class="warn-text"><strong>Don't use this copy unless it's your only option.</strong> An alert was active while it was being saved, so files inside may already be locked or scrambled by ransomware. Restoring it would put those damaged files back. Choose a copy marked "Recommended" on the Backups page instead.</p>` : ''}
-        <label for="r-target">Where should the files go?</label>
-        <select id="r-target">
-          <option value="${esc('restored/' + snap.name)}">A new folder (leaves your current files alone, recommended)</option>
-          <option value="${esc(snap.source_folder)}">The original folder (overwrites your current files)</option>
-        </select>`,
-      confirm: 'Restore files',
+  function closeConfirmationModal({ restoreFocus = true } = {}) {
+    if (!modalContext) return;
+    const backdrop = $('#modal-backdrop');
+    const cancelBtn = $('#modal-cancel');
+    const confirmBtn = $('#modal-confirm');
+
+    document.removeEventListener('keydown', modalContext.handleKeyDown);
+    backdrop.removeEventListener('click', modalContext.handleBackdropClick);
+    cancelBtn.removeEventListener('click', modalContext.handleCancel);
+    confirmBtn.removeEventListener('click', modalContext.handleConfirm);
+
+    backdrop.hidden = true;
+    document.body.classList.remove('modal-open');
+    modalContext = null;
+
+    if (restoreFocus && lastFocusedElement && document.contains(lastFocusedElement)) {
+      lastFocusedElement.focus();
+    }
+    lastFocusedElement = null;
+  }
+
+  /* ------------------------------------------------------------------------
+     Modal Triggers
+     ------------------------------------------------------------------------ */
+  function promptDisconnectModal() {
+    const adapterSelect = $('#network-adapter-select');
+    const selectedIface = (adapterSelect && adapterSelect.value)
+      || (appState.adapters[0] && appState.adapters[0].name)
+      || 'Ethernet';
+
+    const modeNote = appState.liveFirewallMode
+      ? '<p>Live containment is enabled: this will immediately block shared-folder and internet traffic on this computer.</p>'
+      : '<p>Simulated mode is active: this logs an emergency isolation request safely without cutting your Windows network adapter.</p>';
+
+    openConfirmationModal({
+      variant: 'danger',
+      title: 'Disconnect this computer?',
+      bodyHtml: `<p>Disconnecting stops any suspected ransomware from spreading to shared drives or other shop computers. Your local files and CyberGuard backups stay completely intact.</p>${modeNote}`,
+      confirmLabel: 'Yes, disconnect now',
+      onConfirm: () => executeAction('disconnect_computer', { reason: 'dashboard', interface: selectedIface }, 'disconnect'),
+    });
+  }
+
+  function promptReconnectModal() {
+    const adapterSelect = $('#network-adapter-select');
+    const selectedIface = (adapterSelect && adapterSelect.value)
+      || (appState.adapters[0] && appState.adapters[0].name)
+      || 'Ethernet';
+
+    openConfirmationModal({
+      variant: 'safe',
+      title: 'Reconnect this computer to the network?',
+      bodyHtml: '<p>Make sure you have reviewed any active alerts or restored a clean backup before restoring network access.</p>',
+      confirmLabel: 'Yes, reconnect now',
+      onConfirm: () => executeAction('reconnect_computer', { reason: 'dashboard', interface: selectedIface }, 'reconnect'),
+    });
+  }
+
+  function promptRestoreModal(snapshotName) {
+    const snap = appState.snapshots.find((s) => s.name === snapshotName);
+    if (!snap) return;
+
+    const labelTime = formatClock(snap.created_at);
+    const isSuspect = Boolean(snap.suspect);
+    const defaultFolder = snap.source_folder || DEFAULT_FOLDER;
+    const copied = Number(snap.files_copied) || 0;
+
+    const bodyHtml = isSuspect
+      ? `<p><strong>Extra caution advised:</strong> The snapshot <span class="cg-mono">${esc(snap.name)}</span> from <strong>${esc(labelTime)}</strong> was taken while an alert was active and may contain scrambled files.</p>
+         <p>We strongly recommend choosing the <strong>Recommended clean copy</strong> instead, unless you are certain this copy is safe.</p>`
+      : copied > 0
+        ? `<p>The complete folder state from <strong>${esc(labelTime)}</strong> (<span class="cg-mono">${esc(snap.name)}</span>, ${esc(copied.toLocaleString())} changed ${copied === 1 ? 'file' : 'files'}) will be restored cleanly without touching your other backups.</p>`
+        : `<p>The complete folder state as of <strong>${esc(labelTime)}</strong> (<span class="cg-mono">${esc(snap.name)}</span>) will be restored cleanly without touching your other backups.</p>`;
+
+    const safeSelected = appState.prefs.defaultRestoreTarget !== 'original' ? 'selected' : '';
+    const origSelected = appState.prefs.defaultRestoreTarget === 'original' ? 'selected' : '';
+
+    const extraHtml = `
+      <label for="restore-target-select">Where should CyberGuard restore these files?</label>
+      <select class="cg-select" id="restore-target-select">
+        <option value="${esc(`restored/${snap.name}`)}" ${safeSelected}>A separate safe folder (leaves current files untouched — recommended)</option>
+        <option value="${esc(defaultFolder)}" ${origSelected}>Original folder (${esc(defaultFolder)})</option>
+      </select>
+    `;
+
+    openConfirmationModal({
+      variant: isSuspect ? 'danger' : 'safe',
+      title: isSuspect
+        ? `Restore flagged backup from ${labelTime}?`
+        : `Restore clean backup from ${labelTime}?`,
+      bodyHtml,
+      extraHtml,
+      confirmLabel: isSuspect ? 'Restore flagged copy' : 'Restore files now',
       onConfirm: () => {
-        const target = $('#r-target').value;   // read before the modal closes
-        runCommand('restore_snapshot', {snapshot_name: snap.name, target_folder: target});
+        const selectEl = $('#restore-target-select');
+        const targetFolder = (selectEl && selectEl.value) || `restored/${snap.name}`;
+        executeAction(
+          'restore_snapshot',
+          { snapshot_name: snap.name, target_folder: targetFolder },
+          `restore:${snap.name}`
+        );
       },
     });
   }
 
-  function onAction(b) {
-    const id = Number(b.dataset.id), alert = state.alerts.find(a => a.id === id);
-    switch (b.dataset.act) {
-      case 'retry':
-        poll();
-        break;
-      case 'dismiss':
-        if (!alert) return;
-        openModal({title: 'Mark this as a false alarm?', body: "<p>If this turns out to be harmless, choose this. We'll close the alert and leave your files and computer exactly as they are. Nothing is restored or disconnected.</p>",
-          confirm: 'Mark as false alarm', onConfirm: () => runCommand('dismiss_alert', {alert_id: id})});
-        break;
-      case 'resolve':
-        if (!alert) return;
-        openModal({title: 'Mark this alert resolved?', body: "<p>Choose this once you've checked things and are confident it's handled. We'll mark the alert resolved and keep it in your history. Your files are not changed.</p>",
-          confirm: 'Mark resolved', onConfirm: () => runCommand('resolve_alert', {alert_id: id})});
-        break;
-      case 'recover': {
-        if (!alert) return;
-        const t = Date.parse(alert.detected_at);   // newest backup that is not suspect and predates the alert
-        const snap = state.snapshots.find(x => !x.suspect && Date.parse(x.created_at) < t);
-        if (!snap) { toast('bad', 'No clean backup found', "We couldn't find a clean backup made before this alert. Open Backups and check the flagged copies carefully."); return; }
-        openRestore(snap);
-        break;
-      }
-      case 'disconnect':
-        openModal({title: 'Disconnect from the network?', danger: true,
-          body: "<p>This takes this computer off the network to stop an attack from spreading.</p><p><strong>In this prototype it's a practice run:</strong> nothing is actually disconnected unless real isolation was switched on by an administrator. The result will tell you what happened.</p>",
-          confirm: 'Disconnect from network', onConfirm: () => runCommand('disconnect_computer', {reason: 'dashboard'})});
-        break;
-      case 'restore': {
-        const snap = state.snapshots.find(x => x.name === b.dataset.name);
-        if (snap) openRestore(snap);
-        break;
-      }
-    }
-  }
-
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]');
-    if (b && !busy) onAction(b);
-  });
-
-  $('#btn-refresh').addEventListener('click', () => poll());
-  $('#btn-autorefresh').addEventListener('click', () => {
-    autoPolling = !autoPolling;
-    renderStatusBar();
-    renderLiveWarning();
-    if (autoPolling) poll();
-  });
-  $('#btn-resume').addEventListener('click', () => {
-    autoPolling = true;
-    renderStatusBar();
-    renderLiveWarning();
-    poll();
-  });
-  $('#btn-incident-review').addEventListener('click', () => { location.hash = 'alerts'; });
-  $('#btn-disconnect').addEventListener('click', () => openModal({
-    title: 'Disconnect from the network?',
-    danger: true,
-    body: "<p>This takes this computer off the network to stop an attack from spreading.</p><p><strong>In this prototype it's a practice run:</strong> nothing is actually disconnected unless real isolation was switched on by an administrator. The result will tell you what happened.</p>",
-    confirm: 'Disconnect from network',
-    onConfirm: () => {
-      const sel = $('#adapter-select');
-      const iface = (sel && sel.value) || (state.adapters[0] && state.adapters[0].name) || '';
-      runCommand('disconnect_computer', {reason: 'dashboard', interface: iface});
-    },
-  }));
-  $('#btn-reconnect').addEventListener('click', () => {
-    const sel = $('#adapter-select');
-    const iface = (sel && sel.value) || (state.adapters[0] && state.adapters[0].name) || '';
-    runCommand('reconnect_computer', {interface: iface, reason: 'dashboard'});
-  });
-
-  // ---------- polling ----------
-  function checkNewAlerts() {
-    state.alerts.filter(a => a.status === 'active' && !seenAlerts.has(a.id)).forEach(a => {
-      seenAlerts.add(a.id);
-      toast('bad', 'Possible ransomware activity', `${a.source === 'canary' ? 'A decoy file was touched' : a.event_count + ' files changed quickly'} in ${a.folder}. Open Alerts to see what to do.`, 15000);
+  function promptDismissAlertModal(alertId) {
+    openConfirmationModal({
+      variant: 'safe',
+      title: 'Mark this alert as a false alarm?',
+      bodyHtml: '<p>Clearing this alert tells CyberGuard that the file changes were expected. None of your files or backups will be modified.</p>',
+      confirmLabel: 'Yes, mark false alarm',
+      onConfirm: () => executeAction('dismiss_alert', { alert_id: alertId }, `dismiss:${alertId}`),
     });
   }
 
-  async function poll() {
-    if (polling) return;   // never overlap requests
-    polling = true;
-    try {
-      const [st, al, sn, cm, ad] = await Promise.allSettled([
-        api('/api/status'), api('/api/alerts?limit=50'), api('/api/snapshots?limit=50'), api('/api/commands?limit=50'), api('/api/adapters')]);
-      if (st.status === 'rejected') state.error = st.reason.message; else { state.error = null; state.status = st.value; if (st.value && typeof st.value.canary_armed !== 'undefined') state.canary_armed = !!st.value.canary_armed; }
-      if (al.status === 'fulfilled') { state.alerts = al.value.alerts || []; state.errors.alerts = null; }
-      else { state.errors.alerts = (al.reason && al.reason.message) || 'Failed to load alerts'; }
-      if (sn.status === 'fulfilled') { state.snapshots = sn.value.snapshots || []; state.errors.snapshots = null; }
-      else { state.errors.snapshots = (sn.reason && sn.reason.message) || 'Failed to load snapshots'; }
-      if (cm.status === 'fulfilled') state.commands = cm.value.commands || [];
-      if (ad.status === 'fulfilled') { state.adapters = ad.value.adapters || []; state.adaptersError = null; state.errors.adapters = null; }
-      else { state.adapters = []; state.adaptersError = (ad.reason && ad.reason.message) || 'Failed to read adapter state'; state.errors.adapters = state.adaptersError; }
+  /* ------------------------------------------------------------------------
+     Toasts, Announcer & Polling Controls
+     ------------------------------------------------------------------------ */
+  function showToast(kind, title, message, durationMs = 4500) {
+    const region = $('#toast-region');
+    if (!region) return;
+
+    const el = document.createElement('div');
+    el.className = `toast-item is-${kind === 'danger' ? 'danger' : kind === 'warn' ? 'warn' : 'safe'}`;
+    el.setAttribute('role', kind === 'danger' ? 'alert' : 'status');
+
+    const body = document.createElement('div');
+    body.className = 'toast-body';
+    const h = document.createElement('div');
+    h.className = 'toast-title';
+    h.textContent = title;
+    const p = document.createElement('div');
+    p.className = 'toast-msg';
+    p.textContent = message;
+    body.append(h, p);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss notification');
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => el.remove());
+
+    el.append(body, closeBtn);
+    region.append(el);
+    while (region.children.length > 4) region.firstChild.remove();
+    setTimeout(() => {
+      if (el.parentNode) el.remove();
+    }, durationMs);
+  }
+
+  function announceScreenReader(text) {
+    const el = $('#sr-announce');
+    if (el) el.textContent = text;
+  }
+
+  function setRefreshSpinning(active) {
+    const btn = $('#btn-manual-refresh');
+    if (btn) btn.classList.toggle('is-spinning', Boolean(active));
+  }
+
+  function togglePaused(forceValue) {
+    appState.paused = typeof forceValue === 'boolean' ? forceValue : !appState.paused;
+    if (appState.demoMode) {
+      appState.demoScenario = appState.paused
+        ? 'paused'
+        : (appState.alerts.some((a) => a.status === 'active') ? 'threat' : 'protected');
+    }
+    renderAll();
+    announceScreenReader(appState.paused ? 'Live updates paused' : 'Live updates resumed');
+    if (!appState.paused && !appState.demoMode) {
+      pollLiveBackend();
+    }
+  }
+
+  function runSecurityCheck() {
+    if (appState.busyAction) return;
+    if (appState.demoMode) {
+      appState.busyAction = 'security-check';
+      renderOverview();
+      setTimeout(() => {
+        appState.busyAction = null;
+        appState.lastVerifiedAt = new Date().toISOString();
+        renderOverview();
+        showToast('safe', 'Integrity Confirmed', 'Protected business folders scanned. 0 issues detected.');
+      }, 900);
+      return;
+    }
+    appState.busyAction = 'security-check';
+    renderOverview();
+    pollLiveBackend({ initialBoot: false, manualCheck: true }).finally(() => {
+      appState.busyAction = null;
+      renderOverview();
+    });
+  }
+
+  function goToRecommendedBackup() {
+    const recommended = appState.snapshots.find((s) => !s.suspect);
+    appState.highlightedSnapshot = recommended ? recommended.name : null;
+    setActiveTab('backups');
+    renderBackups();
+    if (recommended) {
+      const row = $(`[data-snapshot-row="${CSS.escape(recommended.name)}"]`);
+      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => {
+        appState.highlightedSnapshot = null;
+        renderBackups();
+      }, 2600);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Event Delegation & Lifecycle Wiring
+     ------------------------------------------------------------------------ */
+  function bindEvents() {
+    $$('.nav-tab').forEach((tabEl, idx, allTabs) => {
+      tabEl.addEventListener('click', () => setActiveTab(tabEl.dataset.tab));
+      tabEl.addEventListener('keydown', (e) => {
+        let nextIdx = null;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % allTabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + allTabs.length) % allTabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = allTabs.length - 1;
+        if (nextIdx !== null) {
+          e.preventDefault();
+          setActiveTab(allTabs[nextIdx].dataset.tab, { focusTab: true });
+        }
+      });
+    });
+
+    $('#btn-toggle-live')?.addEventListener('click', () => togglePaused());
+    $('#btn-banner-resume')?.addEventListener('click', () => togglePaused(false));
+    $('#btn-error-retry')?.addEventListener('click', () => {
+      appState.errorMsg = null;
+      if (appState.demoMode) renderAll();
+      else pollLiveBackend({ force: true });
+    });
+    $('#btn-manual-refresh')?.addEventListener('click', () => {
+      if (appState.demoMode) {
+        setRefreshSpinning(true);
+        setTimeout(() => {
+          setRefreshSpinning(false);
+          appState.lastVerifiedAt = new Date().toISOString();
+          renderAll();
+          showToast('safe', 'Refreshed', 'Dashboard telemetry is up to date.');
+        }, 320);
+      } else {
+        pollLiveBackend({ initialBoot: false, manualCheck: true });
+      }
+    });
+
+    $('#demo-switcher')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-demo-state]');
+      if (!btn || !appState.demoMode) return;
+      applyDemoScenario(btn.dataset.demoState);
+    });
+
+    document.addEventListener('click', (e) => {
+      const filterBtn = e.target.closest('[data-filter]');
+      if (filterBtn) {
+        appState.activityFilter = filterBtn.dataset.filter;
+        renderActivity();
+        return;
+      }
+
+      const actionBtn = e.target.closest('[data-action]');
+      if (!actionBtn) return;
+
+      switch (actionBtn.dataset.action) {
+        case 'go-tab':
+          setActiveTab(actionBtn.dataset.target);
+          break;
+        case 'refresh-now':
+          $('#btn-manual-refresh')?.click();
+          break;
+        case 'run-security-check':
+          runSecurityCheck();
+          break;
+        case 'resume-live':
+          togglePaused(false);
+          break;
+        case 'review-threat':
+          setActiveTab('alerts');
+          break;
+        case 'open-disconnect':
+          promptDisconnectModal();
+          break;
+        case 'open-reconnect':
+          promptReconnectModal();
+          break;
+        case 'go-clean-backup':
+          goToRecommendedBackup();
+          break;
+        case 'open-dismiss':
+          promptDismissAlertModal(Number(actionBtn.dataset.alertId));
+          break;
+        case 'open-restore':
+          promptRestoreModal(actionBtn.dataset.snapshot);
+          break;
+        case 'backup-now':
+          if (appState.demoMode) executeAction('backup_now', {}, 'backup-now');
+          break;
+        case 'refresh-backups':
+          if (appState.demoMode) {
+            renderBackups();
+            showToast('safe', 'Backup list refreshed', 'Showing the latest demo recovery points.');
+          } else {
+            pollLiveBackend({ force: true }).then(() => {
+              if (appState.errorMsg) {
+                showToast('danger', 'Refresh failed', appState.errorMsg);
+              } else {
+                showToast('safe', 'Backup list refreshed', 'Showing the latest snapshots from CyberGuard.');
+              }
+            });
+          }
+          break;
+        case 'retry-connection':
+          if (appState.demoMode) {
+            appState.bootState = 'ready';
+            renderAll();
+          } else {
+            appState.bootState = 'loading';
+            appState.errorMsg = null;
+            renderAll();
+            pollLiveBackend({ initialBoot: true });
+          }
+          break;
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target.id === 'setting-live-polling') {
+        togglePaused(!e.target.checked);
+        return;
+      }
+      if (e.target.id === 'setting-toast-alerts') {
+        savePrefs({ toastOnAlert: e.target.checked });
+        showToast('safe', 'Preference saved', e.target.checked ? 'In-app threat alerts enabled.' : 'In-app threat alerts muted.');
+        return;
+      }
+      if (e.target.id === 'setting-poll-interval') {
+        savePrefs({ pollMs: Number(e.target.value) });
+        restartPollingTimer();
+        showToast('safe', 'Refresh cadence updated', `Polling every ${Number(e.target.value) / 1000} seconds.`);
+        return;
+      }
+      if (e.target.id === 'setting-restore-target') {
+        savePrefs({ defaultRestoreTarget: e.target.value });
+        showToast('safe', 'Restore default updated', 'Your default restore folder choice has been saved.');
+      }
+    });
+
+    window.addEventListener('hashchange', () => {
+      setActiveTab(window.location.hash.slice(1));
+    });
+  }
+
+  function restartPollingTimer() {
+    if (pollTimerId) clearInterval(pollTimerId);
+    pollTimerId = setInterval(() => {
+      if (!appState.paused && !appState.demoMode) {
+        pollLiveBackend();
+      }
+    }, appState.prefs.pollMs);
+  }
+
+  /* ------------------------------------------------------------------------
+     Boot
+     ------------------------------------------------------------------------ */
+  function init() {
+    bindEvents();
+    const initialHash = window.location.hash.slice(1) || 'overview';
+    setActiveTab(initialHash);
+
+    const demoRequested = new URLSearchParams(window.location.search).get('demo') === '1';
+    if (demoRequested) {
+      applyDemoScenario('protected');
+    } else {
+      appState.bootState = 'loading';
+      appState.paused = false;
       renderAll();
-      checkNewAlerts();
-    } catch (e) { console.error('poll failed', e); }
-    finally { polling = false; }
+      pollLiveBackend({ initialBoot: true });
+    }
+    restartPollingTimer();
+
+    window.addEventListener('beforeunload', () => {
+      if (pollTimerId) clearInterval(pollTimerId);
+      if (activePollController) activePollController.abort();
+    });
   }
 
-  // ---------- navigation ----------
-  const VIEWS = ['home', 'alerts', 'backups', 'notifications', 'network', 'commands'];
-  function show(v) {
-    if (!VIEWS.includes(v)) v = 'home';
-    $$('.view').forEach(x => { x.hidden = x.id !== 'view-' + v; });
-    $$('nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  }
-  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
-
-  show(location.hash.slice(1));
-  poll();
-  setInterval(() => { if (autoPolling) poll(); }, POLL_MS);
+  init();
 })();

@@ -567,6 +567,7 @@ def main():
     print("[launcher] API is ready (GET /api/status -> 200).")
 
     dashboard_url = f"http://127.0.0.1:{API_PORT}/"
+    icon_path = BASE_DIR / "assets" / "cyberguard.ico"
     window = None
     webview = None
     if not args.browser:
@@ -575,7 +576,8 @@ def main():
             webview = _webview
             window = webview.create_window(
                 "CyberGuard SME", dashboard_url,
-                width=1280, height=840, min_size=(960, 640))
+                width=1280, height=840, min_size=(960, 640),
+                background_color="#112F26")
             print(f"[launcher] Opening dashboard window: {dashboard_url}")
         except Exception as exc:
             print(f"[launcher] Could not start dashboard window ({exc}); using browser instead.")
@@ -649,7 +651,10 @@ def main():
     try:
         if window is not None:
             try:
-                webview.start()
+                start_kwargs = {}
+                if icon_path.is_file():
+                    start_kwargs["icon"] = str(icon_path)
+                webview.start(**start_kwargs)
             except Exception as exc:
                 print(f"\n[launcher] Dashboard window failed ({exc}); opening browser instead.")
                 try:
