@@ -407,6 +407,40 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                                        result_message=result)
             _log(result)
 
+        elif ctype == "delete_snapshot":
+            snapshot_name = payload.get("snapshot_name")
+            if not snapshot_name or not _is_safe_snapshot_name(snapshot_name):
+                result = f"REJECTED: unsafe snapshot name: {snapshot_name}"
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            row = state_store.get_snapshot_by_name(db_path, snapshot_name)
+            if row is None:
+                result = f"Snapshot '{snapshot_name}' not found in state store."
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            backup_root = row["backup_root"] or backups_root
+            backup_root_resolved = Path(backup_root).resolve()
+            snapshot_dir = backup_root_resolved / snapshot_name
+            if not snapshot_dir.resolve().is_relative_to(backup_root_resolved):
+                result = (f"REJECTED: snapshot directory '{snapshot_dir}' is "
+                          f"outside the allowed backup root '{backup_root}'")
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            import shutil
+            if snapshot_dir.is_dir():
+                shutil.rmtree(snapshot_dir, ignore_errors=True)
+            deleted = state_store.delete_snapshot(db_path, snapshot_name)
+            result = f"Deleted snapshot '{snapshot_name}' ({deleted} record(s))."
+            state_store.update_command(db_path, cmd_id, "done",
+                                       result_message=result)
+            _log(result)
+
         elif ctype == "disconnect_computer":
             ok, result = _real_disconnect(payload, allow_real_disconnect)
             if allow_real_disconnect:

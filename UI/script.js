@@ -16,7 +16,7 @@
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const PREFS_KEY = 'cyberguard_ui_prefs_v1';
-  const DEFAULT_PREFS = { pollMs: 3000, toastOnAlert: true, defaultRestoreTarget: 'safe' };
+  const DEFAULT_PREFS = { pollMs: 3000, toastOnAlert: true, defaultRestoreTarget: 'safe', customRestoreFolder: '' };
 
   function loadPrefs() {
     try {
@@ -24,7 +24,8 @@
       return {
         pollMs: [3000, 5000, 10000].includes(Number(raw.pollMs)) ? Number(raw.pollMs) : 3000,
         toastOnAlert: typeof raw.toastOnAlert === 'boolean' ? raw.toastOnAlert : true,
-        defaultRestoreTarget: raw.defaultRestoreTarget === 'original' ? 'original' : 'safe',
+        defaultRestoreTarget: ['safe', 'original', 'custom'].includes(raw.defaultRestoreTarget) ? raw.defaultRestoreTarget : 'safe',
+        customRestoreFolder: typeof raw.customRestoreFolder === 'string' ? raw.customRestoreFolder : '',
       };
     } catch {
       return { ...DEFAULT_PREFS };
@@ -44,6 +45,10 @@
   const MONITOR_STALE_S = 15;
   const WORKER_STALE_S = 30;
   const BACKUP_SLACK_S = 60;
+  const BACKUP_STORAGE_CAPACITY_BYTES = 20 * 1024 * 1024 * 1024;
+  const BACKUP_RETENTION_DAYS = 7;
+  const BACKUPS_PER_PAGE = 10;
+  const ACTIVITY_PER_PAGE = 10;
   const DEFAULT_FOLDER = 'C:\\Users\\ShopOwner\\Documents\\ShopFiles';
 
   const TABS = ['overview', 'backups', 'alerts', 'network', 'activity', 'settings'];
@@ -57,6 +62,7 @@
     alertTriangle: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
     restoreClock: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
     archiveShield: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`,
+    donut: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="5"/></svg>`,
     cloudDone: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><path d="m9 14 2 2 4-4"/></svg>`,
     folderSpecial: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
     shield: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
@@ -85,6 +91,11 @@
     busyAction: null,
     errorMsg: null,
     activityFilter: 'all',
+    activityPage: 1,
+    alertsFilter: 'all',
+    backupsPage: 1,
+    settingsDraft: null,
+    settingsSaving: false,
     highlightedSnapshot: null,
     lastVerifiedAt: null,
     prefs: loadPrefs(),
@@ -175,6 +186,8 @@
   function formatDurationShort(sec) {
     const n = Number(sec);
     if (!Number.isFinite(n) || n < 0) return null;
+    if (n > 0 && n < 0.001) return '< 1ms';
+    if (n < 1) return `${Math.round(n * 1000)}ms`;
     if (n < 10) return `${n.toFixed(1)}s`;
     if (n < 60) return `${Math.round(n)}s`;
     const m = Math.floor(n / 60);
@@ -488,10 +501,10 @@
 
   async function fetchBackupsWithFallback(signal) {
     try {
-      return await fetchJson('/api/snapshots?limit=50', {}, signal);
+      return await fetchJson('/api/snapshots?limit=500', {}, signal);
     } catch (err) {
       if (err && err.status === 404) {
-        return await fetchJson('/api/backups?limit=50', {}, signal);
+        return await fetchJson('/api/backups?limit=500', {}, signal);
       }
       throw err;
     }
@@ -528,11 +541,12 @@
       appState.errorMsg = null;
       appState.lastVerifiedAt = statusData.server_time || new Date().toISOString();
 
-      const [alertsRes, snapsRes, cmdsRes, adaptersRes] = await Promise.allSettled([
+      const [alertsRes, snapsRes, cmdsRes, adaptersRes, settingsRes] = await Promise.allSettled([
         fetchJson('/api/alerts?limit=50', {}, signal),
         fetchBackupsWithFallback(signal),
-        fetchJson('/api/commands?limit=50', {}, signal),
+        fetchJson('/api/commands?limit=500', {}, signal),
         fetchJson('/api/adapters', {}, signal),
+        fetchJson('/api/settings', {}, signal),
       ]);
 
       if (alertsRes.status === 'fulfilled') appState.alerts = alertsRes.value.alerts || [];
@@ -542,6 +556,35 @@
         syncNetworkStateFromCommands();
       }
       if (adaptersRes.status === 'fulfilled') appState.adapters = adaptersRes.value.adapters || [];
+
+      // Sync persisted backend settings (refresh cadence & restore destination)
+      if (settingsRes.status === 'fulfilled' && settingsRes.value) {
+        const sv = settingsRes.value;
+        appState.status = {
+          ...appState.status,
+          poll_ms: sv.poll_ms,
+          default_restore_target: sv.default_restore_target,
+          custom_restore_folder: sv.custom_restore_folder,
+          restore_root: sv.restore_root,
+        };
+        const backendPoll = Number(sv.poll_ms);
+        const backendTarget = sv.default_restore_target;
+        const backendCustom = sv.custom_restore_folder;
+        const patch = {};
+        if ([3000, 5000, 10000].includes(backendPoll) && backendPoll !== appState.prefs.pollMs) {
+          patch.pollMs = backendPoll;
+        }
+        if (['safe', 'original', 'custom'].includes(backendTarget) && backendTarget !== appState.prefs.defaultRestoreTarget) {
+          patch.defaultRestoreTarget = backendTarget;
+        }
+        if (typeof backendCustom === 'string' && backendCustom !== appState.prefs.customRestoreFolder) {
+          patch.customRestoreFolder = backendCustom;
+        }
+        if (Object.keys(patch).length > 0) {
+          savePrefs(patch);
+          if (patch.pollMs) restartPollingTimer();
+        }
+      }
 
       const partialFails = [alertsRes, snapsRes, cmdsRes].filter((r) => r.status === 'rejected');
       if (partialFails.length > 0) {
@@ -730,6 +773,25 @@
         result_message: `Restored 1,420 files (482.4 MB) to ${targetFolder}`,
       });
       showToast('safe', 'Files restored safely', `Clean files from ${payload.snapshot_name} copied to ${targetFolder}.`);
+      return;
+    }
+
+    if (type === 'delete_snapshot') {
+      const name = payload.snapshot_name;
+      appState.snapshots = appState.snapshots.filter((sn) => sn.name !== name);
+      if (appState.status) appState.status.total_snapshots = appState.snapshots.length;
+      appState.commands.unshift({
+        id: nextId,
+        type,
+        category: 'backups',
+        summary: `Deleted backup ${name}`,
+        payload: { snapshot_name: name },
+        status: 'done',
+        created_at: nowIso,
+        completed_at: nowIso,
+        result_message: `Removed snapshot ${name} to free space.`,
+      });
+      showToast('safe', 'Backup deleted', `${name} removed.`);
       return;
     }
 
@@ -983,21 +1045,21 @@
       ? 'Active Threat Alert'
       : isPaused
         ? 'Live Updates Paused'
-        : 'Silent Shield Active';
+        : 'Real-Time Protection Active';
     const heroTitle = hasThreat
       ? 'Unusual File Activity Detected'
       : isPaused
         ? 'Live Updates Are Paused'
-        : 'This Computer is Safe & Protected';
+        : 'This Computer is Protected';
     const heroLead = hasThreat
       ? `${activeAlerts[0].event_count} rapid file changes were spotted in ${activeAlerts[0].folder}. Review the threat and protect your files immediately.`
       : isPaused
         ? 'Dashboard auto-refresh is paused. Resume live updates to see real-time telemetry from your protection engines.'
-        : `CyberGuard is actively monitoring ${watchedFolder} and keeping tamper-proof backups safe from ransomware in real time.`;
+        : `CyberGuard is monitoring ${watchedFolder} and saving incremental backups in real time.`;
 
     const meta1Text = hasThreat
       ? `${activeAlerts[0].source === 'canary' ? 'Canary Tripwire Triggered' : 'Behavioral Burst Flagged'}`
-      : 'Encrypted Offline Vaults';
+      : 'Local Snapshot Vault';
     const meta2Text = hasThreat
       ? `${activeAlerts[0].event_count} Files Affected`
       : s.canary_armed
@@ -1054,9 +1116,6 @@
     `;
 
     // Card 1: Safe Daily Backups
-    const progressPct = appState.demoMode
-      ? 30.5
-      : Math.min(100, Math.max(12, Math.round((totalSnaps / Math.max(20, totalSnaps)) * 65)));
     const backupValueMain = appState.demoMode
       ? '482.4 MB'
       : `${totalSnaps.toLocaleString()}`;
@@ -1101,9 +1160,6 @@
               <span class="metric-figure cg-num">${esc(backupValueMain)}</span>
               <span class="metric-unit cg-num">${esc(backupValueUnit)}</span>
             </div>
-            <div class="metric-progress-track" aria-hidden="true">
-              <div class="metric-progress-fill" style="width: ${progressPct}%;"></div>
-            </div>
             <p class="metric-desc">${backupDescHtml}</p>
           </div>
           <div>
@@ -1125,7 +1181,7 @@
             </div>
             <div class="metric-pills-wrap">${enginePillsHtml}</div>
             <p class="metric-desc">
-              Continuous tamper-proof watch active on <span class="path-text cg-mono">${esc(watchedFolder)}</span>.
+              Monitoring <span class="path-text cg-mono">${esc(watchedFolder)}</span>.
             </p>
           </div>
           <div>
@@ -1290,59 +1346,90 @@
 
   function renderThreatIncidentCard(alert) {
     const isCanary = alert.source === 'canary';
-    const badgeHtml = isCanary
-      ? '<span class="badge-pill pill-danger-solid">CANARY TRIPWIRE — HIGH CONFIDENCE</span>'
-      : '<span class="badge-pill pill-warn-solid">BEHAVIORAL BURST — SUSPICIOUS ACTIVITY</span>';
+    const detectorLabel = isCanary ? 'CyberGuard Canary Tripwire' : 'CyberGuard File Sentinel';
+    const entropyVal = Number(alert.avg_entropy);
+    const entropyText = Number.isFinite(entropyVal) && entropyVal > 0 ? `Avg entropy ${entropyVal.toFixed(2)}` : 'High-entropy writes';
+    const extCount = Number(alert.distinct_extensions) || 0;
+    const extText = extCount > 0 ? `${extCount} distinct ${extCount === 1 ? 'extension' : 'extensions'}` : 'Rapid file renames';
 
     const narrative = isCanary
-      ? 'An unknown process touched a hidden decoy file and rapidly modified '
-        + `${alert.event_count} files in your folder. Disconnecting this computer stops the spread to shared drives while keeping your backups intact.`
-      : `CyberGuard noticed ${alert.event_count} files changing rapidly inside your folder over ${alert.window_seconds} seconds. Disconnecting this computer prevents any spread while you review and restore a clean backup.`;
+      ? `An unknown process touched a hidden decoy file and rapidly modified ${alert.event_count} files in your folder. Disconnecting this computer stops the spread to shared drives while keeping your backups intact.`
+      : `A large number of files in your folder (${alert.event_count} changes in ${alert.window_seconds}s) started changing very quickly, one after another. Disconnecting this computer prevents any spread while you review and restore a clean backup.`;
 
     const isDisconnecting = appState.busyAction === 'disconnect';
     const isDismissing = appState.busyAction === `dismiss:${alert.id}`;
+    const affectedFiles = Array.isArray(alert.affected_files) ? alert.affected_files : [];
+    const filesHtml = affectedFiles.length ? `
+      <details class="threat-files-details">
+        <summary class="threat-files-toggle">
+          <span>See ${esc(affectedFiles.length)} affected file ${affectedFiles.length === 1 ? 'name' : 'names'}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </summary>
+        <div class="threat-files-list cg-mono">
+          ${affectedFiles.map((f) => `<span class="threat-file-item" title="${esc(f)}">${esc(f)}</span>`).join('')}
+        </div>
+      </details>
+    ` : '';
 
     return `
       <article class="threat-card" aria-label="Active security alert">
         <div class="threat-header">
-          <span class="threat-icon-box" aria-hidden="true">${ICONS.alertTriangle}</span>
-          <div class="threat-title-block">
-            <div>${badgeHtml}</div>
-            <h2 class="threat-headline">Unusual file activity detected</h2>
+          <div class="threat-header-left">
+            <span class="threat-icon-box" aria-hidden="true">${ICONS.alertTriangle}</span>
+            <div class="threat-title-block">
+              <div class="threat-title-line">
+                <h2 class="threat-headline">Unusual file activity detected</h2>
+                <span class="badge-pill pill-danger cg-num">${esc(formatAgo(alert.detected_at))}</span>
+              </div>
+              <p class="threat-subline">Detected by ${esc(detectorLabel)} • First noticed ${esc(formatClock(alert.detected_at))}</p>
+            </div>
+          </div>
+          <div class="threat-rate-summary cg-num">
+            <span class="threat-rate-label">Burst Rate</span>
+            <span class="threat-rate-value">${esc(alert.event_count)} files / ${esc(alert.window_seconds)}s</span>
           </div>
         </div>
-        <p class="alert-narrative">${esc(narrative)}</p>
+        <div class="threat-narrative-box">
+          <p class="alert-narrative">${esc(narrative)}</p>
+        </div>
         <dl class="threat-meta-grid">
           <div class="meta-cell">
-            <dt class="meta-label">DETECTION TYPE</dt>
+            <dt class="meta-label">Detection Type</dt>
             <dd class="meta-value">${isCanary ? 'Canary Tripwire' : 'Behavioral Burst'}</dd>
+            <dd class="meta-sub cg-num">${esc(entropyText)}</dd>
           </div>
           <div class="meta-cell">
-            <dt class="meta-label">FILES AFFECTED</dt>
-            <dd class="meta-value cg-num">${esc(alert.event_count)} files</dd>
+            <dt class="meta-label">Files Affected</dt>
+            <dd class="meta-value is-danger cg-num">${esc(alert.event_count)} files</dd>
+            <dd class="meta-sub cg-num">${esc(extText)}</dd>
           </div>
           <div class="meta-cell">
-            <dt class="meta-label">FOLDER</dt>
-            <dd class="meta-value path-text" title="${esc(alert.folder)}">${esc(alert.folder)}</dd>
+            <dt class="meta-label">Folder</dt>
+            <dd class="meta-value path-text cg-mono" title="${esc(alert.folder)}">${esc(alert.folder)}</dd>
+            <dd class="meta-sub">Monitored folder</dd>
           </div>
           <div class="meta-cell">
-            <dt class="meta-label">FIRST NOTICED</dt>
-            <dd class="meta-value cg-num">${esc(formatAgoLong(alert.detected_at))}</dd>
+            <dt class="meta-label">First Noticed</dt>
+            <dd class="meta-value cg-num">${esc(formatClock(alert.detected_at))}</dd>
+            <dd class="meta-sub cg-num">${esc(formatAgoLong(alert.detected_at))}</dd>
           </div>
         </dl>
         <div class="threat-actions-block">
-          <div class="action-row">
-            <button type="button" class="btn btn-danger" data-action="open-disconnect" data-alert-id="${esc(alert.id)}" ${isDisconnecting ? 'aria-busy="true" disabled' : ''}>
-              ${isDisconnecting ? '<span class="btn-spinner" aria-hidden="true"></span>Disconnecting...' : 'Disconnect this computer from network'}
-            </button>
-            <button type="button" class="btn btn-primary" data-action="go-clean-backup">
-              Restore clean backup
-            </button>
-            <button type="button" class="btn btn-secondary" data-action="open-dismiss" data-alert-id="${esc(alert.id)}" ${isDismissing ? 'aria-busy="true" disabled' : ''}>
-              ${isDismissing ? '<span class="btn-spinner" aria-hidden="true"></span>Clearing...' : 'This was me — mark false alarm'}
-            </button>
+          <div class="threat-actions-top">
+            <div class="action-row">
+              <button type="button" class="btn btn-danger" data-action="open-disconnect" data-alert-id="${esc(alert.id)}" ${isDisconnecting ? 'aria-busy="true" disabled' : ''}>
+                ${isDisconnecting ? '<span class="btn-spinner" aria-hidden="true"></span>Disconnecting...' : 'Disconnect this computer from the network'}
+              </button>
+              <button type="button" class="btn btn-primary" data-action="go-clean-backup">
+                Restore clean backup
+              </button>
+              <button type="button" class="btn btn-outline" data-action="open-dismiss" data-alert-id="${esc(alert.id)}" ${isDismissing ? 'aria-busy="true" disabled' : ''}>
+                ${isDismissing ? '<span class="btn-spinner" aria-hidden="true"></span>Clearing...' : 'This was expected — dismiss'}
+              </button>
+            </div>
+            <p class="helper-caption">Dismissing clears this alert without changing any files.</p>
           </div>
-          <p class="helper-caption">Dismissing clears this alert without changing any files.</p>
+          ${filesHtml}
         </div>
       </article>
     `;
@@ -1356,7 +1443,32 @@
       .filter((a) => a.status === 'active')
       .sort((a, b) => (b.source === 'canary') - (a.source === 'canary') || (Date.parse(b.detected_at) || 0) - (Date.parse(a.detected_at) || 0));
 
-    const past = appState.alerts.filter((a) => a.status !== 'active');
+    const all = appState.alerts.filter((a) => a.status !== 'active');
+    const f = appState.alertsFilter;
+    const past = f === 'all' ? all : all.filter((a) => a.status === f);
+
+    const hasActive = active.length > 0;
+
+    const urgencyBadge = hasActive
+      ? `<div class="alerts-urgency-badge">
+           <span>Immediate Review Needed</span>
+         </div>`
+      : '';
+
+    const FILTER_CHIPS = [
+      { id: 'all',       label: 'All' },
+      { id: 'resolved',  label: 'Resolved' },
+      { id: 'dismissed', label: 'Dismissed' },
+    ];
+
+    const filterBarHtml = all.length > 0 ? `
+      <div class="filter-bar" role="group" aria-label="Filter past alerts">
+        ${FILTER_CHIPS.map((chip) => `
+          <button type="button" class="filter-chip" data-alerts-filter="${esc(chip.id)}"
+            aria-pressed="${f === chip.id ? 'true' : 'false'}">${esc(chip.label)}</button>
+        `).join('')}
+      </div>
+    ` : '';
 
     const activeHtml = active.length
       ? active.map((a) => renderThreatIncidentCard(a)).join('')
@@ -1375,24 +1487,30 @@
       <section aria-label="Past alerts">
         <div class="section-header-row">
           <h2 class="section-label">PAST ALERTS</h2>
+          ${filterBarHtml}
         </div>
         <div class="cg-card list-card">
           ${past.length ? past.map((a) => {
-            const pill = a.status === 'resolved'
+            const isResolved = a.status === 'resolved';
+            const pill = isResolved
               ? '<span class="status-pill pill-safe-soft">Resolved</span>'
               : a.status === 'dismissed'
                 ? '<span class="status-pill pill-neutral">Dismissed</span>'
                 : '<span class="status-pill pill-warn">Warning</span>';
+            const rowTone = isResolved ? 'is-done' : a.status === 'dismissed' ? '' : 'is-queued';
             const outcome = a.outcome || (a.status === 'dismissed'
               ? 'Marked as a false alarm — files were left unchanged.'
               : 'Reviewed and marked resolved.');
             const detectionType = a.source === 'canary' ? 'Canary Tripwire' : 'Behavioral Burst';
             return `
-              <div class="list-row">
-                <div class="list-row-left">
-                  <span class="row-icon-circle row-icon-neutral" aria-hidden="true">${ICONS.clock}</span>
-                  <div class="row-text">
-                    <div class="row-title">Alert #${esc(a.id)} — ${esc(detectionType)} (${esc(a.event_count)} files)</div>
+              <div class="activity-row ${rowTone}">
+                <div class="activity-row-left">
+                  <span class="activity-icon-box ${isResolved ? 'row-icon-safe' : 'row-icon-neutral'}" aria-hidden="true">${isResolved ? ICONS.checkCircle : ICONS.clock}</span>
+                  <div class="activity-row-body">
+                    <div class="activity-title-line">
+                      <span class="row-title">${esc(detectionType)} — ${esc(a.event_count)} files</span>
+                      <span class="activity-cat-tag">${a.source === 'canary' ? 'Canary' : 'Behavioral'}</span>
+                    </div>
                     <div class="row-sub activity-detail">${esc(outcome)} <span class="path-text cg-mono">${esc(a.folder)}</span></div>
                   </div>
                 </div>
@@ -1403,9 +1521,12 @@
               </div>
             `;
           }).join('') : `
-            <div class="list-row">
-              <div class="row-text">
-                <div class="row-sub">No past alerts yet. Cleared or resolved alerts are recorded here.</div>
+            <div class="activity-row">
+              <div class="activity-row-body">
+                <div class="row-sub">${f === 'all'
+                  ? 'No past alerts yet. Cleared or resolved alerts are recorded here.'
+                  : `No ${esc(f)} alerts to show.`
+                }</div>
               </div>
             </div>
           `}
@@ -1416,6 +1537,7 @@
     root.innerHTML = `
       <div class="view-stack">
         <div class="section-heading-group">
+          ${urgencyBadge}
           <h1 class="h1-headline">Alerts</h1>
           <p class="lead-copy">Suspicious file behavior and decoy tripwire detections appear here with plain-English next steps.</p>
         </div>
@@ -1425,13 +1547,48 @@
     `;
   }
 
+  function renderPaginationHtml({ totalItems, currentPage, perPage, shownCount, actionName, ariaLabel }) {
+    const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+    if (totalPages <= 1) return '';
+
+    const pageItems = [];
+    for (let p = 1; p <= totalPages; p++) {
+      const isEdge = p === 1 || p === totalPages;
+      const isNear = Math.abs(p - currentPage) <= 1;
+      if (totalPages <= 7 || isEdge || isNear) {
+        pageItems.push(p);
+      } else if (pageItems[pageItems.length - 1] !== '...') {
+        pageItems.push('...');
+      }
+    }
+    const rangeStart = (currentPage - 1) * perPage + 1;
+    const rangeEnd = rangeStart + shownCount - 1;
+    return `
+      <nav class="backup-pagination" aria-label="${esc(ariaLabel)}">
+        <span class="backup-page-summary cg-num">Showing ${esc(rangeStart)}–${esc(rangeEnd)} of ${esc(totalItems)}</span>
+        <div class="backup-page-tabs" role="group" aria-label="Page navigation">
+          <button type="button" class="page-tab" data-action="${esc(actionName)}" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''} aria-label="Previous page">Prev</button>
+          ${pageItems.map((item) => item === '...'
+            ? '<span class="page-tab-ellipsis" aria-hidden="true">…</span>'
+            : `<button type="button" class="page-tab cg-num ${item === currentPage ? 'is-active' : ''}" data-action="${esc(actionName)}" data-page="${item}" ${item === currentPage ? 'aria-current="page"' : ''}>${item}</button>`
+          ).join('')}
+          <button type="button" class="page-tab" data-action="${esc(actionName)}" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''} aria-label="Next page">Next</button>
+        </div>
+      </nav>
+    `;
+  }
+
   function renderBackups() {
     const root = $('#backups-content');
     if (!root) return;
 
     const s = appState.status || {};
     const snaps = appState.snapshots || [];
-    const shown = snaps.slice(0, 20);
+    const totalPages = Math.max(1, Math.ceil(snaps.length / BACKUPS_PER_PAGE));
+    const currentPage = Math.min(Math.max(1, Number(appState.backupsPage) || 1), totalPages);
+    appState.backupsPage = currentPage;
+    const startIdx = (currentPage - 1) * BACKUPS_PER_PAGE;
+    const shown = snaps.slice(startIdx, startIdx + BACKUPS_PER_PAGE);
     const recommended = snaps.find((x) => !x.suspect && (Number(x.files_failed) || 0) === 0) || snaps.find((x) => !x.suspect);
     const interval = Number(s.backup_interval_minutes || 15);
     const totalCount = Number(s.total_snapshots ?? snaps.length) || 0;
@@ -1449,30 +1606,42 @@
          </div>`;
 
     const bannerHtml = `
-      <section class="cg-card backup-banner" aria-label="Backup status summary">
+      <section class="cg-card backup-hero" aria-label="Backup status summary">
         <div class="backup-banner-left">
           <span class="backup-hero-badge" aria-hidden="true">${ICONS.archiveShield}</span>
           <div class="row-text">
-            <h1 class="h2-headline">Your files are safely backed up</h1>
+            <h1 class="h1-headline">Automatic Backups</h1>
             <p class="lead-copy">
-              Automatic snapshots run every ${esc(interval)} minutes and are stored separately from your working folder.
+              CyberGuard saves incremental snapshots of your watched folder every ${esc(interval)} minutes so you can restore clean files if anything is modified or locked.
             </p>
-            <div class="backup-summary-pills cg-num">
-              <span class="badge-pill pill-neutral">${esc(totalCount.toLocaleString())} ${totalCount === 1 ? 'recovery point' : 'recovery points'}</span>
-              <span class="badge-pill pill-safe-soft">Last backup: ${esc(lastBackupText)}</span>
-              ${suspectCount > 0 ? `<span class="badge-pill pill-warn">${esc(suspectCount)} flagged during alert</span>` : ''}
-            </div>
+            <p class="helper-caption cg-num" style="margin-top: 8px;">
+              ${esc(totalCount.toLocaleString())} ${totalCount === 1 ? 'recovery point' : 'recovery points'} • Last backup: ${esc(lastBackupText)}${suspectCount > 0 ? ` • ${esc(suspectCount)} flagged during alert` : ''}
+            </p>
           </div>
         </div>
         ${ctaHtml}
       </section>
     `;
 
-    const listHtml = `
-      <section aria-label="Available recovery points">
+    const paginationHtml = renderPaginationHtml({
+      totalItems: snaps.length,
+      currentPage,
+      perPage: BACKUPS_PER_PAGE,
+      shownCount: shown.length,
+      actionName: 'backups-page',
+      ariaLabel: 'Saved copies pages',
+    });
+
+    const savedCopiesHtml = `
+      <section aria-label="Saved copies" class="backup-saved">
         <div class="section-header-row">
-          <h2 class="section-label">AVAILABLE RECOVERY POINTS</h2>
-          ${totalCount > shown.length ? `<span class="helper-caption cg-num">Showing ${esc(shown.length)} of ${esc(totalCount)}</span>` : ''}
+          <div class="backup-saved-heading">
+            <h2 class="h3-headline">Saved Copies</h2>
+            <span class="helper-caption">(${esc(snaps.length)} available ${snaps.length === 1 ? 'point' : 'points'})</span>
+          </div>
+          ${(suspectCount > 0 || (appState.snapshots || []).some((sn) => Number(sn.files_failed) > 0)) ? `
+            <span class="badge-pill pill-warn backup-health-pill">Some snapshots flagged — review before restoring</span>
+          ` : ''}
         </div>
         <div class="cg-card list-card">
           ${shown.length ? shown.map((snap) => {
@@ -1492,7 +1661,7 @@
             const summaryLine = `${snapshotSummary(snap)}${durText ? ` • took ${durText}` : ''} • ${noteLabel}`;
             const isRestoring = appState.busyAction === `restore:${snap.name}`;
             const btnCls = isSuspect || failed > 0 ? 'btn-warn-outline' : isRec ? 'btn-primary' : 'btn-outline';
-            const btnLabel = isSuspect || failed > 0 ? 'Restore anyway...' : 'Restore this backup';
+            const btnLabel = isSuspect || failed > 0 ? 'Restore flagged' : 'Restore';
 
             return `
               <div class="backup-row ${rowCls} ${highlightCls}" data-snapshot-row="${esc(snap.name)}">
@@ -1506,7 +1675,7 @@
                       ${badgeHtml}
                     </div>
                     <div class="backup-meta cg-num">${esc(summaryLine)}</div>
-                    <div class="backup-path path-text cg-mono" title="${esc(snap.source_folder)}">
+                    <div class="backup-path path-text cg-mono" title="${esc(snap.source_folder)}${snap.backup_root ? ` • Vault: ${esc(snap.backup_root)}` : ''}">
                       Source: ${esc(snap.source_folder)}${snap.backup_root ? ` • Vault: ${esc(snap.backup_root)}` : ''}
                     </div>
                     ${isSuspect ? `
@@ -1521,9 +1690,14 @@
                     ` : ''}
                   </div>
                 </div>
-                <button type="button" class="btn ${btnCls}" data-action="open-restore" data-snapshot="${esc(snap.name)}" ${isRestoring ? 'aria-busy="true" disabled' : ''}>
-                  ${isRestoring ? '<span class="btn-spinner" aria-hidden="true"></span>Restoring...' : esc(btnLabel)}
-                </button>
+                <div class="backup-row-actions">
+                  <button type="button" class="btn ${btnCls} btn-sm" data-action="open-restore" data-snapshot="${esc(snap.name)}" ${isRestoring ? 'aria-busy="true" disabled' : ''}>
+                    ${isRestoring ? '<span class="btn-spinner" aria-hidden="true"></span>Restoring...' : esc(btnLabel)}
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" data-action="open-delete" data-snapshot="${esc(snap.name)}" ${isRestoring ? 'disabled' : ''} title="Delete this backup">
+                    Delete
+                  </button>
+                </div>
               </div>
             `;
           }).join('') : `
@@ -1534,10 +1708,54 @@
             </div>
           `}
         </div>
+        ${paginationHtml}
       </section>
     `;
 
-    root.innerHTML = `<div class="view-stack">${bannerHtml}${listHtml}</div>`;
+    const includedFolders = [
+      { title: 'Monitored Business Folder', path: (appState.status && appState.status.watched_folder) || (appState.snapshots[0] && appState.snapshots[0].source_folder) || DEFAULT_FOLDER },
+    ];
+    const includedItemsHtml = includedFolders.map((folder) => `
+      <div class="backup-included-row">
+        <span class="backup-included-icon" aria-hidden="true">${ICONS.folderSpecial}</span>
+        <div class="backup-included-copy">
+          <span class="backup-included-title">${esc(folder.title)}</span>
+          <span class="helper-caption cg-mono">${esc(folder.path)}</span>
+        </div>
+      </div>
+    `).join('');
+
+    const includedHtml = `
+      <section class="cg-card backup-side-card" aria-label="What's included">
+        <div class="backup-side-head">
+          <span class="backup-side-icon" aria-hidden="true">${ICONS.folderSpecial}</span>
+          <h3 class="h3-headline">What's Included</h3>
+        </div>
+        <p class="helper-caption">These essential business directories are continuously mirrored into your protected snapshot vault:</p>
+        <div class="backup-included-list">
+          ${includedItemsHtml}
+        </div>
+        <div class="backup-included-foot">
+          <span class="helper-caption">Need to add another folder?</span>
+          <button type="button" class="btn-text-link" data-action="go-tab" data-target="settings">Settings ${ICONS.arrowRight}</button>
+        </div>
+      </section>
+    `;
+
+
+    root.innerHTML = `
+      <div class="view-stack">
+        ${bannerHtml}
+        <div class="backup-grid">
+          <div class="backup-grid-main">
+            ${savedCopiesHtml}
+          </div>
+          <aside class="backup-grid-side">
+            ${includedHtml}
+          </aside>
+        </div>
+      </div>
+    `;
   }
 
   function renderNetwork() {
@@ -1607,31 +1825,39 @@
     `;
 
     const explainHtml = `
-      <section aria-label="What isolation does">
-        <div class="section-header-row">
-          <h2 class="section-label">WHAT ISOLATION DOES</h2>
+      <section class="cg-card network-note-card" aria-label="What isolation does">
+        <div class="network-note-head">
+          <h2 class="h3-headline">What Network Isolation Does</h2>
+          <p class="network-note-sub">Containment stops lateral spread while keeping local recovery tools available.</p>
         </div>
-        <div class="info-three-grid">
-          <article class="cg-card info-mini-card">
-            <span class="info-mini-icon row-icon-danger" aria-hidden="true">${ICONS.shieldOff}</span>
-            <h3 class="info-mini-title">What gets blocked</h3>
-            <p class="info-mini-copy">Cuts access to office shared folders, network printers, and internet connections so threats cannot spread.</p>
-          </article>
-          <article class="cg-card info-mini-card">
-            <span class="info-mini-icon row-icon-safe" aria-hidden="true">${ICONS.lockShield}</span>
-            <h3 class="info-mini-title">What stays safe</h3>
-            <p class="info-mini-copy">Your local documents, CyberGuard backup vault, and this desktop dashboard keep working normally.</p>
-          </article>
-          <article class="cg-card info-mini-card">
-            <span class="info-mini-icon row-icon-neutral" aria-hidden="true">${ICONS.networkPlug}</span>
-            <h3 class="info-mini-title">One-click reconnect</h3>
-            <p class="info-mini-copy">Once you restore a clean backup and clear the alert, click Reconnect to restore normal network access.</p>
-          </article>
+        <div class="network-note-list">
+          <div class="network-note-item is-blocked">
+            <span class="network-note-icon row-icon-danger" aria-hidden="true">${ICONS.shieldOff}</span>
+            <div class="network-note-copy">
+              <span class="network-note-title">Blocked during isolation</span>
+              <span class="network-note-desc">Cuts access to office shared folders, network printers, and outbound internet connections so threats cannot spread.</span>
+            </div>
+          </div>
+          <div class="network-note-item is-safe">
+            <span class="network-note-icon row-icon-safe" aria-hidden="true">${ICONS.lockShield}</span>
+            <div class="network-note-copy">
+              <span class="network-note-title">Preserved locally</span>
+              <span class="network-note-desc">Your local documents, CyberGuard snapshot vault, and this desktop dashboard keep working normally.</span>
+            </div>
+          </div>
+          <div class="network-note-item is-reconnect">
+            <span class="network-note-icon row-icon-neutral" aria-hidden="true">${ICONS.networkPlug}</span>
+            <div class="network-note-copy">
+              <span class="network-note-title">One-click reconnect</span>
+              <span class="network-note-desc">After restoring a clean backup and clearing the alert, click Reconnect above to restore normal network access.</span>
+            </div>
+          </div>
         </div>
       </section>
     `;
 
     root.innerHTML = `<div class="view-stack">${heroHtml}${explainHtml}</div>`;
+    enhanceCustomSelects(root);
   }
 
   function renderActivity() {
@@ -1650,6 +1876,11 @@
       if (appState.activityFilter === 'all') return true;
       return commandCategory(c) === appState.activityFilter;
     });
+    const totalPages = Math.max(1, Math.ceil(items.length / ACTIVITY_PER_PAGE));
+    const currentPage = Math.min(Math.max(1, Number(appState.activityPage) || 1), totalPages);
+    appState.activityPage = currentPage;
+    const startIdx = (currentPage - 1) * ACTIVITY_PER_PAGE;
+    const shownItems = items.slice(startIdx, startIdx + ACTIVITY_PER_PAGE);
 
     const filterHtml = `
       <div class="filter-bar" role="group" aria-label="Filter activity log">
@@ -1663,26 +1894,36 @@
 
     const listHtml = `
       <div class="cg-card list-card">
-        ${items.length ? items.map((c) => {
-          const status = c.status === 'done'
+        ${shownItems.length ? shownItems.map((c) => {
+          const isFailed = c.status === 'failed';
+          const isDone = c.status === 'done';
+          const rowTone = isFailed ? 'is-failed' : isDone ? 'is-done' : 'is-queued';
+          const iconTone = isFailed ? 'row-icon-danger' : isDone ? 'row-icon-safe' : 'row-icon-warn';
+          const iconSvg = isFailed ? ICONS.alertTriangle : isDone ? ICONS.checkCircle : ICONS.clock;
+          const cat = commandCategory(c);
+          const catLabel = cat.charAt(0).toUpperCase() + cat.slice(1);
+          const status = isDone
             ? '<span class="status-pill pill-safe-soft">Completed</span>'
-            : c.status === 'failed'
+            : isFailed
               ? '<span class="status-pill pill-danger">Failed</span>'
               : '<span class="status-pill pill-warn">Queued</span>';
           const payload = parsePayload(c);
           const payloadJson = JSON.stringify({ id: c.id, type: c.type, payload, result: c.result_message || '' });
 
           return `
-            <div class="list-row">
-              <div class="list-row-left">
-                <span class="row-icon-circle ${c.status === 'failed' ? 'row-icon-danger' : 'row-icon-neutral'}" aria-hidden="true">
-                  ${c.status === 'failed' ? ICONS.alertTriangle : ICONS.clock}
+            <div class="activity-row ${rowTone}">
+              <div class="activity-row-left">
+                <span class="activity-icon-box ${iconTone}" aria-hidden="true">
+                  ${iconSvg}
                 </span>
-                <div class="row-text">
-                  <div class="row-title">${esc(commandTitle(c))}</div>
+                <div class="activity-row-body">
+                  <div class="activity-title-line">
+                    <span class="row-title">${esc(commandTitle(c))}</span>
+                    <span class="activity-cat-tag">${esc(catLabel)}</span>
+                  </div>
                   <div class="row-sub activity-detail">${esc(c.result_message || 'Action processed by CyberGuard worker.')}</div>
                   <details class="tech-details">
-                    <summary>View technical details</summary>
+                    <summary>Technical details</summary>
                     <div class="tech-payload cg-mono">${esc(payloadJson)}</div>
                   </details>
                 </div>
@@ -1694,14 +1935,23 @@
             </div>
           `;
         }).join('') : `
-          <div class="list-row">
-            <div class="row-text">
+          <div class="activity-row">
+            <div class="activity-row-body">
               <div class="row-sub">No activity entries match this filter yet.</div>
             </div>
           </div>
         `}
       </div>
     `;
+
+    const paginationHtml = renderPaginationHtml({
+      totalItems: items.length,
+      currentPage,
+      perPage: ACTIVITY_PER_PAGE,
+      shownCount: shownItems.length,
+      actionName: 'activity-page',
+      ariaLabel: 'Activity log pages',
+    });
 
     root.innerHTML = `
       <div class="view-stack">
@@ -1711,8 +1961,126 @@
         </div>
         ${filterHtml}
         ${listHtml}
+        ${paginationHtml}
       </div>
     `;
+  }
+
+  function getSavedSettingsSnapshot() {
+    const s = appState.status || {};
+    return {
+      paused: Boolean(appState.paused),
+      toastOnAlert: Boolean(appState.prefs.toastOnAlert),
+      pollMs: Number(s.poll_ms || appState.prefs.pollMs) || 3000,
+      defaultRestoreTarget: s.default_restore_target || appState.prefs.defaultRestoreTarget || 'safe',
+      customRestoreFolder: (typeof s.custom_restore_folder === 'string' ? s.custom_restore_folder : appState.prefs.customRestoreFolder) || '',
+      backupIntervalMinutes: Number(s.backup_interval_minutes || 5),
+    };
+  }
+
+  function isSettingsDirty() {
+    if (!appState.settingsDraft) return false;
+    const saved = getSavedSettingsSnapshot();
+    const d = appState.settingsDraft;
+    return d.paused !== saved.paused
+      || d.toastOnAlert !== saved.toastOnAlert
+      || Number(d.pollMs) !== saved.pollMs
+      || d.defaultRestoreTarget !== saved.defaultRestoreTarget
+      || (d.customRestoreFolder || '').trim() !== (saved.customRestoreFolder || '').trim()
+      || Number(d.backupIntervalMinutes) !== saved.backupIntervalMinutes;
+  }
+
+  function updateSettingsSaveUi() {
+    const dirty = isSettingsDirty();
+    const saveBtn = $('#btn-save-settings');
+    const syncText = $('#settings-sync-text');
+    const syncDot = $('#settings-sync-dot');
+    const liveBadge = $('#setting-live-badge');
+    const liveChk = $('#setting-live-polling');
+    const customBox = $('#setting-custom-folder-box');
+    const targetSel = $('#setting-restore-target');
+    if (saveBtn) {
+      saveBtn.disabled = appState.settingsSaving || !dirty;
+    }
+    if (syncDot) {
+      syncDot.classList.toggle('is-dirty', dirty);
+    }
+    if (syncText) {
+      syncText.textContent = dirty
+        ? 'Unsaved changes'
+        : (appState.demoMode ? 'Demo preferences saved' : 'Connected to local service • Saved');
+    }
+    if (liveBadge && liveChk) {
+      liveBadge.className = `badge-pill ${liveChk.checked ? 'pill-safe-soft' : 'pill-warn'}`;
+      liveBadge.textContent = liveChk.checked ? 'Active' : 'Paused';
+    }
+    if (customBox && targetSel) {
+      customBox.hidden = targetSel.value !== 'custom';
+    }
+  }
+
+  async function saveSettingsChanges() {
+    const d = appState.settingsDraft || getSavedSettingsSnapshot();
+    const intervalMin = Math.min(1440, Math.max(1, Math.round(Number(d.backupIntervalMinutes) || 5)));
+    const pollMs = Number(d.pollMs) || 3000;
+    const targetMode = d.defaultRestoreTarget || 'safe';
+    const customFolder = (d.customRestoreFolder || '').trim();
+
+    if (targetMode === 'custom' && !customFolder) {
+      showToast('danger', 'Custom folder required', 'Enter a folder path inside the workspace or choose another restore destination.');
+      return;
+    }
+
+    appState.settingsSaving = true;
+    updateSettingsSaveUi();
+
+    try {
+      savePrefs({
+        toastOnAlert: Boolean(d.toastOnAlert),
+        pollMs,
+        defaultRestoreTarget: targetMode,
+        customRestoreFolder: customFolder,
+      });
+      restartPollingTimer();
+
+      if (Boolean(d.paused) !== Boolean(appState.paused)) {
+        togglePaused(Boolean(d.paused));
+      }
+
+      if (appState.demoMode) {
+        if (!appState.status) appState.status = {};
+        appState.status.backup_interval_minutes = intervalMin;
+        appState.status.poll_ms = pollMs;
+        appState.status.default_restore_target = targetMode;
+        appState.status.custom_restore_folder = customFolder;
+      } else {
+        const res = await fetchJson('/api/settings', {
+          method: 'POST',
+          body: {
+            backup_interval_minutes: intervalMin,
+            poll_ms: pollMs,
+            default_restore_target: targetMode,
+            custom_restore_folder: customFolder,
+          },
+        });
+        if (!appState.status) appState.status = {};
+        appState.status.backup_interval_minutes = Number(res.backup_interval_minutes || intervalMin);
+        appState.status.poll_ms = Number(res.poll_ms || pollMs);
+        appState.status.default_restore_target = res.default_restore_target || targetMode;
+        appState.status.custom_restore_folder = res.custom_restore_folder || '';
+        await pollLiveBackend({ force: true });
+      }
+
+      appState.settingsDraft = null;
+      settingsRenderedSig = null;
+      renderAll();
+      showToast('safe', 'Settings saved', 'Your dashboard and backup preferences have been updated.');
+    } catch (err) {
+      showToast('danger', 'Could not save settings', err && err.message ? err.message : 'Unable to reach local CyberGuard API.');
+    } finally {
+      appState.settingsSaving = false;
+      updateSettingsSaveUi();
+    }
   }
 
   function renderSettings({ force = false } = {}) {
@@ -1724,11 +2092,19 @@
     const components = computeComponentCards();
     const healthyCount = components.filter((c) => c.status === 'Healthy').length;
     const firstSnap = appState.snapshots[0] || null;
+    if (!appState.settingsDraft) {
+      appState.settingsDraft = getSavedSettingsSnapshot();
+    }
+    const draft = appState.settingsDraft;
+    const dirty = isSettingsDirty();
+
     const sig = JSON.stringify({
       paused: appState.paused,
       toastOnAlert: appState.prefs.toastOnAlert,
       pollMs: appState.prefs.pollMs,
       defaultRestoreTarget: appState.prefs.defaultRestoreTarget,
+      draft,
+      saving: appState.settingsSaving,
       demoMode: appState.demoMode,
       liveFirewallMode: appState.liveFirewallMode,
       networkIsolated: appState.networkIsolated,
@@ -1748,7 +2124,11 @@
     const s = appState.status || {};
     const watchedFolder = s.watched_folder || (appState.snapshots[0] && appState.snapshots[0].source_folder) || DEFAULT_FOLDER;
     const backupVault = (appState.snapshots[0] && appState.snapshots[0].backup_root) || (appState.demoMode ? 'D:\\CyberGuardVault\\Backups' : 'backups');
-    const interval = Number(s.backup_interval_minutes || 15);
+    const interval = Number(draft.backupIntervalMinutes || s.backup_interval_minutes || 5);
+    const intervalPresets = [1, 2, 5, 10, 15, 30, 60];
+    const intervalOptions = intervalPresets.includes(interval)
+      ? intervalPresets
+      : [interval, ...intervalPresets].sort((a, b) => a - b);
     const canaryArmed = Boolean(s.canary_armed);
     const liveFirewall = appState.liveFirewallMode;
     const serviceHost = appState.demoMode ? 'Standalone Demo' : (window.location.host || '127.0.0.1:5000');
@@ -1757,18 +2137,19 @@
       <div class="view-stack">
         <div class="settings-head">
           <div>
-            <div class="settings-eyebrow">
-              ${ICONS.shieldCheck}
-              <span>System Configuration</span>
-            </div>
             <h1 class="h1-headline">Settings</h1>
             <p class="lead-copy">
-              Configure dashboard monitoring preferences, recovery defaults, and inspect live CyberGuard engine settings.
+              Configure dashboard monitoring preferences, automatic backup schedule, and inspect live CyberGuard engine settings.
             </p>
           </div>
-          <div class="settings-sync-pill">
-            <span class="settings-sync-dot" aria-hidden="true"></span>
-            <span>${appState.demoMode ? 'Demo preferences active' : 'Connected to local service'} • Auto-saved</span>
+          <div class="settings-head-actions">
+            <div class="settings-sync-pill">
+              <span class="settings-sync-dot ${dirty ? 'is-dirty' : ''}" id="settings-sync-dot" aria-hidden="true"></span>
+              <span id="settings-sync-text">${dirty ? 'Unsaved changes' : (appState.demoMode ? 'Demo preferences saved' : 'Connected to local service • Saved')}</span>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-save-settings" data-action="save-settings" ${appState.settingsSaving || !dirty ? 'disabled' : ''}>
+              ${appState.settingsSaving ? '<span class="btn-spinner" aria-hidden="true"></span>Saving...' : 'Save Changes'}
+            </button>
           </div>
         </div>
 
@@ -1780,7 +2161,7 @@
                   <span class="settings-card-icon" aria-hidden="true">${ICONS.shield}</span>
                   <div>
                     <h2 class="settings-card-title">Dashboard &amp; Recovery Preferences</h2>
-                    <p class="settings-card-sub">Changes apply immediately and persist on this workstation</p>
+                    <p class="settings-card-sub">Click Save Changes above to apply and persist your updates</p>
                   </div>
                 </div>
               </div>
@@ -1789,14 +2170,14 @@
                 <div class="settings-row-info">
                   <div class="settings-row-title-line">
                     <span class="settings-row-title">Live Telemetry Auto-Refresh</span>
-                    <span class="badge-pill ${appState.paused ? 'pill-warn' : 'pill-safe-soft'}" id="setting-live-badge">${appState.paused ? 'Paused' : 'Active'}</span>
+                    <span class="badge-pill ${draft.paused ? 'pill-warn' : 'pill-safe-soft'}" id="setting-live-badge">${draft.paused ? 'Paused' : 'Active'}</span>
                   </div>
                   <p class="settings-row-desc">
                     Continuously polls the local CyberGuard service for new alerts, snapshot status, and engine heartbeats.
                   </p>
                 </div>
                 <label class="cg-switch" aria-label="Toggle live telemetry auto-refresh">
-                  <input type="checkbox" id="setting-live-polling" ${appState.paused ? '' : 'checked'}>
+                  <input type="checkbox" id="setting-live-polling" ${draft.paused ? '' : 'checked'}>
                   <span class="cg-switch-track"></span>
                 </label>
               </div>
@@ -1805,14 +2186,13 @@
                 <div class="settings-row-info">
                   <div class="settings-row-title-line">
                     <span class="settings-row-title">In-App Threat Toast Notifications</span>
-                    <span class="badge-pill pill-neutral">Recommended</span>
                   </div>
                   <p class="settings-row-desc">
                     Displays an immediate alert notification inside CyberGuard SME whenever a new threat is detected.
                   </p>
                 </div>
                 <label class="cg-switch" aria-label="Toggle in-app threat toast notifications">
-                  <input type="checkbox" id="setting-toast-alerts" ${appState.prefs.toastOnAlert ? 'checked' : ''}>
+                  <input type="checkbox" id="setting-toast-alerts" ${draft.toastOnAlert ? 'checked' : ''}>
                   <span class="cg-switch-track"></span>
                 </label>
               </div>
@@ -1820,18 +2200,25 @@
               <div class="settings-select-row">
                 <label for="setting-poll-interval">Dashboard refresh cadence</label>
                 <select class="cg-select cg-num" id="setting-poll-interval">
-                  <option value="3000" ${appState.prefs.pollMs === 3000 ? 'selected' : ''}>Every 3 seconds (Default)</option>
-                  <option value="5000" ${appState.prefs.pollMs === 5000 ? 'selected' : ''}>Every 5 seconds</option>
-                  <option value="10000" ${appState.prefs.pollMs === 10000 ? 'selected' : ''}>Every 10 seconds</option>
+                  <option value="3000" ${Number(draft.pollMs) === 3000 ? 'selected' : ''}>Every 3 seconds (Default)</option>
+                  <option value="5000" ${Number(draft.pollMs) === 5000 ? 'selected' : ''}>Every 5 seconds</option>
+                  <option value="10000" ${Number(draft.pollMs) === 10000 ? 'selected' : ''}>Every 10 seconds</option>
                 </select>
               </div>
 
               <div class="settings-select-row">
                 <label for="setting-restore-target">Default restore destination</label>
                 <select class="cg-select" id="setting-restore-target">
-                  <option value="safe" ${appState.prefs.defaultRestoreTarget === 'safe' ? 'selected' : ''}>Separate safe folder (Recommended)</option>
-                  <option value="original" ${appState.prefs.defaultRestoreTarget === 'original' ? 'selected' : ''}>Original watched folder</option>
+                  <option value="safe" ${draft.defaultRestoreTarget === 'safe' ? 'selected' : ''}>Separate safe folder (Recommended)</option>
+                  <option value="original" ${draft.defaultRestoreTarget === 'original' ? 'selected' : ''}>Original watched folder</option>
+                  <option value="custom" ${draft.defaultRestoreTarget === 'custom' ? 'selected' : ''}>Custom folder (inside workspace)</option>
                 </select>
+              </div>
+
+              <div class="settings-custom-folder-box" id="setting-custom-folder-box" ${draft.defaultRestoreTarget === 'custom' ? '' : 'hidden'}>
+                <label for="setting-custom-restore-folder">Custom restore folder path</label>
+                <input type="text" class="cg-input cg-mono" id="setting-custom-restore-folder" value="${esc(draft.customRestoreFolder || '')}" placeholder="restored/custom_recovery">
+                <span class="helper-caption">Must stay inside the allowed restore root (<span class="cg-mono">${esc((s && s.restore_root) || 'workspace')}</span>) for path-traversal protection.</span>
               </div>
             </section>
 
@@ -1882,7 +2269,7 @@
                   <span class="settings-card-icon" aria-hidden="true">${ICONS.folderSpecial}</span>
                   <div>
                     <h2 class="settings-card-title">Folders &amp; Backup Cadence</h2>
-                    <p class="settings-card-sub">Configured via config.py on service launch</p>
+                    <p class="settings-card-sub">Monitored paths and automatic snapshot schedule</p>
                   </div>
                 </div>
               </div>
@@ -1896,9 +2283,13 @@
                   <span class="diag-kv-label">Backup Snapshot Vault</span>
                   <span class="diag-kv-val path-text cg-mono">${esc(backupVault)}</span>
                 </div>
-                <div class="settings-path-item">
-                  <span class="diag-kv-label">Automatic Snapshot Interval</span>
-                  <span class="diag-kv-val cg-num">Every ${esc(interval)} minutes</span>
+                <div class="settings-select-row">
+                  <label for="setting-backup-interval">Automatic snapshot interval</label>
+                  <select class="cg-select cg-num" id="setting-backup-interval">
+                    ${intervalOptions.map((mins) => `
+                      <option value="${mins}" ${interval === mins ? 'selected' : ''}>Every ${mins} ${mins === 1 ? 'minute' : 'minutes'}</option>
+                    `).join('')}
+                  </select>
                 </div>
               </div>
             </section>
@@ -1937,6 +2328,7 @@
         </div>
       </div>
     `;
+    enhanceCustomSelects(root);
   }
 
   function applyPanelVisibility() {
@@ -2044,6 +2436,7 @@
     titleEl.textContent = title;
     descEl.innerHTML = bodyHtml;
     extraEl.innerHTML = extraHtml;
+    enhanceCustomSelects(extraEl);
 
     confirmBtn.textContent = confirmLabel;
     confirmBtn.className = `btn ${variant === 'danger' ? 'btn-danger' : 'btn-primary'}`;
@@ -2176,14 +2569,19 @@
         ? `<p>The complete folder state from <strong>${esc(labelTime)}</strong> (<span class="cg-mono">${esc(snap.name)}</span>, ${esc(copied.toLocaleString())} changed ${copied === 1 ? 'file' : 'files'}) will be restored cleanly without touching your other backups.</p>`
         : `<p>The complete folder state as of <strong>${esc(labelTime)}</strong> (<span class="cg-mono">${esc(snap.name)}</span>) will be restored cleanly without touching your other backups.</p>`;
 
-    const safeSelected = appState.prefs.defaultRestoreTarget !== 'original' ? 'selected' : '';
-    const origSelected = appState.prefs.defaultRestoreTarget === 'original' ? 'selected' : '';
+    const targetPref = appState.prefs.defaultRestoreTarget;
+    const customFolder = (appState.prefs.customRestoreFolder || '').trim();
+    const hasCustom = Boolean(customFolder);
+    const safeSelected = targetPref === 'safe' || (targetPref === 'custom' && !hasCustom) ? 'selected' : '';
+    const origSelected = targetPref === 'original' ? 'selected' : '';
+    const customSelected = targetPref === 'custom' && hasCustom ? 'selected' : '';
 
     const extraHtml = `
       <label for="restore-target-select">Where should CyberGuard restore these files?</label>
       <select class="cg-select" id="restore-target-select">
         <option value="${esc(`restored/${snap.name}`)}" ${safeSelected}>A separate safe folder (leaves current files untouched — recommended)</option>
         <option value="${esc(defaultFolder)}" ${origSelected}>Original folder (${esc(defaultFolder)})</option>
+        ${hasCustom ? `<option value="${esc(customFolder)}" ${customSelected}>Custom folder (${esc(customFolder)})</option>` : ''}
       </select>
     `;
 
@@ -2203,6 +2601,20 @@
           { snapshot_name: snap.name, target_folder: targetFolder },
           `restore:${snap.name}`
         );
+      },
+    });
+  }
+
+  function promptDeleteSnapshotModal(snapshotName) {
+    const snap = appState.snapshots.find((s) => s.name === snapshotName);
+    if (!snap) return;
+    openConfirmationModal({
+      variant: 'danger',
+      title: `Delete backup from ${formatClock(snap.created_at)}?`,
+      bodyHtml: `<p>The snapshot <span class="cg-mono">${esc(snap.name)}</span> will be permanently removed to free space. This cannot be undone.</p>`,
+      confirmLabel: 'Delete backup',
+      onConfirm: () => {
+        executeAction('delete_snapshot', { snapshot_name: snap.name }, `delete:${snap.name}`);
       },
     });
   }
@@ -2299,7 +2711,11 @@
   }
 
   function goToRecommendedBackup() {
-    const recommended = appState.snapshots.find((s) => !s.suspect);
+    const recIdx = appState.snapshots.findIndex((s) => !s.suspect);
+    const recommended = recIdx >= 0 ? appState.snapshots[recIdx] : null;
+    if (recIdx >= 0) {
+      appState.backupsPage = Math.floor(recIdx / BACKUPS_PER_PAGE) + 1;
+    }
     appState.highlightedSnapshot = recommended ? recommended.name : null;
     setActiveTab('backups');
     renderBackups();
@@ -2311,6 +2727,133 @@
         renderBackups();
       }, 2600);
     }
+  }
+
+  function closeAllCustomDropdowns(exceptWrap = null) {
+    $$('.cg-dropdown.is-open').forEach((wrap) => {
+      if (wrap === exceptWrap) return;
+      wrap.classList.remove('is-open');
+      const trig = wrap.querySelector('.cg-dropdown-trigger');
+      const menu = wrap._menu || wrap.querySelector('.cg-dropdown-menu');
+      if (trig) trig.setAttribute('aria-expanded', 'false');
+      if (menu) {
+        menu.hidden = true;
+        menu.style.top = '';
+        menu.style.bottom = '';
+        menu.style.left = '';
+        menu.style.width = '';
+        if (menu.parentNode === document.body) {
+          wrap.appendChild(menu);
+        }
+      }
+    });
+    // Clean up any orphaned portaled menus after re-renders
+    document.querySelectorAll('body > .cg-dropdown-menu').forEach((menu) => {
+      const owner = menu._ownerWrap;
+      if (!owner || !document.body.contains(owner) || owner !== exceptWrap) {
+        if (owner && document.body.contains(owner)) {
+          menu.hidden = true;
+          owner.appendChild(menu);
+        } else {
+          menu.remove();
+        }
+      }
+    });
+  }
+
+  function positionCustomDropdownMenu(trigger, menu) {
+    const rect = trigger.getBoundingClientRect();
+    menu.style.left = `${Math.round(rect.left)}px`;
+    menu.style.width = `${Math.round(rect.width)}px`;
+    menu.style.top = `${Math.round(rect.bottom + 6)}px`;
+    menu.style.bottom = 'auto';
+    const menuRect = menu.getBoundingClientRect();
+    if (menuRect.bottom > window.innerHeight - 12 && rect.top > menuRect.height + 18) {
+      menu.style.top = 'auto';
+      menu.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
+    }
+  }
+
+  function enhanceCustomSelects(container) {
+    if (!container) return;
+    container.querySelectorAll('select.cg-select').forEach((selectEl) => {
+      if (selectEl.dataset.cgEnhanced === '1') return;
+      selectEl.dataset.cgEnhanced = '1';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'cg-dropdown';
+      selectEl.parentNode.insertBefore(wrap, selectEl);
+      wrap.appendChild(selectEl);
+      selectEl.classList.add('cg-dropdown-native');
+      selectEl.tabIndex = -1;
+
+      const selectedOpt = selectEl.options[selectEl.selectedIndex] || selectEl.options[0];
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = `cg-dropdown-trigger${selectEl.classList.contains('cg-num') ? ' cg-num' : ''}`;
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.disabled = Boolean(selectEl.disabled);
+      trigger.innerHTML = `
+        <span class="cg-dropdown-trigger-label">${esc(selectedOpt ? selectedOpt.textContent : '')}</span>
+        <svg class="cg-dropdown-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      `;
+
+      const menu = document.createElement('div');
+      menu.className = 'cg-dropdown-menu';
+      menu.setAttribute('role', 'listbox');
+      menu.hidden = true;
+      menu._ownerWrap = wrap;
+      wrap._menu = menu;
+
+      const renderOptions = () => {
+        menu.innerHTML = Array.from(selectEl.options).map((opt) => {
+          const isSel = opt.value === selectEl.value;
+          return `
+            <button type="button" class="cg-dropdown-option${isSel ? ' is-selected' : ''}${selectEl.classList.contains('cg-num') ? ' cg-num' : ''}" role="option" aria-selected="${isSel ? 'true' : 'false'}" data-value="${esc(opt.value)}">
+              <span>${esc(opt.textContent)}</span>
+              <span class="cg-dropdown-check" aria-hidden="true">${ICONS.checkSmall}</span>
+            </button>
+          `;
+        }).join('');
+      };
+      renderOptions();
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = !wrap.classList.contains('is-open');
+        closeAllCustomDropdowns(wrap);
+        if (!willOpen) {
+          closeAllCustomDropdowns();
+          return;
+        }
+        wrap.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+        document.body.appendChild(menu);
+        menu.hidden = false;
+        positionCustomDropdownMenu(trigger, menu);
+      });
+
+      menu.addEventListener('click', (e) => {
+        const optBtn = e.target.closest('.cg-dropdown-option');
+        if (!optBtn) return;
+        e.stopPropagation();
+        const val = optBtn.dataset.value;
+        if (selectEl.value !== val) {
+          selectEl.value = val;
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const chosen = selectEl.options[selectEl.selectedIndex];
+        const labelEl = trigger.querySelector('.cg-dropdown-trigger-label');
+        if (labelEl && chosen) labelEl.textContent = chosen.textContent;
+        renderOptions();
+        closeAllCustomDropdowns();
+        trigger.focus();
+      });
+
+      wrap.appendChild(trigger);
+      wrap.appendChild(menu);
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -2360,9 +2903,20 @@
     });
 
     document.addEventListener('click', (e) => {
+      if (!e.target.closest('.cg-dropdown') && !e.target.closest('.cg-dropdown-menu')) {
+        closeAllCustomDropdowns();
+      }
+      const alertsFilterBtn = e.target.closest('[data-alerts-filter]');
+      if (alertsFilterBtn) {
+        appState.alertsFilter = alertsFilterBtn.dataset.alertsFilter;
+        renderAlerts();
+        return;
+      }
+
       const filterBtn = e.target.closest('[data-filter]');
       if (filterBtn) {
         appState.activityFilter = filterBtn.dataset.filter;
+        appState.activityPage = 1;
         renderActivity();
         return;
       }
@@ -2401,9 +2955,32 @@
         case 'open-restore':
           promptRestoreModal(actionBtn.dataset.snapshot);
           break;
+        case 'open-delete':
+          promptDeleteSnapshotModal(actionBtn.dataset.snapshot);
+          break;
         case 'backup-now':
           if (appState.demoMode) executeAction('backup_now', {}, 'backup-now');
           break;
+        case 'backups-page': {
+          const nextPage = Number(actionBtn.dataset.page);
+          if (Number.isFinite(nextPage) && nextPage >= 1) {
+            appState.backupsPage = nextPage;
+            renderBackups();
+            const savedSection = $('.backup-saved');
+            if (savedSection) savedSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          break;
+        }
+        case 'activity-page': {
+          const nextPage = Number(actionBtn.dataset.page);
+          if (Number.isFinite(nextPage) && nextPage >= 1) {
+            appState.activityPage = nextPage;
+            renderActivity();
+            const listCard = $('#activity-content .list-card');
+            if (listCard) listCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          break;
+        }
         case 'refresh-backups':
           if (appState.demoMode) {
             renderBackups();
@@ -2417,6 +2994,9 @@
               }
             });
           }
+          break;
+        case 'save-settings':
+          saveSettingsChanges();
           break;
         case 'retry-connection':
           if (appState.demoMode) {
@@ -2434,25 +3014,61 @@
 
     document.addEventListener('change', (e) => {
       if (e.target.id === 'setting-live-polling') {
-        togglePaused(!e.target.checked);
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.paused = !e.target.checked;
+        updateSettingsSaveUi();
         return;
       }
       if (e.target.id === 'setting-toast-alerts') {
-        savePrefs({ toastOnAlert: e.target.checked });
-        showToast('safe', 'Preference saved', e.target.checked ? 'In-app threat alerts enabled.' : 'In-app threat alerts muted.');
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.toastOnAlert = e.target.checked;
+        updateSettingsSaveUi();
         return;
       }
       if (e.target.id === 'setting-poll-interval') {
-        savePrefs({ pollMs: Number(e.target.value) });
-        restartPollingTimer();
-        showToast('safe', 'Refresh cadence updated', `Polling every ${Number(e.target.value) / 1000} seconds.`);
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.pollMs = Number(e.target.value);
+        updateSettingsSaveUi();
         return;
       }
       if (e.target.id === 'setting-restore-target') {
-        savePrefs({ defaultRestoreTarget: e.target.value });
-        showToast('safe', 'Restore default updated', 'Your default restore folder choice has been saved.');
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.defaultRestoreTarget = e.target.value;
+        updateSettingsSaveUi();
+        return;
+      }
+      if (e.target.id === 'setting-custom-restore-folder') {
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.customRestoreFolder = e.target.value;
+        updateSettingsSaveUi();
+        return;
+      }
+      if (e.target.id === 'setting-backup-interval') {
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.backupIntervalMinutes = Number(e.target.value);
+        updateSettingsSaveUi();
       }
     });
+
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'setting-custom-restore-folder') {
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.customRestoreFolder = e.target.value;
+        updateSettingsSaveUi();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeAllCustomDropdowns();
+      }
+    });
+
+    window.addEventListener('resize', () => closeAllCustomDropdowns());
+    window.addEventListener('scroll', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.cg-dropdown-menu')) return;
+      closeAllCustomDropdowns();
+    }, true);
 
     window.addEventListener('hashchange', () => {
       setActiveTab(window.location.hash.slice(1));

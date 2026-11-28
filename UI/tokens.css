@@ -5,14 +5,15 @@
 
 :root {
   /* Sovereign Shield Material Surfaces (DESIGN.md) */
-  --cg-surface: #f8f9ff;
-  --cg-surface-dim: #cbdbf5;
-  --cg-surface-bright: #f8f9ff;
+  --cg-canvas: #eef2f0;
+  --cg-surface: #eef2f0;
+  --cg-surface-dim: #dce4e0;
+  --cg-surface-bright: #eef2f0;
   --cg-surface-lowest: #ffffff;
-  --cg-surface-low: #eff4ff;
-  --cg-surface-container: #e5eeff;
-  --cg-surface-high: #dce9ff;
-  --cg-surface-highest: #d3e4fe;
+  --cg-surface-low: #f7f9f8;
+  --cg-surface-container: #e8eeeb;
+  --cg-surface-high: #dfe7e3;
+  --cg-surface-highest: #d5e0db;
 
   /* Ink & Outlines */
   --cg-ink: #0b1c30;
@@ -20,8 +21,8 @@
   --cg-ink-muted: #5b6561;
   --cg-outline: #727975;
   --cg-outline-variant: #c1c8c4;
-  --cg-line: rgba(15, 23, 42, 0.08);
-  --cg-line-strong: rgba(15, 23, 42, 0.16);
+  --cg-line: rgba(15, 23, 42, 0.09);
+  --cg-line-strong: rgba(15, 23, 42, 0.15);
 
   /* Brand Forest & Evergreen */
   --cg-primary: #001a12;
@@ -48,8 +49,10 @@
   --cg-warn-border: #fcd34d;
   --cg-warn-ink: #92400e;
 
-  --cg-danger: #ba1a1a;
-  --cg-danger-hover: #93000a;
+  --cg-danger: #b91c1c;
+  --cg-danger-hover: #991b1b;
+  --cg-danger-btn: #5c0004;
+  --cg-danger-btn-hover: #7a090e;
   --cg-danger-bg: #fff8f8;
   --cg-danger-chip: #ffdad6;
   --cg-danger-border: #fca5a5;
@@ -102,10 +105,10 @@
   --cg-radius-pill: 9999px;
 
   /* Elevation */
-  --cg-shadow-header: 0 1px 8px rgba(0, 0, 0, 0.04);
-  --cg-shadow-card: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --cg-shadow-header: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --cg-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 16px rgba(15, 23, 42, 0.04);
   --cg-shadow-hero: 0 8px 24px rgba(0, 26, 18, 0.14);
-  --cg-shadow-threat: 0 4px 16px rgba(186, 26, 26, 0.08);
+  --cg-shadow-threat: 0 1px 2px rgba(185, 28, 28, 0.06), 0 6px 16px rgba(185, 28, 28, 0.06);
   --cg-shadow-modal: 0 16px 40px rgba(17, 47, 38, 0.22);
   --cg-backdrop: rgba(11, 28, 48, 0.55);
 }

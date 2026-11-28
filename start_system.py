@@ -342,7 +342,8 @@ def is_component_healthy(name: str) -> bool:
     if name == "monitor":
         return age <= MONITOR_STALE_SECONDS
     elif name == "backup":
-        threshold = BACKUP_INTERVAL_MINUTES * 60 + BACKUP_HEALTH_SLACK_SECONDS
+        interval_min = state_store.get_backup_interval_minutes(DATABASE_PATH, BACKUP_INTERVAL_MINUTES)
+        threshold = interval_min * 60 + BACKUP_HEALTH_SLACK_SECONDS
         return age <= threshold
 
     return True
@@ -576,7 +577,7 @@ def main():
             webview = _webview
             window = webview.create_window(
                 "CyberGuard SME", dashboard_url,
-                width=1280, height=840, min_size=(960, 640),
+                width=1440, height=880, min_size=(960, 640),
                 background_color="#112F26")
             print(f"[launcher] Opening dashboard window: {dashboard_url}")
         except Exception as exc:

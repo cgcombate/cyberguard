@@ -496,10 +496,23 @@ def main():
                 print(f"\nCompleted {args.runs} run(s). Exiting.")
                 break
 
-            # Sleep until next interval
-            sleep_sec = args.interval * 60
-            print(f"  Next run in {args.interval} minute(s)...")
-            time.sleep(sleep_sec)
+            # Sleep until next interval, checking DB for live interval updates
+            current_interval = (
+                state_store.get_backup_interval_minutes(args.db, args.interval)
+                if (args.db and state_store is not None)
+                else args.interval
+            )
+            print(f"  Next run in {current_interval} minute(s)...")
+            waited_sec = 0.0
+            while True:
+                if args.db and state_store is not None:
+                    current_interval = state_store.get_backup_interval_minutes(args.db, args.interval)
+                target_sec = current_interval * 60
+                if waited_sec >= target_sec:
+                    break
+                step = min(2.0, target_sec - waited_sec)
+                time.sleep(step)
+                waited_sec += step
 
     except KeyboardInterrupt:
         print("\nStopping backup agent...")

@@ -97,6 +97,11 @@ CREATE TABLE IF NOT EXISTS component_status (
     last_seen TEXT NOT NULL,
     state     TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status);
 CREATE INDEX IF NOT EXISTS idx_alerts_detected_at ON alerts(detected_at);
 CREATE INDEX IF NOT EXISTS idx_snapshots_name ON snapshots(name);
@@ -305,6 +310,14 @@ def count_snapshots(db_path):
     return int(row["n"])
 
 
+def delete_snapshot(db_path, name):
+    """Delete snapshot rows matching name. Returns number of rows deleted."""
+    def _do(conn):
+        cur = conn.execute("DELETE FROM snapshots WHERE name=?", (str(name),))
+        return cur.rowcount
+    return _execute(db_path, _do)
+
+
 def get_snapshot_by_name(db_path, name):
     """Return the most recent snapshot row matching name, or None."""
     row = _execute(db_path, lambda conn: conn.execute(
@@ -408,3 +421,64 @@ def reap_stale_commands(db_path, stale_seconds=300):
         "AND created_at < ?",
         (_now(), msg, cutoff),
     ).rowcount)
+
+
+def get_setting(db_path, key, default=None):
+    """Return a persisted setting string by key, or default if not set."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT value FROM settings WHERE key=?",
+        (str(key),),
+    ).fetchone())
+    return row["value"] if row else default
+
+
+def set_setting(db_path, key, value):
+    """Upsert a persisted setting key/value pair."""
+    _execute(db_path, lambda conn: conn.execute(
+        """INSERT INTO settings (key, value, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET
+             value=excluded.value,
+             updated_at=excluded.updated_at""",
+        (str(key), str(value), _now()),
+    ))
+
+
+def get_backup_interval_minutes(db_path, default_minutes=5):
+    """Return the persisted backup interval in minutes (1..1440), or default."""
+    raw = get_setting(db_path, "backup_interval_minutes")
+    if raw is None:
+        return int(default_minutes)
+    try:
+        val = int(str(raw).strip())
+        if 1 <= val <= 1440:
+            return val
+    except (TypeError, ValueError):
+        pass
+    return int(default_minutes)
+
+
+def get_ui_settings(db_path, default_interval=5):
+    """Return all persisted dashboard/backup settings with safe defaults."""
+    interval = get_backup_interval_minutes(db_path, default_interval)
+
+    raw_poll = get_setting(db_path, "poll_ms")
+    poll_ms = 3000
+    if raw_poll is not None:
+        try:
+            parsed = int(str(raw_poll).strip())
+            if 1000 <= parsed <= 60000:
+                poll_ms = parsed
+        except (TypeError, ValueError):
+            pass
+
+    raw_target = get_setting(db_path, "default_restore_target", "safe")
+    default_restore_target = raw_target if raw_target in ("safe", "original", "custom") else "safe"
+    custom_restore_folder = get_setting(db_path, "custom_restore_folder", "") or ""
+
+    return {
+        "backup_interval_minutes": interval,
+        "poll_ms": poll_ms,
+        "default_restore_target": default_restore_target,
+        "custom_restore_folder": custom_restore_folder,
+    }

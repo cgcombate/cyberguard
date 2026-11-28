@@ -25,6 +25,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 
 # Ensure the script's directory is on sys.path so `state_store` resolves
@@ -41,6 +42,7 @@ from config import (  # noqa: E402
     BACKUP_INTERVAL_MINUTES as CONFIG_BACKUP_INTERVAL,
     DATABASE_PATH as CONFIG_DATABASE_PATH,
     MONITOR_STALE_SECONDS,
+    RESTORE_ROOT as CONFIG_RESTORE_ROOT,
 )
 
 app = Flask(__name__)
@@ -151,15 +153,78 @@ def status():
     active_alerts = state_store.count_active_alerts(DB_PATH)
     last_backup = state_store.get_last_backup_time(DB_PATH)
     total_snapshots = state_store.count_snapshots(DB_PATH)
+    ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
     return jsonify({
         "components": components,
         "active_alerts": active_alerts,
         "last_backup": last_backup,
         "total_snapshots": total_snapshots,
-        "backup_interval_minutes": BACKUP_INTERVAL_MINUTES,
+        "backup_interval_minutes": ui_settings["backup_interval_minutes"],
         "server_time": datetime.now().astimezone().isoformat(timespec="milliseconds"),
         "canary_armed": canary_armed,
     })
+
+
+def _is_within_restore_root(candidate_path: str) -> bool:
+    """Return True if candidate_path resolves inside CONFIG_RESTORE_ROOT."""
+    root = Path(CONFIG_RESTORE_ROOT).resolve()
+    p = Path(candidate_path)
+    resolved = p.resolve() if p.is_absolute() else (root / p).resolve()
+    try:
+        resolved.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+@app.get("/api/settings")
+def get_settings():
+    ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
+    ui_settings["restore_root"] = str(CONFIG_RESTORE_ROOT)
+    return jsonify(ui_settings)
+
+
+@app.post("/api/settings")
+def update_settings():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+
+    if "backup_interval_minutes" in data:
+        raw_interval = data.get("backup_interval_minutes")
+        if isinstance(raw_interval, bool) or not isinstance(raw_interval, int) or not (1 <= raw_interval <= 1440):
+            return jsonify({"error": "backup_interval_minutes must be an integer between 1 and 1440"}), 400
+        state_store.set_setting(DB_PATH, "backup_interval_minutes", str(raw_interval))
+
+    if "poll_ms" in data:
+        raw_poll = data.get("poll_ms")
+        if isinstance(raw_poll, bool) or not isinstance(raw_poll, int) or not (1000 <= raw_poll <= 60000):
+            return jsonify({"error": "poll_ms must be an integer between 1000 and 60000"}), 400
+        state_store.set_setting(DB_PATH, "poll_ms", str(raw_poll))
+
+    if "default_restore_target" in data:
+        raw_target = data.get("default_restore_target")
+        if raw_target not in ("safe", "original", "custom"):
+            return jsonify({"error": "default_restore_target must be 'safe', 'original', or 'custom'"}), 400
+        state_store.set_setting(DB_PATH, "default_restore_target", raw_target)
+
+    if "custom_restore_folder" in data:
+        raw_custom = data.get("custom_restore_folder")
+        if not isinstance(raw_custom, str):
+            return jsonify({"error": "custom_restore_folder must be a string"}), 400
+        cleaned = raw_custom.strip()
+        if cleaned and not _is_within_restore_root(cleaned):
+            return jsonify({
+                "error": f"Custom restore folder must stay inside the allowed restore root ({CONFIG_RESTORE_ROOT})"
+            }), 400
+        state_store.set_setting(DB_PATH, "custom_restore_folder", cleaned)
+
+    ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
+    if ui_settings["default_restore_target"] == "custom" and not ui_settings["custom_restore_folder"]:
+        return jsonify({"error": "Please enter a custom restore folder path when 'Custom folder' is selected."}), 400
+
+    ui_settings["restore_root"] = str(CONFIG_RESTORE_ROOT)
+    return jsonify(ui_settings)
 
 
 def _clamp_limit(raw, default_value: int) -> int:
@@ -174,6 +239,28 @@ def _clamp_limit(raw, default_value: int) -> int:
     return limit
 
 
+def _collect_recent_files(folder_path: str, limit: int = 50) -> list[str]:
+    """Return up to `limit` recently modified filenames inside `folder_path`."""
+    if not folder_path:
+        return []
+    try:
+        root = Path(folder_path)
+        if not root.is_dir():
+            return []
+        entries = []
+        for p in root.rglob("*"):
+            if p.is_file():
+                try:
+                    mtime = p.stat().st_mtime
+                except OSError:
+                    continue
+                entries.append((mtime, str(p.relative_to(root))))
+        entries.sort(key=lambda item: item[0], reverse=True)
+        return [rel for _, rel in entries[:limit]]
+    except Exception:
+        return []
+
+
 @app.get("/api/alerts")
 def alerts():
     limit = _clamp_limit(request.args.get("limit"), 100)
@@ -182,6 +269,9 @@ def alerts():
     # behavioral. setdefault keeps the key additive for old databases.
     for alert in alerts:
         alert.setdefault("source", "behavioral")
+        if alert.get("status") == "active":
+            cap = max(20, min(100, int(alert.get("event_count") or 20)))
+            alert["affected_files"] = _collect_recent_files(alert.get("folder", ""), limit=cap)
     return jsonify({"alerts": alerts})
 
 
@@ -192,7 +282,7 @@ def snapshots():
 
 
 COMMAND_TYPES = {"dismiss_alert", "resolve_alert", "restore_snapshot",
-                 "disconnect_computer", "reconnect_computer"}
+                 "delete_snapshot", "disconnect_computer", "reconnect_computer"}
 
 
 @app.post("/api/commands")
