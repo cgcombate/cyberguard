@@ -3403,7 +3403,10 @@ select {
   }
 }
 
-@media (max-width: 959px) {
+@media (max-width: 980px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
   .hero-grid {
     flex-direction: column;
     align-items: stretch;

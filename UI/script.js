@@ -51,6 +51,14 @@
   const ACTIVITY_PER_PAGE = 10;
   const DEFAULT_FOLDER = 'C:\\Users\\ShopOwner\\Documents\\ShopFiles';
 
+  function sourceLabel(source) {
+    const map = {
+      canary: 'Canary tripwire',
+      behavioral: 'Detected by activity pattern',
+    };
+    return map[source] || String(source || '').replace(/_/g, ' ');
+  }
+
   const TABS = ['overview', 'backups', 'alerts', 'network', 'activity', 'settings'];
   const TAB_ALIASES = { home: 'overview', commands: 'activity', notifications: 'activity' };
 
@@ -1309,7 +1317,7 @@
           ? `Alert #${a.id}: unusual activity`
           : `Alert #${a.id} ${a.status}`,
         detail: `${a.event_count} file changes in ${a.folder}`,
-        statusText: a.status === 'active' ? 'Needs review' : `${a.source === 'canary' ? 'Canary' : 'Behavioral'} • ${a.status}`,
+        statusText: a.status === 'active' ? 'Needs review' : `${sourceLabel(a.source)} • ${a.status}`,
         statusClass: a.status === 'active' ? 'is-danger' : 'is-neutral',
         time: a.detected_at,
       })),
@@ -1501,7 +1509,7 @@
             const outcome = a.outcome || (a.status === 'dismissed'
               ? 'Marked as a false alarm — files were left unchanged.'
               : 'Reviewed and marked resolved.');
-            const detectionType = a.source === 'canary' ? 'Canary Tripwire' : 'Behavioral Burst';
+            const detectionType = sourceLabel(a.source);
             return `
               <div class="activity-row ${rowTone}">
                 <div class="activity-row-left">
@@ -1509,7 +1517,7 @@
                   <div class="activity-row-body">
                     <div class="activity-title-line">
                       <span class="row-title">${esc(detectionType)} — ${esc(a.event_count)} files</span>
-                      <span class="activity-cat-tag">${a.source === 'canary' ? 'Canary' : 'Behavioral'}</span>
+                      <span class="activity-cat-tag">${sourceLabel(a.source)}</span>
                     </div>
                     <div class="row-sub activity-detail">${esc(outcome)} <span class="path-text cg-mono">${esc(a.folder)}</span></div>
                   </div>
@@ -2510,7 +2518,7 @@
     document.body.classList.remove('modal-open');
     modalContext = null;
 
-    if (restoreFocus && lastFocusedElement && document.contains(lastFocusedElement)) {
+    if (restoreFocus && lastFocusedElement && lastFocusedElement.isConnected) {
       lastFocusedElement.focus();
     }
     lastFocusedElement = null;
@@ -2639,6 +2647,7 @@
     const el = document.createElement('div');
     el.className = `toast-item is-${kind === 'danger' ? 'danger' : kind === 'warn' ? 'warn' : 'safe'}`;
     el.setAttribute('role', kind === 'danger' ? 'alert' : 'status');
+    el.setAttribute('aria-live', kind === 'danger' ? 'assertive' : 'polite');
 
     const body = document.createElement('div');
     body.className = 'toast-body';
