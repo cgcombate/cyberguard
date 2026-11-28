@@ -279,3 +279,28 @@ def test_backup_agent_get_backup_interval_minutes_used(tmp_path):
     db = _fresh_db(tmp_path)
     state_store.set_setting(str(db), "backup_interval_minutes", "9")
     assert state_store.get_backup_interval_minutes(str(db), 5) == 9
+
+
+def test_command_worker_delete_snapshot_rmtree_failure_preserves_row(tmp_path, monkeypatch):
+    import command_worker as cw_mod
+    db = _fresh_db(tmp_path)
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    snap_dir = backups / "snap_b"
+    snap_dir.mkdir()
+    (snap_dir / "f.txt").write_text("x")
+    state_store.insert_snapshot(str(db), "snap_b", 1, 10, 1.0, 0, str(tmp_path / "src"), str(backups))
+
+    def boom(path):
+        raise PermissionError("locked")
+    monkeypatch.setattr("shutil.rmtree", boom)
+
+    cmd_id = state_store.insert_command(str(db), "delete_snapshot", {"snapshot_name": "snap_b"})
+    row = state_store.get_command(str(db), cmd_id)
+    cw_mod.process_command(row, str(db), str(backups), False)
+    updated = state_store.get_command(str(db), cmd_id)
+    assert updated["status"] == "failed"
+    # DB row preserved
+    assert state_store.get_snapshot_by_name(str(db), "snap_b") is not None
+    # folder still present
+    assert snap_dir.exists()

@@ -248,13 +248,19 @@ def _collect_recent_files(folder_path: str, limit: int = 50) -> list[str]:
         if not root.is_dir():
             return []
         entries = []
+        walked = 0
         for p in root.rglob("*"):
+            if walked >= 2000:
+                break
+            walked += 1
             if p.is_file():
                 try:
                     mtime = p.stat().st_mtime
                 except OSError:
                     continue
                 entries.append((mtime, str(p.relative_to(root))))
+            if len(entries) >= limit * 4:
+                break
         entries.sort(key=lambda item: item[0], reverse=True)
         return [rel for _, rel in entries[:limit]]
     except Exception:

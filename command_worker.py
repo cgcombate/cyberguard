@@ -434,7 +434,20 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                 return
             import shutil
             if snapshot_dir.is_dir():
-                shutil.rmtree(snapshot_dir, ignore_errors=True)
+                try:
+                    shutil.rmtree(snapshot_dir)
+                except Exception as exc:
+                    result = f"Could not delete snapshot folder '{snapshot_dir}': {exc}"
+                    state_store.update_command(db_path, cmd_id, "failed",
+                                               result_message=result)
+                    _log(result)
+                    return
+            if snapshot_dir.exists():
+                result = f"Snapshot folder still exists after deletion attempt: {snapshot_dir}"
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
             deleted = state_store.delete_snapshot(db_path, snapshot_name)
             result = f"Deleted snapshot '{snapshot_name}' ({deleted} record(s))."
             state_store.update_command(db_path, cmd_id, "done",
