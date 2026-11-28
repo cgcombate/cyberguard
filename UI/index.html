@@ -69,10 +69,21 @@
             <span class="status-dot-core"></span>
           </span>
         </button>
+        <span class="protection-paused-inline" id="protection-paused-inline" hidden>
+          <span class="protection-paused-inline-countdown" id="protection-paused-inline-countdown"></span>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-resume-protection-inline">Resume</button>
+        </span>
       </div>
     </div>
   </header>
 
+  <div class="protection-paused-banner" id="protection-paused-banner" role="status" hidden>
+    <div class="protection-paused-inner">
+      <span>Protection paused</span>
+      <span class="protection-paused-countdown" id="protection-paused-countdown"></span>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-resume-protection">Resume Protection</button>
+    </div>
+  </div>
   <div class="app-body">
     <div class="paused-banner" id="paused-banner" role="status" hidden>
       <div class="paused-banner-inner">

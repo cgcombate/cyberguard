@@ -96,6 +96,9 @@
     demoMode: false,
     demoScenario: 'protected',
     paused: false,
+    protectionPaused: false,
+    protectionPausedUntil: null,
+    protectionPauseReason: '',
     busyAction: null,
     errorMsg: null,
     activityFilter: 'all',
@@ -968,9 +971,11 @@
 
     const toggleBtn = $('#btn-toggle-live');
     if (toggleBtn) {
-      toggleBtn.classList.toggle('is-live', !appState.paused && activeCount === 0);
-      toggleBtn.classList.toggle('is-paused', appState.paused);
-      toggleBtn.classList.toggle('is-threat', !appState.paused && activeCount > 0);
+      const protPaused = appState.protectionPaused;
+      toggleBtn.classList.toggle('is-live', !protPaused && !appState.paused && activeCount === 0);
+      toggleBtn.classList.toggle('is-paused', !protPaused && (appState.paused || activeCount > 0));
+      toggleBtn.classList.toggle('is-threat', !protPaused && !appState.paused && activeCount > 0);
+      toggleBtn.classList.toggle('is-protection-paused', protPaused);
       const label = appState.paused
         ? 'Live updates paused — click to resume'
         : activeCount > 0
@@ -983,6 +988,25 @@
     const pausedBanner = $('#paused-banner');
     if (pausedBanner) {
       pausedBanner.hidden = !appState.paused;
+    }
+
+    const protBanner = $('#protection-paused-banner');
+    if (protBanner) protBanner.hidden = true;
+    if (protBanner) protBanner.hidden = true;
+    const protInline = $('#protection-paused-inline');
+    if (protInline) protInline.hidden = !appState.protectionPaused;
+    if (protBanner) protBanner.hidden = true;
+    const protCountdown = $('#protection-paused-inline-countdown');
+    if (protCountdown) {
+      if (appState.protectionPaused && appState.protectionPausedUntil) {
+        const ms = Date.parse(appState.protectionPausedUntil) - Date.now();
+        const m = Math.max(0, Math.ceil(ms / 60000));
+        protCountdown.textContent = m > 0 ? `${m}m left` : 'expiring';
+      } else if (appState.protectionPaused) {
+        protCountdown.textContent = 'until manually resumed';
+      } else {
+        protCountdown.textContent = '';
+      }
     }
 
     const liveBadge = $('#setting-live-badge');
@@ -2700,6 +2724,65 @@
     }
   }
 
+  async function resumeProtection() {
+    try {
+      if (appState.demoMode) {
+        appState.protectionPaused = false;
+        appState.protectionPausedUntil = null;
+      } else {
+        const res = await fetchJson('/api/protection/resume', { method: 'POST', body: {} });
+        appState.protectionPaused = Boolean(res.paused);
+        appState.protectionPausedUntil = res.paused_until || null;
+        appState.protectionPauseReason = res.reason || '';
+      }
+      showToast('safe', 'Protection resumed', 'Real-time monitoring and scheduled backups are active again.');
+    } catch (err) {
+      showToast('danger', 'Resume failed', err.message || 'Could not resume protection.');
+    } finally {
+      await pollLiveBackend({ force: true });
+      renderAll();
+    }
+  }
+
+  function openPauseProtectionModal() {
+    const bodyHtml = `
+      <p>Pausing protection temporarily stops real-time file monitoring and scheduled backups. Manual scans, restores, and controls remain available.</p>
+      <div class="pause-duration-options" role="radiogroup" aria-label="Pause duration">
+        <label><input type="radio" name="pause-duration" value="15" checked> 15 minutes</label>
+        <label><input type="radio" name="pause-duration" value="60"> 1 hour</label>
+        <label><input type="radio" name="pause-duration" value="null"> Until resumed</label>
+      </div>
+    `;
+    openConfirmationModal({
+      variant: 'warn',
+      title: 'Pause protection (Standby)?',
+      bodyHtml,
+      confirmLabel: 'Pause protection',
+      onConfirm: async () => {
+        const sel = document.querySelector('input[name="pause-duration"]:checked');
+        const raw = sel ? sel.value : '15';
+        const minutes = raw === 'null' ? null : Number(raw);
+        try {
+          if (appState.demoMode) {
+            appState.protectionPaused = true;
+            appState.protectionPausedUntil = minutes ? new Date(Date.now() + minutes * 60000).toISOString() : null;
+          } else {
+            const res = await fetchJson('/api/protection/pause', { method: 'POST', body: { minutes } });
+            appState.protectionPaused = Boolean(res.paused);
+            appState.protectionPausedUntil = res.paused_until || null;
+            appState.protectionPauseReason = res.reason || '';
+          }
+          showToast('warn', 'Protection paused', 'Real-time monitoring and scheduled backups are paused.');
+        } catch (err) {
+          showToast('danger', 'Pause failed', err.message || 'Could not pause protection.');
+        } finally {
+          await pollLiveBackend({ force: true });
+          renderAll();
+        }
+      },
+    });
+  }
+
   function runSecurityCheck() {
     if (appState.busyAction) return;
     if (appState.demoMode) {
@@ -2886,7 +2969,15 @@
       });
     });
 
-    $('#btn-toggle-live')?.addEventListener('click', () => togglePaused());
+    $('#btn-resume-protection-inline')?.addEventListener('click', () => resumeProtection());
+
+    $('#btn-toggle-live')?.addEventListener('click', () => {
+      if (appState.protectionPaused) {
+        resumeProtection();
+      } else {
+        openPauseProtectionModal();
+      }
+    });
     $('#btn-banner-resume')?.addEventListener('click', () => togglePaused(false));
     $('#btn-error-retry')?.addEventListener('click', () => {
       appState.errorMsg = null;
