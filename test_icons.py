@@ -19,7 +19,7 @@ def _ico_sizes(path):
 
 def test_icon_assets_exist_and_valid():
     base = Path(__file__).resolve().parent / "assets"
-    for name in ("cyberguard_safe.ico", "cyberguard_warning.ico", "cyberguard_danger.ico"):
+    for name in ("cyberguard.ico", "cyberguard_safe.ico", "cyberguard_warning.ico", "cyberguard_danger.ico"):
         p = base / name
         assert p.is_file(), f"missing {name}"
         sizes, count = _ico_sizes(p)

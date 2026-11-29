@@ -48,6 +48,8 @@ command_worker.py ┘   (state_store.py)    └── reads/writes only the data
 | Permissions | Normal user write access to the project folder. Administrator rights are only needed for real network disconnect; normal and demo use do not need them. |
 | Antivirus | May quarantine the attack simulator because it writes random data and renames files. Use an isolated lab machine; do not silently disable protection. |
 
+- Install 64-bit **Python 3.11+** from the standard [python.org](https://www.python.org/downloads/windows/) installer on Windows. Do not use Microsoft Store (MSIX) Python: its MSIX package identity overrides custom taskbar icons with the default Python logo and can interfere with PyInstaller builds.
+
 ### 3.2 Python packages
 
 `requirements.txt` is the authoritative list:
