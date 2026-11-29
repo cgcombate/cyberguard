@@ -123,6 +123,52 @@ log_files = {}      # name -> file handle
 started_order = []  # list of names in start order
 shutting_down = False
 
+# Live desktop window handle (set in main()).
+_WINDOW = None
+
+
+def _persist_live_window(win, db_path=DATABASE_PATH):
+    """Persist the live desktop window's hwnd/pid to the store."""
+    try:
+        native = getattr(win, "_window", None)
+        hwnd = None
+        if native is not None:
+            for attr in ("hWnd", "hwnd", "_hWnd", "handle"):
+                val = getattr(native, attr, None)
+                if val:
+                    hwnd = int(val)
+                    break
+        if not hwnd:
+            for attr in ("_hWnd", "hWnd", "hwnd", "handle"):
+                val = getattr(win, attr, None)
+                if val:
+                    hwnd = int(val)
+                    break
+        if not hwnd:
+            return
+        windows_integration.save_window_handle(db_path, hwnd, os.getpid())
+    except Exception:
+        pass
+
+
+def _on_window_shown(*args, **kwargs):
+    """pywebview 'shown' handler; tolerates being called with no args."""
+    try:
+        win = kwargs.get("window") or kwargs.get("win")
+        if win is None and args:
+            win = args[0]
+        if win is None:
+            win = _WINDOW
+        if win is None:
+            return
+        db_path = kwargs.get("db_path", DATABASE_PATH)
+        _persist_live_window(win, db_path)
+    except Exception as exc:
+        try:
+            print(f"[launcher] _on_window_shown error: {exc}", flush=True)
+        except Exception:
+            pass
+
 
 # ----------------------------------------------------------------------
 # Helpers
@@ -432,7 +478,7 @@ def stop_all() -> dict[str, int]:
 # ----------------------------------------------------------------------
 
 def main(argv=None):
-    global shutting_down, CANARY_ENABLED
+    global shutting_down, CANARY_ENABLED, _WINDOW
 
     argv = list(sys.argv[1:] if argv is None else argv)
 
@@ -620,34 +666,47 @@ def main(argv=None):
                 background_color="#112F26")
             print(f"[launcher] Opening dashboard window: {dashboard_url}")
 
-            def _persist_live_window(win, db_path=DATABASE_PATH):
-                try:
-                    native = getattr(win, "_window", None)
-                    hwnd = None
-                    if native is not None:
-                        for attr in ("hWnd", "hwnd", "_hWnd", "handle"):
-                            val = getattr(native, attr, None)
-                            if val:
-                                hwnd = int(val)
-                                break
-                    if not hwnd:
-                        for attr in ("_hWnd", "hWnd", "hwnd", "handle"):
-                            val = getattr(win, attr, None)
-                            if val:
-                                hwnd = int(val)
-                                break
-                    if not hwnd:
-                        return
-                    windows_integration.save_window_handle(
-                        db_path, hwnd, os.getpid())
-                except Exception:
-                    pass
-
-            def _on_window_shown(win, *_args, **_kwargs):
-                _persist_live_window(win, DATABASE_PATH)
+            global _WINDOW
+            _WINDOW = window
 
             if hasattr(window.events, "shown"):
+                def _on_window_shown(*args, **kwargs):
+                    try:
+                        win = kwargs.get("window") or kwargs.get("win")
+                        if win is None and args:
+                            win = args[0]
+                        if win is None:
+                            win = _WINDOW
+                        if win is None:
+                            return
+                        _persist_live_window(win, DATABASE_PATH)
+                        # In-process wake-up (WinForms STA thread when available).
+                        try:
+                            hwnd = int(getattr(win, "hwnd", 0) or 0)
+                        except Exception:
+                            hwnd = 0
+                        try:
+                            windows_integration.wake_webview_window(win, hwnd or None)
+                        except Exception:
+                            pass
+                    except Exception as exc:
+                        try:
+                            print(f"[launcher] _on_window_shown error: {exc}", flush=True)
+                        except Exception:
+                            pass
                 window.events.shown += _on_window_shown
+
+            if hasattr(window.events, "restored"):
+                def _on_window_restored(*_a, **_k):
+                    try:
+                        if window is not None:
+                            window.evaluate_js(
+                                "window.dispatchEvent(new Event('resize'));"
+                            )
+                            windows_integration.wake_webview_window(window, None)
+                    except Exception:
+                        pass
+                window.events.restored += _on_window_restored
         except Exception as exc:
             print(f"[launcher] Could not start dashboard window ({exc}); using browser instead.")
             window = None

@@ -1120,8 +1120,6 @@
 
     const heroHtml = `
       <section class="hero-banner ${heroCls}" aria-label="Protection status summary">
-        <div class="hero-glow-1" aria-hidden="true"></div>
-        <div class="hero-glow-2" aria-hidden="true"></div>
         <div class="hero-grid">
           <div class="hero-copy-col">
             <div class="hero-status-badge">
@@ -2990,6 +2988,8 @@
       if (appState.demoMode) renderAll();
       else pollLiveBackend({ force: true });
     });
+    $('#btn-toggle-theme')?.addEventListener('click', () => toggleTheme());
+
     $('#btn-manual-refresh')?.addEventListener('click', () => {
       if (appState.demoMode) {
         setRefreshSpinning(true);
@@ -3193,10 +3193,49 @@
   }
 
   /* ------------------------------------------------------------------------
+     Light / Dark theme toggle
+     ------------------------------------------------------------------------ */
+  const THEME_KEY = 'cg_theme';
+
+  function currentTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  }
+
+  function applyTheme(theme) {
+    var t = (theme === 'dark') ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* ignore */ }
+    updateThemeToggleUI();
+  }
+
+  function updateThemeToggleUI() {
+    var btn = $('#btn-toggle-theme');
+    if (!btn) return;
+    var dark = currentTheme() === 'dark';
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    btn.setAttribute('data-tip', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  }
+
+  function toggleTheme() {
+    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+  }
+
+  /* ------------------------------------------------------------------------
      Boot
      ------------------------------------------------------------------------ */
   function init() {
+    try {
+      var t = localStorage.getItem(THEME_KEY);
+      if (t !== 'dark' && t !== 'light') {
+        t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
     bindEvents();
+    updateThemeToggleUI();
     const initialHash = window.location.hash.slice(1) || 'overview';
     setActiveTab(initialHash);
 

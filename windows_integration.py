@@ -47,8 +47,12 @@ PROTOCOL_COMMAND_KEY = PROTOCOL_KEY + r"\shell\open\command"
 WINDOW_HWND_SETTING = "ui.window.hwnd"
 WINDOW_PID_SETTING = "ui.window.pid"
 
-# Window classes of known browser shells; never treated as the CyberGuard
-# desktop window during EnumWindows-based discovery.
+# Win32 redraw constants.
+RDW_INVALIDATE = 0x0001
+RDW_ERASE = 0x0004
+RDW_FRAME = 0x0400
+RDW_ALLCHILDREN = 0x0080
+RDW_UPDATENOW = 0x0100
 BROWSER_WINDOW_CLASSES = (
     "Chrome_WidgetWin_1",
     "MozillaWindowClass",
@@ -67,6 +71,18 @@ HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_SHOWWINDOW = 0x0040
+
+# Cross-process focus handoff.
+WM_SYSCOMMAND = 0x0112
+SC_RESTORE = 0xF120
+SMTO_ABORTIFHUNG = 0x0002
+WM_SIZE = 0x0005
+SIZE_RESTORED = 0
+WM_ACTIVATE = 0x0006
+WA_ACTIVE = 1
+WM_SETFOCUS = 0x0007
+GWLP_WNDPROC = -4
+WM_CYBERGUARD_FOCUS = 0  # set below after user32 loads
 
 
 # ---------------------------------------------------------------------------
@@ -294,6 +310,85 @@ def _load_user32():
         user32.GetClassNameW.restype = wintypes.BOOL
         user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, wintypes.INT]
         user32.GetWindowTextW.restype = wintypes.INT
+        # Extra prototypes for WebView2 child focus / repaint (guarded).
+        try:
+            user32.SetFocus.argtypes = [wintypes.HWND]
+            user32.SetFocus.restype = wintypes.HWND
+        except Exception:
+            pass
+        try:
+            user32.RedrawWindow.argtypes = [
+                wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint
+            ]
+            user32.RedrawWindow.restype = wintypes.BOOL
+        except Exception:
+            pass
+        try:
+            user32.UpdateWindow.argtypes = [wintypes.HWND]
+            user32.UpdateWindow.restype = wintypes.BOOL
+        except Exception:
+            pass
+        try:
+            user32.EnumChildWindows.argtypes = [
+                wintypes.HWND,
+                ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM),
+                wintypes.LPARAM,
+            ]
+            user32.EnumChildWindows.restype = wintypes.BOOL
+        except Exception:
+            pass
+        try:
+            user32.IsIconic.argtypes = [wintypes.HWND]
+            user32.IsIconic.restype = wintypes.BOOL
+        except Exception:
+            pass
+        try:
+            user32.IsWindowVisible.argtypes = [wintypes.HWND]
+            user32.IsWindowVisible.restype = wintypes.BOOL
+        except Exception:
+            pass
+        try:
+            user32.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+            user32.RegisterWindowMessageW.restype = wintypes.UINT
+        except Exception:
+            pass
+        try:
+            user32.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+            user32.AllowSetForegroundWindow.restype = wintypes.BOOL
+        except Exception:
+            pass
+        try:
+            user32.SendMessageTimeoutW.argtypes = [
+                wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+                wintypes.UINT, wintypes.UINT, ctypes.POINTER(wintypes.DWORD),
+            ]
+            user32.SendMessageTimeoutW.restype = wintypes.LRESULT
+        except Exception:
+            pass
+        try:
+            user32.PostMessageW.argtypes = [
+                wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+            ]
+            user32.PostMessageW.restype = wintypes.BOOL
+        except Exception:
+            pass
+        try:
+            setter = getattr(user32, "SetWindowLongPtrW", None)
+            if setter is None:
+                setter = getattr(user32, "SetWindowLongW", None)
+            if setter is not None:
+                setter.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+                setter.restype = ctypes.c_void_p
+        except Exception:
+            pass
+        try:
+            user32.CallWindowProcW.argtypes = [
+                ctypes.c_void_p, wintypes.HWND, wintypes.UINT,
+                wintypes.WPARAM, wintypes.LPARAM
+            ]
+            user32.CallWindowProcW.restype = wintypes.LRESULT
+        except Exception:
+            pass
         _APP_USER32 = user32
         return user32
     except Exception as exc:  # pragma: no cover - host dependent
@@ -393,14 +488,71 @@ def bring_to_front(hwnd: int, user32=None) -> bool:
 
     Uses the topmost-bounce + ``AttachThreadInput`` dance so the raise works
     even when Windows denies ``SetForegroundWindow`` to a background process
-    (e.g. a toast button activation).
+    (e.g. a toast button activation).  Also focuses the nested WebView2
+    child control and forces an immediate repaint so the window does not
+    stay blank (WinForms ``#112F26`` background) after restore.
     """
     user32 = user32 if user32 is not None else _load_user32()
     if user32 is None or not hwnd:
         return False
 
+    # Resolve the owning PID for foreground-activation rights.
+    target_pid = None
+    try:
+        import ctypes as _ct
+        box = _ct.c_ulong(0)
+        user32.GetWindowThreadProcessId(hwnd, box)
+        if box.value:
+            target_pid = int(box.value)
+    except Exception:
+        target_pid = None
+
+    # Cross-process restore: ask WinForms to transition WindowState cleanly.
+    try:
+        is_iconic = getattr(user32, "IsIconic", None)
+        if is_iconic is not None and is_iconic(hwnd):
+            send_timeout = getattr(user32, "SendMessageTimeoutW", None)
+            if send_timeout is not None:
+                try:
+                    send_timeout(
+                        hwnd, WM_SYSCOMMAND, SC_RESTORE, 0,
+                        SMTO_ABORTIFHUNG, 500, None,
+                    )
+                except Exception:
+                    try:
+                        user32.ShowWindow(hwnd, SW_RESTORE)
+                    except Exception:
+                        pass
+            else:
+                user32.ShowWindow(hwnd, SW_RESTORE)
+    except Exception:
+        pass
+
+    # Direct restore fallback (harmless no-op if not iconic) keeps legacy callers working.
     try:
         user32.ShowWindow(hwnd, SW_RESTORE)
+    except Exception:
+        pass
+
+    # Grant foreground activation rights to the owning process.
+    try:
+        allow = getattr(user32, "AllowSetForegroundWindow", None)
+        if allow is not None and target_pid is not None:
+            allow(target_pid)
+        elif allow is not None:
+            allow(0xFFFFFFFF)  # ASFW_ANY
+    except Exception:
+        pass
+
+    # Trigger in-process UI-thread wake-up via custom message.
+    try:
+        post = getattr(user32, "PostMessageW", None)
+        if post is not None and WM_CYBERGUARD_FOCUS:
+            post(hwnd, WM_CYBERGUARD_FOCUS, 0, 0)
+    except Exception:
+        pass
+
+    try:
         user32.ShowWindow(hwnd, SW_SHOW)
         user32.SetWindowPos(
             hwnd, HWND_TOPMOST, 0, 0, 0, 0,
@@ -413,20 +565,238 @@ def bring_to_front(hwnd: int, user32=None) -> bool:
 
         foreground = user32.GetForegroundWindow()
         attached = False
+        my_thread = None
+        fg_thread = None
         if foreground:
-            fg_thread = user32.GetWindowThreadProcessId(foreground, None)
+            try:
+                fg_thread = user32.GetWindowThreadProcessId(foreground, None)
+            except Exception:
+                fg_thread = None
             my_thread = _get_current_thread_id()
             if fg_thread and my_thread and fg_thread != my_thread:
-                attached = bool(
-                    user32.AttachThreadInput(my_thread, fg_thread, True)
-                )
+                try:
+                    attached = bool(
+                        user32.AttachThreadInput(my_thread, fg_thread, True)
+                    )
+                except Exception:
+                    attached = False
         user32.BringWindowToTop(hwnd)
         user32.SetForegroundWindow(hwnd)
-        if attached:
-            user32.AttachThreadInput(my_thread, fg_thread, False)
+
+        child_hwnd = _find_webview_child(hwnd, user32)
+        focus_target = child_hwnd or hwnd
+        try:
+            set_focus = getattr(user32, "SetFocus", None)
+            if set_focus is not None:
+                set_focus(focus_target)
+        except Exception:
+            pass
+
+        _redraw_window(user32, hwnd)
+        if child_hwnd and child_hwnd != hwnd:
+            _redraw_window(user32, child_hwnd)
+
+        if attached and my_thread and fg_thread:
+            try:
+                user32.AttachThreadInput(my_thread, fg_thread, False)
+            except Exception:
+                pass
         return True
     except Exception as exc:
         logger.warning("Bring-to-front failed for hwnd=%s: %s", hwnd, exc)
+        return False
+
+
+def _find_webview_child(hwnd: int, user32) -> int:
+    """Return the nested WebView2 child HWND, or 0 if none found."""
+    enum_child = getattr(user32, "EnumChildWindows", None)
+    if enum_child is None:
+        return 0
+    import ctypes
+
+    children = []
+
+    try:
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _cb(child, _lparam):
+            try:
+                children.append(int(child))
+            except Exception:
+                pass
+            return True
+
+        enum_child(hwnd, _cb, 0)
+    except Exception:
+        return 0
+
+    preferred = 0
+    first_visible = 0
+    for ch in children:
+        cls = ""
+        try:
+            buf = ctypes.create_unicode_buffer(256)
+            get_cls = getattr(user32, "GetClassNameW", None)
+            if get_cls is not None:
+                get_cls(ch, buf, 256)
+                cls = buf.value or ""
+        except Exception:
+            cls = ""
+        if cls in ("Chrome_WidgetWin_1", "Chrome_WidgetWin_0"):
+            preferred = ch
+            break
+        if not first_visible:
+            try:
+                is_vis = getattr(user32, "IsWindowVisible", None)
+                if is_vis is None or is_vis(ch):
+                    first_visible = ch
+            except Exception:
+                if not first_visible:
+                    first_visible = ch
+    if preferred:
+        return preferred
+    return first_visible
+
+
+def _redraw_window(user32, hwnd: int) -> None:
+    try:
+        rdw = getattr(user32, "RedrawWindow", None)
+        if rdw is not None:
+            rdw(
+                hwnd, None, None,
+                RDW_INVALIDATE | RDW_ERASE | RDW_FRAME
+                | RDW_ALLCHILDREN | RDW_UPDATENOW,
+            )
+    except Exception:
+        pass
+    try:
+        upd = getattr(user32, "UpdateWindow", None)
+        if upd is not None:
+            upd(hwnd)
+    except Exception:
+        pass
+
+
+
+
+def wake_webview_window(window, hwnd=None) -> bool:
+    """In-process WinForms/WebView2 wake-up (runs on the STA UI thread).
+
+    Restores the Form, activates/focuses it, wakes the child WebView2
+    control (IsVisible=True, NotifyParentWindowPositionChanged, MoveFocus),
+    and nudges Chromium's compositor.  Safe to call from any thread; all
+    attribute access is guarded.
+    """
+    try:
+        if hwnd is None:
+            try:
+                hwnd = int(getattr(window, "hwnd", 0) or 0)
+            except Exception:
+                hwnd = 0
+        if hwnd:
+            try:
+                u = _load_user32()
+                if u is not None:
+                    try:
+                        u.SetForegroundWindow(hwnd)
+                    except Exception:
+                        pass
+                    try:
+                        u.BringWindowToTop(hwnd)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        form = getattr(window, "native", None)
+        if form is None:
+            form = getattr(window, "_window", None)
+
+        # Restore Form.WindowState if minimized (Minimized == 1).
+        try:
+            ws = getattr(form, "WindowState", None)
+            if ws is not None and int(ws) == 1:
+                setattr(form, "WindowState", 0)  # Normal
+        except Exception:
+            pass
+
+        for meth in ("Activate", "Focus", "PerformLayout"):
+            try:
+                fn = getattr(form, meth, None)
+                if callable(fn):
+                    fn()
+            except Exception:
+                pass
+
+        # Find the WebView2 control inside form.Controls.
+        ctrl = None
+        try:
+            controls = getattr(form, "Controls", None)
+            if controls is not None:
+                for c in list(controls):
+                    name = type(c).__name__
+                    if "WebView" in name or getattr(c, "CoreWebView2", None) is not None:
+                        ctrl = c
+                        break
+                if ctrl is None and controls is not None:
+                    try:
+                        ctrl = controls[0]
+                    except Exception:
+                        ctrl = None
+        except Exception:
+            ctrl = None
+
+        if ctrl is not None:
+            for meth in ("Show", "Focus", "Select", "Invalidate", "Update"):
+                try:
+                    fn = getattr(ctrl, meth, None)
+                    if callable(fn):
+                        if meth == "Invalidate":
+                            fn(True)
+                        else:
+                            fn()
+                except Exception:
+                    pass
+            try:
+                core = getattr(ctrl, "CoreWebView2", None)
+                controller = None
+                if core is not None:
+                    controller = getattr(core, "Controller", None)
+                if controller is None:
+                    controller = getattr(ctrl, "CoreWebView2Controller", None)
+                if controller is not None:
+                    try:
+                        setattr(controller, "IsVisible", True)
+                    except Exception:
+                        pass
+                    try:
+                        nm = getattr(controller, "NotifyParentWindowPositionChanged", None)
+                        if callable(nm):
+                            nm()
+                    except Exception:
+                        pass
+                    try:
+                        mf = getattr(controller, "MoveFocus", None)
+                        if callable(mf):
+                            mf(0)  # Programmatic
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        # Nudge Chromium's compositor.
+        try:
+            evaluate = getattr(window, "evaluate_js", None)
+            if callable(evaluate):
+                evaluate(
+                    "requestAnimationFrame(() => { "
+                    "document.documentElement.style.opacity = '0.9999'; "
+                    "requestAnimationFrame(() => { document.documentElement.style.opacity = ''; }); "
+                    "});"
+                )
+        except Exception:
+            pass
+        return True
+    except Exception:
         return False
 
 
@@ -439,6 +809,15 @@ def dashboard_url() -> str:
     except Exception:
         port = 5000
     return f"http://127.0.0.1:{port}/"
+
+
+try:
+    if sys.platform == "win32":
+        _u = _load_user32()
+        if _u is not None and getattr(_u, "RegisterWindowMessageW", None) is not None:
+            WM_CYBERGUARD_FOCUS = int(_u.RegisterWindowMessageW("CyberGuard.FocusWindow"))
+except Exception:
+    WM_CYBERGUARD_FOCUS = 0
 
 
 def api_reachable(url: Optional[str] = None, timeout: float = 1.5) -> bool:
