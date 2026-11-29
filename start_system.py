@@ -48,6 +48,8 @@ from config import (
     ENTROPY_HIGH_THRESHOLD,
 )
 
+import windows_integration
+
 PY = sys.executable
 FINAL = BASE_DIR  # alias for clarity in this launcher
 
@@ -429,8 +431,16 @@ def stop_all() -> dict[str, int]:
 # Main
 # ----------------------------------------------------------------------
 
-def main():
+def main(argv=None):
     global shutting_down, CANARY_ENABLED
+
+    argv = list(sys.argv[1:] if argv is None else argv)
+
+    # Fast path for the cyberguard:// protocol handler: focus the existing
+    # window (or open the browser fallback) and exit before any service,
+    # port check, or stop-flag handling runs.
+    if "--focus" in argv:
+        return windows_integration.handle_focus_request(argv)
 
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - System Launcher"
@@ -448,7 +458,11 @@ def main():
         "--browser", "--no-window", dest="browser", action="store_true", default=False,
         help="Open the dashboard in the default browser instead of a native window"
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--focus", nargs="?", const=windows_integration.PROTOCOL_URI, default=None,
+        help=argparse.SUPPRESS,
+    )
+    args = parser.parse_args(argv)
 
     CANARY_ENABLED = (
         args.enable_canary
@@ -500,6 +514,17 @@ def main():
         return 1
 
     print("[launcher] Config validation passed.")
+
+    # Per-user Windows branding: AUMID (toast header + shield icon) and the
+    # cyberguard:// protocol used by the toast's Open Dashboard button.
+    if sys.platform == "win32":
+        try:
+            registered = windows_integration.register_all()
+            if registered.get("aumid") or registered.get("protocol"):
+                print("[launcher] Windows toast branding + cyberguard:// "
+                      "protocol registered for this user.")
+        except Exception as exc:
+            print(f"[launcher] Windows branding registration skipped: {exc}")
 
     # ---- Demo mode: seed data + baseline check ----
     start_backup = True
@@ -594,6 +619,35 @@ def main():
                 width=1440, height=880, min_size=(960, 640),
                 background_color="#112F26")
             print(f"[launcher] Opening dashboard window: {dashboard_url}")
+
+            def _persist_live_window(win, db_path=DATABASE_PATH):
+                try:
+                    native = getattr(win, "_window", None)
+                    hwnd = None
+                    if native is not None:
+                        for attr in ("hWnd", "hwnd", "_hWnd", "handle"):
+                            val = getattr(native, attr, None)
+                            if val:
+                                hwnd = int(val)
+                                break
+                    if not hwnd:
+                        for attr in ("_hWnd", "hWnd", "hwnd", "handle"):
+                            val = getattr(win, attr, None)
+                            if val:
+                                hwnd = int(val)
+                                break
+                    if not hwnd:
+                        return
+                    windows_integration.save_window_handle(
+                        db_path, hwnd, os.getpid())
+                except Exception:
+                    pass
+
+            def _on_window_shown(win, *_args, **_kwargs):
+                _persist_live_window(win, DATABASE_PATH)
+
+            if hasattr(window.events, "shown"):
+                window.events.shown += _on_window_shown
         except Exception as exc:
             print(f"[launcher] Could not start dashboard window ({exc}); using browser instead.")
             window = None
@@ -614,6 +668,12 @@ def main():
                 window.destroy()
             except Exception:
                 pass
+        # The desktop window is going away: drop the persisted handle so a
+        # later --focus never tries to raise a dead window.
+        try:
+            windows_integration.clear_window_handle(DATABASE_PATH)
+        except Exception:
+            pass
 
     def request_shutdown():
         global shutting_down
@@ -691,4 +751,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Handle the protocol fast-path before importing/starting anything else.
+    if "--focus" in sys.argv[1:]:
+        sys.exit(windows_integration.handle_focus_request(sys.argv[1:]))
     sys.exit(main())

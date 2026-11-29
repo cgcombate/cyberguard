@@ -467,7 +467,7 @@ def test_notifier_uses_canary_specific_toast(db_handler):
     assert "CRITICAL" in title
     assert "modified" in body
     assert str(target) in body
-    assert kind == "alert"
+    assert kind == "alert_canary"
 
 
 # ---------------------------------------------------------------------------
