@@ -40,7 +40,11 @@ state_store = None
 # Import shared config for default paths.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import WATCHED_FOLDER, DATABASE_PATH  # noqa: E402
-from canary import deploy_canaries, is_canary_file  # noqa: E402
+from canary import (  # noqa: E402
+    deploy_canaries_with_baselines,
+    is_canary_file,
+    sha256_file,
+)
 
 
 class _AlertWriter:
@@ -58,10 +62,11 @@ class _AlertWriter:
         self._thread.start()
 
     def enqueue(self, folder, event_count, window_seconds,
-                distinct_extensions, avg_entropy, source="behavioral"):
+                distinct_extensions, avg_entropy, source="behavioral",
+                **extra):
         if self._q is not None:
             self._q.put((folder, event_count, window_seconds,
-                         distinct_extensions, avg_entropy, source))
+                         distinct_extensions, avg_entropy, source, extra))
 
     def _run(self):
         while True:
@@ -69,7 +74,8 @@ class _AlertWriter:
             try:
                 if item is None:  # sentinel -> shutdown
                     return
-                state_store.insert_alert(self.db_path, *item)
+                *args, extra = item
+                state_store.insert_alert(self.db_path, *args, **extra)
             except Exception as exc:
                 # Never crash the detector because of a database problem.
                 print(f"  [!] Failed to write alert to state store: {exc}")
@@ -391,33 +397,51 @@ class WatchedFolderHandler(FileSystemEventHandler):
         return os.path.normcase(os.path.abspath(path))
 
     def _deploy_canaries(self):
-        """Arm decoy files and remember their just-written state."""
+        """Arm decoy files and record their SHA-256 baselines.
+
+        The in-memory map is the hot-path copy; when the monitor runs with a
+        shared ``--db`` the same digest is also persisted in the
+        ``canary_baselines`` table so a restart or the API can verify what
+        was originally deployed.
+        """
         try:
-            paths = deploy_canaries(self.folder)
+            baselines = deploy_canaries_with_baselines(self.folder)
         except Exception as exc:  # never let deployment stop the monitor
             print(f"  [!] Failed to deploy canary files: {exc}")
             return
-        for path in paths:
-            try:
-                stat = os.stat(path)
-            except OSError:
-                continue
-            self._canary_baseline[self._norm_path(str(path))] = (
-                stat.st_size, stat.st_mtime_ns)
-        if paths:
-            print(f"Canary tripwire: {len(paths)} decoy file(s) armed under "
+        for path, digest in baselines.items():
+            key = self._norm_path(str(path))
+            self._canary_baseline[key] = digest
+            if self.db_path and state_store is not None:
+                try:
+                    state_store.upsert_canary_baseline(
+                        self.db_path, key, digest)
+                except Exception:
+                    # A DB hiccup must never prevent the decoys from arming.
+                    pass
+        if baselines:
+            print(f"Canary tripwire: {len(baselines)} decoy file(s) armed under "
                   f"{self.folder}")
 
+    def _canary_hash(self, path: str):
+        """Return the current SHA-256 of *path*, or None if unreadable."""
+        try:
+            return sha256_file(path)
+        except OSError:
+            return None
+
     def _is_initial_canary_event(self, path: str) -> bool:
-        """True when *path* still matches the state we deployed at startup."""
+        """True when *path* still matches the digest we deployed at startup.
+
+        Comparing content hashes (rather than size/mtime) means a harmless
+        metadata touch or read does not trip the wire, while any real byte
+        change does.
+        """
         baseline = self._canary_baseline.get(self._norm_path(path))
         if baseline is None:
             return False
-        try:
-            stat = os.stat(path)
-        except OSError:
-            return False
-        return (stat.st_size, stat.st_mtime_ns) == baseline
+        current = self._canary_hash(path)
+        return current is not None and current == baseline
 
     def _canary_debounced(self, paths) -> bool:
         """Return True when a canary event is a duplicate inside the window.
@@ -444,11 +468,14 @@ class WatchedFolderHandler(FileSystemEventHandler):
         return False
 
     def _canary_tripwire(self, event_type: str, path: str,
-                         debounce_paths=None):
-        """Fire an immediate high-confidence alert for a tampered decoy.
+                         debounce_paths=None, before_hash=None,
+                         after_hash=None):
+        """Fire an immediate CRITICAL alert for a tampered decoy.
 
         ``debounce_paths`` lets a rename/move register both the source and
         destination canary paths; other events use the single ``path``.
+        ``before_hash``/``after_hash`` are the SHA-256 baselines around the
+        event (``after_hash`` is None for a deletion).
         """
         paths = debounce_paths if debounce_paths is not None else [path]
         if self._canary_debounced(paths):
@@ -460,6 +487,11 @@ class WatchedFolderHandler(FileSystemEventHandler):
             "distinct_extensions": 1,
             "avg_entropy": 0.0,
             "reason": "canary_tripwire",
+            "severity": "CRITICAL",
+            "event_type": event_type,
+            "file_path": path,
+            "before_hash": before_hash,
+            "after_hash": after_hash,
         }, force=True)
 
     def set_paused(self, paused):
@@ -517,9 +549,20 @@ class WatchedFolderHandler(FileSystemEventHandler):
         if self.enable_canary and (
                 is_canary_file(event.src_path)
                 or is_canary_file(event.dest_path)):
+            # Attribute the trip to the decoy itself: the source when the
+            # decoy was renamed, or the destination when another file was
+            # renamed onto a decoy name.
+            canary_path = (event.src_path if is_canary_file(event.src_path)
+                           else event.dest_path)
+            before = self._canary_baseline.get(
+                self._norm_path(canary_path))
+            after = self._canary_hash(event.dest_path)
+            if after is None:
+                after = self._canary_hash(event.src_path)
             self._canary_tripwire(
-                "renamed", f"{event.src_path} -> {event.dest_path}",
-                debounce_paths=[event.src_path, event.dest_path])
+                "renamed", canary_path,
+                debounce_paths=[event.src_path, event.dest_path],
+                before_hash=before, after_hash=after)
             return
 
         ext = os.path.splitext(event.dest_path)[1].lower() or "(none)"
@@ -537,7 +580,11 @@ class WatchedFolderHandler(FileSystemEventHandler):
         print(f"[{_console_ts()}] [DELETE] {event.src_path}")
         # Deleting a decoy is never legitimate: trip the wire immediately.
         if self.enable_canary and is_canary_file(event.src_path):
-            self._canary_tripwire("deleted", event.src_path)
+            before = self._canary_baseline.get(
+                self._norm_path(event.src_path))
+            self._canary_tripwire(
+                "deleted", event.src_path,
+                before_hash=before, after_hash=None)
 
     def _handle(self, event_type: str, path: str):
         if self._paused.is_set():
@@ -553,10 +600,16 @@ class WatchedFolderHandler(FileSystemEventHandler):
 
         # Canary decoys bypass the burst/entropy thresholds entirely.  The
         # monitor's own deployment writes are recognised by their unchanged
-        # (size, mtime) baseline and ignored.
+        # SHA-256 baseline and ignored; a metadata-only touch also leaves the
+        # digest unchanged, so only a real content change trips the wire.
         if self.enable_canary and is_canary_file(path):
             if not self._is_initial_canary_event(path):
-                self._canary_tripwire(event_type, path)
+                key = self._norm_path(path)
+                before = self._canary_baseline.get(key)
+                after = self._canary_hash(path)
+                self._canary_tripwire(
+                    event_type, path,
+                    before_hash=before, after_hash=after)
             return
 
         # Always record, even when the entropy read failed (file already
@@ -592,11 +645,21 @@ class WatchedFolderHandler(FileSystemEventHandler):
             # Non-blocking: enqueue; a background thread writes to SQLite.
             source = ("canary" if alert.get("reason") == "canary_tripwire"
                       else "behavioral")
+            extra = {}
+            if source == "canary":
+                extra = {
+                    "severity": alert.get("severity", "CRITICAL"),
+                    "event_type": alert.get("event_type"),
+                    "file_path": alert.get("file_path"),
+                    "before_hash": alert.get("before_hash"),
+                    "after_hash": alert.get("after_hash"),
+                }
             self.alert_writer.enqueue(
                 self.folder,
                 alert["event_count"], alert["window_seconds"],
                 alert["distinct_extensions"], alert["avg_entropy"],
                 source,
+                **extra,
             )
         # This is the hook point for Objective 3 (alert & isolation):
         # call your alert/notification code and network-isolation

@@ -69,7 +69,17 @@ CREATE TABLE IF NOT EXISTS alerts (
     avg_entropy       REAL NOT NULL,
     status            TEXT NOT NULL DEFAULT 'active',
     resolved_at       TEXT,
-    source            TEXT NOT NULL DEFAULT 'behavioral'
+    source            TEXT NOT NULL DEFAULT 'behavioral',
+    severity          TEXT NOT NULL DEFAULT 'warning',
+    event_type        TEXT,
+    file_path         TEXT,
+    before_hash       TEXT,
+    after_hash        TEXT
+);
+CREATE TABLE IF NOT EXISTS canary_baselines (
+    path           TEXT PRIMARY KEY,
+    sha256         TEXT NOT NULL,
+    deployed_at    TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS snapshots (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -154,17 +164,26 @@ def init_db(db_path: str = DEFAULT_DB) -> None:
                     "ALTER TABLE snapshots "
                     "ADD COLUMN files_failed INTEGER DEFAULT 0"
                 )
-            # Additive migration for databases created before alerts.source
-            # existed. Only ALTER TABLE when the column is actually missing.
+            # Additive migration for databases created before the canary
+            # attribution columns existed. Only ALTER TABLE when a column is
+            # actually missing, so init_db stays idempotent.
             alert_columns = {
                 row["name"]
                 for row in conn.execute("PRAGMA table_info(alerts)").fetchall()
             }
-            if "source" not in alert_columns:
-                conn.execute(
-                    "ALTER TABLE alerts "
-                    "ADD COLUMN source TEXT NOT NULL DEFAULT 'behavioral'"
-                )
+            alert_additions = {
+                "source": "TEXT NOT NULL DEFAULT 'behavioral'",
+                "severity": "TEXT NOT NULL DEFAULT 'warning'",
+                "event_type": "TEXT",
+                "file_path": "TEXT",
+                "before_hash": "TEXT",
+                "after_hash": "TEXT",
+            }
+            for column, ddl in alert_additions.items():
+                if column not in alert_columns:
+                    conn.execute(
+                        f"ALTER TABLE alerts ADD COLUMN {column} {ddl}"
+                    )
             conn.commit()
         finally:
             conn.close()
@@ -219,22 +238,32 @@ def _execute(db_path, fn, retries_out=None):
 # ---------------------------------------------------------------------------
 
 def insert_alert(db_path, folder, event_count, window_seconds,
-                 distinct_extensions, avg_entropy, source: str = "behavioral"):
+                 distinct_extensions, avg_entropy, source: str = "behavioral",
+                 *, severity: str = None, event_type: str = None,
+                 file_path: str = None, before_hash: str = None,
+                 after_hash: str = None):
     """Insert a new active alert. Returns (row_id, retries).
 
     ``source`` is "behavioral" for threshold alerts and "canary" for canary
-    tripwire alerts; any other value is rejected.
+    tripwire alerts; any other value is rejected.  Canary alerts default to
+    severity ``CRITICAL`` and may carry the triggering event type, file path,
+    and before/after SHA-256 digests.  Behavioral alerts default to
+    ``warning`` and leave those detail columns NULL.
     """
     if source not in ("behavioral", "canary"):
         raise ValueError(f"invalid alert source: {source!r}")
+    if severity is None:
+        severity = "CRITICAL" if source == "canary" else "warning"
     retries_out = []
     row_id = _execute(db_path, lambda conn: conn.execute(
         """INSERT INTO alerts
            (detected_at, folder, event_count, window_seconds,
-            distinct_extensions, avg_entropy, status, source)
-           VALUES (?, ?, ?, ?, ?, ?, 'active', ?)""",
+            distinct_extensions, avg_entropy, status, source, severity,
+            event_type, file_path, before_hash, after_hash)
+           VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)""",
         (_now(), folder, int(event_count), int(window_seconds),
-         int(distinct_extensions), float(avg_entropy), source),
+         int(distinct_extensions), float(avg_entropy), source, severity,
+         event_type, file_path, before_hash, after_hash),
     ).lastrowid, retries_out=retries_out)
     return row_id, (retries_out[0] if retries_out else 0)
 
@@ -264,6 +293,59 @@ def count_active_alerts(db_path):
         "SELECT COUNT(*) AS n FROM alerts WHERE status='active'"
     ).fetchone())
     return int(row["n"])
+
+
+# ---------------------------------------------------------------------------
+# Canary SHA-256 baselines
+# ---------------------------------------------------------------------------
+
+def upsert_canary_baseline(db_path, path, sha256, deployed_at=None):
+    """Record or refresh one canary path's SHA-256 baseline.
+
+    Deployment is idempotent: re-arming an intact decoy refreshes the row
+    instead of inserting a duplicate.  ``path`` should already be normalized
+    by the caller (the monitor uses ``os.path.normcase(os.path.abspath(...))``).
+    """
+    deployed_at = deployed_at or _now()
+    _execute(db_path, lambda conn: conn.execute(
+        """INSERT INTO canary_baselines (path, sha256, deployed_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(path) DO UPDATE SET
+             sha256=excluded.sha256,
+             deployed_at=excluded.deployed_at""",
+        (str(path), str(sha256), deployed_at),
+    ))
+
+
+def get_canary_baseline(db_path, path):
+    """Return one canary baseline row as a dict, or None."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT path, sha256, deployed_at FROM canary_baselines WHERE path=?",
+        (str(path),),
+    ).fetchone())
+    return dict(row) if row else None
+
+
+def get_canary_baselines(db_path):
+    """Return every canary baseline row, ordered by path."""
+    rows = _execute(db_path, lambda conn: conn.execute(
+        "SELECT path, sha256, deployed_at FROM canary_baselines ORDER BY path"
+    ).fetchall())
+    return [dict(row) for row in rows]
+
+
+def delete_canary_baseline(db_path, path):
+    """Delete one canary baseline row. Returns the number of rows removed."""
+    return _execute(db_path, lambda conn: conn.execute(
+        "DELETE FROM canary_baselines WHERE path=?", (str(path),)
+    ).rowcount)
+
+
+def clear_canary_baselines(db_path):
+    """Delete every canary baseline row. Returns the number of rows removed."""
+    return _execute(db_path, lambda conn: conn.execute(
+        "DELETE FROM canary_baselines"
+    ).rowcount)
 
 
 # ---------------------------------------------------------------------------

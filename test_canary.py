@@ -13,15 +13,20 @@ import csv
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import api  # noqa: E402
 import backup_agent as ba  # noqa: E402
 import canary  # noqa: E402
 import file_monitor as fm  # noqa: E402
+import normal_activity  # noqa: E402
+import notifier  # noqa: E402
+import state_store  # noqa: E402
 
 
 class _Event:
@@ -251,3 +256,254 @@ def test_backup_excludes_canaries_from_snapshot_and_index(tmp_path):
         "normal.txt", os.path.join("sub", "normal2.txt")
     }
     assert copied == 2
+
+
+# ---------------------------------------------------------------------------
+# SHA-256 baseline persisted in the shared state store
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def db_handler(tmp_path, monkeypatch):
+    """Handler wired to a real temporary SQLite store and alert writer."""
+    monkeypatch.setattr(fm, "state_store", state_store)
+    db = tmp_path / "state.db"
+    state_store.init_db(str(db))
+    logger = fm.ActivityLogger(str(tmp_path / "activity.csv"))
+    writer = fm._AlertWriter(str(db))
+    handler = fm.WatchedFolderHandler(
+        logger, fm.SuspicionTracker(), folder=str(tmp_path),
+        db_path=str(db), alert_cooldown=0.0, alert_writer=writer,
+        enable_canary=True, canary_debounce_seconds=0.0,
+    )
+    try:
+        yield handler, db, writer
+    finally:
+        writer.close()
+        logger.close()
+
+
+def _canary_paths(folder):
+    return [p for p in Path(folder).iterdir() if canary.is_canary_file(p)]
+
+
+def test_deploy_records_sha256_baseline_idempotently(db_handler):
+    handler, db, _writer = db_handler
+    rows = state_store.get_canary_baselines(str(db))
+    assert rows
+    by_path = {row["path"]: row["sha256"] for row in rows}
+    for path in _canary_paths(handler.folder):
+        key = handler._norm_path(str(path))
+        assert by_path[key] == canary.sha256_file(path)
+        assert by_path[key] == canary.expected_sha256(path.name)
+
+    # Re-arming on restart must refresh, not duplicate, the baseline rows.
+    handler._deploy_canaries()
+    rows_again = state_store.get_canary_baselines(str(db))
+    assert len(rows_again) == len(rows)
+    assert {row["path"]: row["sha256"] for row in rows_again} == by_path
+
+
+def test_missing_canary_is_reseeded_and_baseline_refreshed(db_handler):
+    handler, db, _writer = db_handler
+    target = _canary_paths(handler.folder)[0]
+    key = handler._norm_path(str(target))
+    target.unlink()
+
+    handler._deploy_canaries()
+
+    assert target.is_file()
+    row = state_store.get_canary_baseline(str(db), key)
+    assert row is not None
+    assert row["sha256"] == canary.sha256_file(target)
+
+
+# ---------------------------------------------------------------------------
+# CRITICAL alert detail: event type, path, before/after hash
+# ---------------------------------------------------------------------------
+
+def test_modified_canary_emits_critical_with_hash_mismatch(db_handler):
+    handler, db, writer = db_handler
+    target = next(p for p in _canary_paths(handler.folder)
+                  if p.suffix == ".txt")
+    key = handler._norm_path(str(target))
+    before = state_store.get_canary_baseline(str(db), key)["sha256"]
+
+    target.write_bytes(b"tampered by the test")
+    handler.on_modified(_Event(target))
+    writer.close()
+
+    alerts = state_store.get_alerts(str(db))
+    assert len(alerts) == 1
+    alert = alerts[0]
+    assert alert["source"] == "canary"
+    assert alert["severity"] == "CRITICAL"
+    assert alert["event_type"] == "modified"
+    assert alert["file_path"] == str(target)
+    assert alert["before_hash"] == before
+    assert alert["after_hash"] == canary.sha256_file(target)
+    assert alert["before_hash"] != alert["after_hash"]
+
+
+def test_metadata_only_touch_does_not_trip(db_handler):
+    handler, db, writer = db_handler
+    target = _canary_paths(handler.folder)[0]
+
+    # mtime changes, bytes do not: a metadata/read touch must stay quiet.
+    os.utime(target, None)
+    handler.on_modified(_Event(target))
+    writer.close()
+
+    assert state_store.get_alerts(str(db)) == []
+
+
+def test_renamed_canary_emits_critical_with_before_and_after_hash(db_handler):
+    handler, db, writer = db_handler
+    src = next(p for p in _canary_paths(handler.folder)
+               if p.suffix == ".docx")
+    key = handler._norm_path(str(src))
+    before = state_store.get_canary_baseline(str(db), key)["sha256"]
+    dest = src.with_name(src.name + ".locked")
+    os.replace(src, dest)
+
+    handler.on_moved(_Event(src, dest))
+    writer.close()
+
+    alert = state_store.get_alerts(str(db))[0]
+    assert alert["source"] == "canary"
+    assert alert["severity"] == "CRITICAL"
+    assert alert["event_type"] == "renamed"
+    assert alert["file_path"] == str(src)
+    assert alert["before_hash"] == before
+    assert alert["after_hash"] == canary.sha256_file(dest)
+
+
+def test_deleted_canary_emits_critical_with_before_hash(db_handler):
+    handler, db, writer = db_handler
+    target = _canary_paths(handler.folder)[0]
+    key = handler._norm_path(str(target))
+    before = state_store.get_canary_baseline(str(db), key)["sha256"]
+    target.unlink()
+
+    handler.on_deleted(_Event(target))
+    writer.close()
+
+    alert = state_store.get_alerts(str(db))[0]
+    assert alert["source"] == "canary"
+    assert alert["severity"] == "CRITICAL"
+    assert alert["event_type"] == "deleted"
+    assert alert["file_path"] == str(target)
+    assert alert["before_hash"] == before
+    assert alert["after_hash"] is None
+
+
+# ---------------------------------------------------------------------------
+# Pause Protection consistency
+# ---------------------------------------------------------------------------
+
+def test_canary_events_are_ignored_while_paused_and_resume_trips(handler, tmp_path):
+    target = _canary_paths(tmp_path)[0]
+
+    handler.set_paused(True)
+    target.write_bytes(os.urandom(64))
+    handler.on_modified(_Event(target))
+    assert handler.alerts == []
+
+    handler.set_paused(False)
+    target.write_bytes(os.urandom(128))
+    handler.on_modified(_Event(target))
+    assert len(handler.alerts) == 1
+    assert handler.alerts[0]["reason"] == "canary_tripwire"
+    assert handler.alerts[0]["severity"] == "CRITICAL"
+
+
+# ---------------------------------------------------------------------------
+# API + notifier visibility
+# ---------------------------------------------------------------------------
+
+def test_api_alerts_exposes_canary_critical_details(db_handler, monkeypatch):
+    handler, db, writer = db_handler
+    target = _canary_paths(handler.folder)[0]
+    target.write_bytes(b"tampered for the API")
+    handler.on_modified(_Event(target))
+    writer.close()
+
+    monkeypatch.setattr(api, "DB_PATH", str(db))
+    api.app.config.update(TESTING=True)
+    data = api.app.test_client().get("/api/alerts").get_json()
+
+    alert = data["alerts"][0]
+    assert alert["source"] == "canary"
+    assert alert["severity"] == "CRITICAL"
+    assert alert["event_type"] == "modified"
+    assert alert["file_path"] == str(target)
+    assert alert["before_hash"]
+    assert alert["after_hash"]
+
+
+def test_notifier_uses_canary_specific_toast(db_handler):
+    handler, db, writer = db_handler
+    target = _canary_paths(handler.folder)[0]
+    target.write_bytes(b"tampered for the notifier")
+    handler.on_modified(_Event(target))
+    writer.close()
+
+    calls = []
+
+    def sender(title, body, url, kind):
+        calls.append((title, body, url, kind))
+
+    n = notifier.Notifier(
+        db_path=str(db),
+        poll_interval=0.01,
+        toast_sender=sender,
+        now_fn=lambda: datetime.now(timezone.utc),
+        monotonic_fn=lambda: 1e9,
+    )
+    n.poll_once()
+
+    assert len(calls) == 1
+    title, body, _url, kind = calls[0]
+    assert "canary" in title.lower()
+    assert "CRITICAL" in title
+    assert "modified" in body
+    assert str(target) in body
+    assert kind == "alert"
+
+
+# ---------------------------------------------------------------------------
+# Exclusion from backup and normal-activity simulations
+# ---------------------------------------------------------------------------
+
+def test_launcher_wires_enable_canary_to_monitor(monkeypatch):
+    import start_system
+
+    monitor = next(
+        comp for comp in start_system.COMPONENTS if comp["name"] == "monitor"
+    )
+    monkeypatch.setattr(start_system, "CANARY_ENABLED", True)
+    assert "--enable-canary" in monitor["args"]()
+    monkeypatch.setattr(start_system, "CANARY_ENABLED", False)
+    assert "--enable-canary" not in monitor["args"]()
+
+
+def test_backup_and_normal_activity_exclude_canaries(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    canary.deploy_canaries(source, include_subfolders=False)
+    for index in range(12):
+        (source / f"ordinary_{index}.txt").write_text(
+            "ordinary", encoding="utf-8")
+
+    scanned = {p.as_posix() for p in ba.scan_source(source)}
+    assert not any(canary.is_canary_artifact(p) for p in scanned)
+    assert len(scanned) == 12
+
+    normal_activity.action_bulk_copy(
+        __import__("random").Random(3), source,
+        tmp_path / "normal_activity.csv")
+    copied = [p for p in source.rglob("*")
+              if p.is_file() and p.parent.name.startswith("bulk_copy_")]
+    assert copied
+    assert not any(canary.is_canary_artifact(p) for p in copied)
+    for name in canary.CANARY_FILENAMES:
+        assert (source / name).exists()

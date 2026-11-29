@@ -22,10 +22,11 @@ Design notes:
 
 from __future__ import annotations
 
+import hashlib
 import io
 import zipfile
 from pathlib import Path
-from typing import List, Sequence, Tuple, Union
+from typing import Dict, List, Sequence, Tuple, Union
 
 PathLike = Union[str, "Path"]
 
@@ -177,6 +178,32 @@ def _canary_content(name: str) -> bytes:
 
 
 # ---------------------------------------------------------------------------
+# SHA-256 baseline
+# ---------------------------------------------------------------------------
+
+def sha256_bytes(data: bytes) -> str:
+    """Return the lowercase SHA-256 hex digest of *data*."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: PathLike, chunk_size: int = 65536) -> str:
+    """Streaming SHA-256 hex digest of a file on disk."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(chunk_size)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def expected_sha256(name: str) -> str:
+    """Return the SHA-256 of the deterministic payload for *name*."""
+    return sha256_bytes(_canary_content(name))
+
+
+# ---------------------------------------------------------------------------
 # Deployment
 # ---------------------------------------------------------------------------
 
@@ -229,3 +256,22 @@ def deploy_canaries(watch_root: PathLike,
             except OSError:
                 continue
     return deployed
+
+
+def deploy_canaries_with_baselines(
+        watch_root: PathLike,
+        include_subfolders: bool = True) -> Dict[str, str]:
+    """Deploy decoys and return ``{absolute_path: sha256}`` for each one.
+
+    This is the single call the monitor uses so the file and its SHA-256
+    baseline are captured together.  A file that cannot be hashed is omitted
+    rather than raising; the caller can still arm the remaining decoys.
+    """
+    deployed = deploy_canaries(watch_root, include_subfolders=include_subfolders)
+    baselines: Dict[str, str] = {}
+    for path in deployed:
+        try:
+            baselines[str(path)] = sha256_file(path)
+        except OSError:
+            continue
+    return baselines

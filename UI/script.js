@@ -1384,9 +1384,14 @@
     const extCount = Number(alert.distinct_extensions) || 0;
     const extText = extCount > 0 ? `${extCount} distinct ${extCount === 1 ? 'extension' : 'extensions'}` : 'Rapid file renames';
 
+    const canaryEvent = alert.event_type ? String(alert.event_type) : 'tampered';
+    const canaryPath = alert.file_path || alert.folder || 'the watched folder';
     const narrative = isCanary
-      ? `An unknown process touched a hidden decoy file and rapidly modified ${alert.event_count} files in your folder. Disconnecting this computer stops the spread to shared drives while keeping your backups intact.`
+      ? `CRITICAL canary tripwire: a decoy file was ${canaryEvent} (${canaryPath}). No legitimate process should touch it. Disconnecting this computer stops the spread to shared drives while keeping your backups intact.`
       : `A large number of files in your folder (${alert.event_count} changes in ${alert.window_seconds}s) started changing very quickly, one after another. Disconnecting this computer prevents any spread while you review and restore a clean backup.`;
+    const severityBadge = String(alert.severity || '').toUpperCase() === 'CRITICAL'
+      ? '<span class="badge-pill pill-danger">CRITICAL</span>'
+      : '';
 
     const isDisconnecting = appState.busyAction === 'disconnect';
     const isDismissing = appState.busyAction === `dismiss:${alert.id}`;
@@ -1411,6 +1416,7 @@
             <div class="threat-title-block">
               <div class="threat-title-line">
                 <h2 class="threat-headline">Unusual file activity detected</h2>
+                ${severityBadge}
                 <span class="badge-pill pill-danger cg-num">${esc(formatAgo(alert.detected_at))}</span>
               </div>
               <p class="threat-subline">Detected by ${esc(detectorLabel)} • First noticed ${esc(formatClock(alert.detected_at))}</p>

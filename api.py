@@ -275,6 +275,17 @@ def alerts():
     # behavioral. setdefault keeps the key additive for old databases.
     for alert in alerts:
         alert.setdefault("source", "behavioral")
+        # Canary alerts default to CRITICAL; behavioral rows keep the
+        # existing warning-level shape.  The detail columns are additive and
+        # NULL for legacy/behavioral rows.
+        alert.setdefault(
+            "severity",
+            "CRITICAL" if alert.get("source") == "canary" else "warning",
+        )
+        alert.setdefault("event_type", None)
+        alert.setdefault("file_path", None)
+        alert.setdefault("before_hash", None)
+        alert.setdefault("after_hash", None)
         if alert.get("status") == "active":
             cap = max(20, min(100, int(alert.get("event_count") or 20)))
             alert["affected_files"] = _collect_recent_files(alert.get("folder", ""), limit=cap)

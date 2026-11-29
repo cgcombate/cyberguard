@@ -47,6 +47,12 @@ from typing import Dict, List, Optional, Tuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import BACKUP_DESTINATION, RESTORE_TARGET  # noqa: E402
 
+try:
+    from canary import is_canary_artifact
+except ImportError:  # keep restore.py runnable standalone without canaries
+    def is_canary_artifact(path):
+        return False
+
 
 def _console_ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
@@ -255,14 +261,21 @@ def restore_snapshot(
     failed = 0
     total_bytes = 0
 
-    # Determine file list: from index if available, else walk snapshot dir
+    # Determine file list: from index if available, else walk snapshot dir.
+    # Canary decoys are never user data: skip them defensively even if an
+    # older snapshot (created before backup exclusion) contains one.
     if index:
-        file_list = sorted(index.keys())
+        file_list = sorted(
+            rel for rel in index.keys()
+            if not is_canary_artifact(rel)
+        )
     else:
         file_list = []
         for root, _, files in os.walk(snapshot_dir):
             for name in files:
                 if name in {"index.csv", "hashes.csv", "failed_files.txt"}:
+                    continue
+                if is_canary_artifact(name):
                     continue
                 full = Path(root) / name
                 rel = full.relative_to(snapshot_dir)

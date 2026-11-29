@@ -54,6 +54,7 @@ except Exception as exc:  # pragma: no cover - depends on the host OS
 
 APP_NAME = "CyberGuard SME"
 ALERT_TITLE = "CyberGuard: possible ransomware activity"
+CANARY_ALERT_TITLE = "CyberGuard: canary decoy tripped (CRITICAL)"
 PROTECTION_OFF_TITLE = "CyberGuard: protection is off"
 PROTECTION_ON_TITLE = "CyberGuard: protection restored"
 
@@ -244,11 +245,20 @@ class Notifier:
             logger.exception("Toast failed (title=%r); continuing to poll.", title)
 
     def _notify_alert(self, alert):
-        title = ALERT_TITLE
-        body = (
-            f"{alert.get('event_count')} file changes in {alert.get('folder')}. "
-            "Open the dashboard to respond."
-        )
+        if str(alert.get("source", "")).lower() == "canary":
+            event_type = alert.get("event_type") or "tampered"
+            file_path = alert.get("file_path") or alert.get("folder")
+            title = CANARY_ALERT_TITLE
+            body = (
+                f"CRITICAL: canary decoy {event_type} at {file_path}. "
+                "Open the dashboard to respond."
+            )
+        else:
+            title = ALERT_TITLE
+            body = (
+                f"{alert.get('event_count')} file changes in "
+                f"{alert.get('folder')}. Open the dashboard to respond."
+            )
         self._send_toast(title, body, "alert")
 
     # -- polling ---------------------------------------------------------
