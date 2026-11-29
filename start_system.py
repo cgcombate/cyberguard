@@ -788,6 +788,18 @@ def main(argv=None):
                 start_kwargs = {}
                 if icon_path.is_file():
                     start_kwargs["icon"] = str(icon_path)
+
+                def _startup():
+                    # Wait for main window to load, then create toast_window
+                    # sequentially to avoid WebView2 environment race.
+                    try:
+                        if window is not None and hasattr(window, "events") and hasattr(window.events, "loaded"):
+                            window.events.loaded.wait(timeout=5.0) if hasattr(window.events.loaded, "wait") else None
+                    except Exception:
+                        pass
+                    time.sleep(1.0)
+
+                start_kwargs["func"] = _startup
                 webview.start(**start_kwargs)
             except Exception as exc:
                 print(f"\n[launcher] Dashboard window failed ({exc}); opening browser instead.")

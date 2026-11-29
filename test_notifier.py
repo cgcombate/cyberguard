@@ -80,7 +80,7 @@ def test_new_alert_notified_once_then_not_repeated(tmp_path):
     assert len(sender.calls) == 1
     title, body, url, kind = sender.calls[0]
     assert kind == "alert"
-    assert title == "CyberGuard: possible ransomware activity"
+    assert title == "Possible ransomware activity"
     assert body == (
         r"12 file changes in C:\watched. Click Open Dashboard to focus "
         "CyberGuard SME."

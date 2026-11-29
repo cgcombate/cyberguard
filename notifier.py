@@ -64,8 +64,8 @@ except Exception as exc:  # pragma: no cover - depends on the host OS
 APP_NAME = windows_integration.APP_NAME
 AUMID = windows_integration.AUMID
 FOCUS_URI = windows_integration.PROTOCOL_URI
-ALERT_TITLE = "CyberGuard: possible ransomware activity"
-CANARY_ALERT_TITLE = "CyberGuard: canary decoy tripped (CRITICAL)"
+ALERT_TITLE = "Possible ransomware activity"
+CANARY_ALERT_TITLE = "Canary decoy tripped (CRITICAL)"
 PROTECTION_OFF_TITLE = "CyberGuard: protection is off"
 PROTECTION_ON_TITLE = "CyberGuard: protection restored"
 
@@ -492,7 +492,7 @@ def main(argv=None):
                 sender(
                     CANARY_ALERT_TITLE,
                     "CRITICAL: canary decoy modified at "
-                    r"C:\watched\!00_cg_canary_credentials.txt. "
+                    r"C:\\watched\\!00_cg_canary_credentials.txt. "
                     "Click Open Dashboard to focus CyberGuard SME.",
                     dashboard_url,
                     "alert_canary",
