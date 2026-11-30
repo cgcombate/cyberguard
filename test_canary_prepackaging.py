@@ -1,0 +1,157 @@
+import os, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state_store, canary, windows_integration
+import file_monitor as fm
+from file_monitor import WatchedFolderHandler, ActivityLogger, SuspicionTracker
+
+
+def _db(tmp_path):
+    p = str(tmp_path / "cg.db")
+    state_store.init_db(p)
+    return p
+
+
+def test_default_on():
+    import start_system
+    assert start_system.CANARY_ENABLED is True
+
+
+def test_backup_lock_and_unlock(tmp_path):
+    db = _db(tmp_path)
+    assert state_store.get_backup_lock(db)["backup_locked"] is False
+    state_store.set_backup_lock(db, True, "canary_tripwire")
+    assert state_store.get_backup_lock(db)["backup_locked"] is True
+    state_store.set_backup_lock(db, False, "")
+    assert state_store.get_backup_lock(db)["backup_locked"] is False
+
+
+def test_rearm_clears_baselines(tmp_path):
+    watch = tmp_path / "watch"
+    watch.mkdir()
+    db = _db(tmp_path)
+    state_store.upsert_canary_baseline(db, str(watch / "old"), "a" * 64)
+    assert len(state_store.get_canary_baselines(db)) == 1
+    baselines = canary.rearm_canaries(watch, db_path=db)
+    assert baselines
+    assert len(state_store.get_canary_baselines(db)) == len(baselines)
+
+
+def test_focus_tab_parse():
+    assert windows_integration.parse_focus_tab(
+        ["--focus", "cyberguard://focus?tab=alerts"]) == "alerts"
+    assert windows_integration.parse_focus_tab(
+        ["--focus", "cyberguard://focus"]) is None
+    assert windows_integration.parse_focus_tab(
+        ["--focus", "cyberguard://focus?tab=bogus"]) is None
+
+
+def test_canary_settings_http_round_trip(tmp_path, monkeypatch):
+    import api
+    db = _db(tmp_path)
+    monkeypatch.setattr(api, "DB_PATH", db)
+    api.app.config.update(TESTING=True)
+    client = api.app.test_client()
+
+    res = client.post("/api/canary/settings",
+                      json={"auto_isolate_on_canary": True})
+    assert res.status_code == 200
+    assert res.get_json()["auto_isolate_on_canary"] is True
+    assert client.get("/api/canary/status").get_json()[
+        "auto_isolate_on_canary"] is True
+
+    res = client.post("/api/canary/settings",
+                      json={"auto_isolate_on_canary": False})
+    assert res.status_code == 200
+    assert res.get_json()["auto_isolate_on_canary"] is False
+    assert client.get("/api/canary/status").get_json()[
+        "auto_isolate_on_canary"] is False
+
+
+def test_canary_settings_rejects_double_encoded_body(tmp_path, monkeypatch):
+    # Regression guard for the snap-back bug: the UI must send an object
+    # (fetchJson stringifies it once), never a pre-stringified string.
+    import api
+    db = _db(tmp_path)
+    monkeypatch.setattr(api, "DB_PATH", db)
+    api.app.config.update(TESTING=True)
+    client = api.app.test_client()
+
+    import json
+    res = client.post(
+        "/api/canary/settings", data=json.dumps(
+            json.dumps({"auto_isolate_on_canary": True})),
+        content_type="application/json")
+    assert res.status_code == 400
+
+
+def test_canary_rearm_never_doubles_decoy_count(tmp_path, monkeypatch):
+    import api
+
+    watch = tmp_path / "watch"
+    watch.mkdir()
+    db = _db(tmp_path)
+    monkeypatch.setattr(api, "DB_PATH", db)
+    monkeypatch.setattr(api, "CONFIG_WATCHED_FOLDER", str(watch))
+    monkeypatch.setattr(fm, "state_store", state_store)
+    api.app.config.update(TESTING=True)
+    client = api.app.test_client()
+
+    logger = ActivityLogger(str(tmp_path / "activity.csv"))
+    handler = WatchedFolderHandler(
+        logger, SuspicionTracker(), folder=str(watch), db_path=str(db),
+        enable_canary=True, canary_debounce_seconds=0.0)
+    try:
+        resp = client.post("/api/canary/rearm")
+        assert resp.status_code == 200
+        first = resp.get_json()
+        assert first["decoy_count"] == 3, first
+
+        # Mixed-case / relative spellings must resolve to one canonical key.
+        mixed_key = handler._norm_path("!00_CG_Canary_Payroll.XLSX")
+        digest = canary.expected_sha256("!00_CG_Canary_Payroll.XLSX")
+        state_store.upsert_canary_baseline(db, mixed_key, digest)
+        assert state_store.get_canary_baseline(db, mixed_key)["sha256"] == digest
+        state_store.delete_canary_baseline(db, mixed_key)
+
+        # The monitor's re-arm nonce reload must not deploy again (which used
+        # to insert a second, differently-keyed set of baseline rows).
+        handler._canary_rearm_nonce = "1"
+        handler.reload_canary_baselines()
+        second = client.get("/api/canary/status").get_json()
+        assert second["decoy_count"] == first["decoy_count"], second
+        assert len(second["decoys"]) == first["decoy_count"]
+        assert len(set(second["decoys"])) == len(second["decoys"])
+
+        # Repeated re-arms must keep the count constant, never doubling.
+        client.post("/api/canary/rearm")
+        handler._canary_rearm_nonce = "2"
+        handler.reload_canary_baselines()
+        third = client.get("/api/canary/status").get_json()
+        assert third["decoy_count"] == first["decoy_count"], third
+        assert len(state_store.get_canary_baselines(db)) == first["decoy_count"]
+    finally:
+        logger.close()
+
+
+def test_global_cooldown_merges(tmp_path):
+    db = _db(tmp_path)
+    watch = tmp_path / "watch"
+    watch.mkdir()
+    logger = ActivityLogger(str(tmp_path / "activity.csv"))
+    tracker = SuspicionTracker(window_seconds=10, event_threshold=15,
+                               entropy_threshold=7.5, max_extensions=3)
+    handler = WatchedFolderHandler(
+        logger, tracker, folder=str(watch), db_path=db,
+        enable_canary=False, canary_global_cooldown=60.0)
+    p1 = watch / canary.CANARY_FILENAMES[0]
+    p2 = watch / canary.CANARY_FILENAMES[1]
+    handler._canary_tripwire("modified", str(p1))
+    first = state_store.get_alerts(db, limit=5)
+    assert len(first) == 1
+    handler._canary_tripwire("modified", str(p2))
+    second = state_store.get_alerts(db, limit=5)
+    assert len(second) == 1
+    import json
+    affected = json.loads(second[0]["affected_files"] or "[]")
+    assert len(affected) >= 2
+    logger.close()

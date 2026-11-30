@@ -295,6 +295,21 @@ def run_backup_cycle(
     Returns: (new_index, files_copied, total_bytes, duration_sec)
     """
     start = time.time()
+    # Canary protection: never create a snapshot while the backup lock is
+    # engaged, so encrypted files cannot poison clean recovery points.
+    if db_path:
+        try:
+            import state_store  # noqa: WPS433
+            lock = state_store.get_backup_lock(db_path)
+            if lock.get("backup_locked"):
+                print(
+                    f"  [{_console_ts()}] BACKUP LOCKED "
+                    f"({lock.get('backup_lock_reason') or 'locked'}): "
+                    "skipping snapshot to protect clean recovery points"
+                )
+                return prev_index, 0, 0, 0.0
+        except Exception as exc:
+            print(f"  [!] Could not read backup lock: {exc}")
     snapshot_name = _snapshot_name(dest_root)
     snapshot_dir = dest_root / snapshot_name
     snapshot_dir.mkdir(parents=True, exist_ok=True)

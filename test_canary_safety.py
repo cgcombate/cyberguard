@@ -311,7 +311,7 @@ def _run_launcher_main(monkeypatch, capsys, tmp_path, argv):
 def test_launcher_prints_no_canary_line_when_disabled(monkeypatch, capsys,
                                                      tmp_path):
     rc, out = _run_launcher_main(monkeypatch, capsys, tmp_path,
-                                 ["start_system.py"])
+                                 ["start_system.py", "--disable-canary"])
     assert rc == 1
     assert "Canary tripwire" not in out
 

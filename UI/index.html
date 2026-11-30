@@ -165,6 +165,23 @@
       <!-- View 4: Network -->
       <section class="view-panel" role="tabpanel" id="panel-network" aria-labelledby="tab-network" hidden>
         <div id="network-content"></div>
+        <article class="cg-card canary-card" id="canary-card" aria-live="polite">
+          <div class="canary-head">
+            <h2>Canary Tripwire</h2>
+            <span class="canary-pill" id="canary-pill">Disabled</span>
+          </div>
+          <p class="muted-text">Decoy files silently detect ransomware. <span id="canary-count">0</span> active decoy(s).</p>
+          <div class="canary-lock" id="canary-lock" hidden>Backups locked to protect clean snapshots</div>
+          <label class="canary-toggle">
+            <input type="checkbox" id="canary-auto-isolate">
+            Auto-isolate network on trip
+          </label>
+          <p class="muted-text small">When enabled, a canary trip disconnects network adapters.</p>
+          <span class="canary-save-status" id="canary-save-status" role="status" aria-live="polite" data-kind=""></span>
+          <button type="button" class="btn secondary" id="canary-rearm">Re-arm Decoys</button>
+          <span class="muted-text small" id="canary-feedback"></span>
+          <details class="canary-decoys"><summary>Protected decoys</summary><ul id="canary-decoy-list"></ul></details>
+        </article>
       </section>
 
       <!-- View 5: Activity -->

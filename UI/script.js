@@ -597,6 +597,20 @@
         }
       }
 
+      try {
+        const canaryData = await fetchJson('/api/canary/status', {}, signal);
+        appState.canary = canaryData;
+        renderCanaryCard();
+      } catch (e) { /* card stays as-is */ }
+
+      try {
+        const focusRes = await fetchJson('/api/focus-tab', {}, signal);
+        if (focusRes && focusRes.tab) {
+          setActiveTab(focusRes.tab);
+          await fetchJson('/api/focus-tab/consumed', { method: 'POST' }, signal);
+        }
+      } catch (e) { /* no pending tab */ }
+
       const partialFails = [alertsRes, snapsRes, cmdsRes].filter((r) => r.status === 'rejected');
       if (partialFails.length > 0) {
         appState.errorMsg = 'Some protection feeds took too long to respond. Retrying automatically.';
@@ -2415,6 +2429,109 @@
   /* ------------------------------------------------------------------------
      Tab Navigation
      ------------------------------------------------------------------------ */
+  function renderCanaryCard() {
+    const card = $('#canary-card');
+    if (!card) return;
+    const c = appState.canary || {};
+    const state = ['armed', 'tripped', 'disabled'].includes(c.state) ? c.state : 'disabled';
+    const pill = $('#canary-pill');
+    if (pill) {
+      pill.textContent = state.charAt(0).toUpperCase() + state.slice(1);
+      pill.dataset.state = state;
+    }
+    const count = $('#canary-count');
+    if (count) count.textContent = String(Number(c.decoy_count) || 0);
+    const lock = $('#canary-lock');
+    if (lock) lock.hidden = !c.backup_locked;
+    const toggle = $('#canary-auto-isolate');
+    if (toggle) toggle.checked = Boolean(c.auto_isolate_on_canary);
+    const list = $('#canary-decoy-list');
+    if (list) {
+      list.innerHTML = (c.decoys || []).map((p) => `<li>${esc(p)}</li>`).join('');
+    }
+  }
+
+  async function handleCanaryRearm() {
+    const btn = $('#canary-rearm');
+    const fb = $('#canary-feedback');
+    if (btn) { btn.disabled = true; btn.textContent = 'Re-arming…'; }
+    if (fb) fb.textContent = '';
+    try {
+      const data = await fetchJson('/api/canary/rearm', { method: 'POST' });
+      appState.canary = data;
+      renderCanaryCard();
+      if (fb) fb.textContent = 'Decoys re-armed; backups unlocked.';
+    } catch (e) {
+      if (fb) fb.textContent = 'Re-arm failed. Try again.';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Re-arm Decoys'; }
+    }
+  }
+
+  const CANARY_SAVE_STATUS_TIMEOUT_MS = 2000;
+  let canarySaveStatusTimer = null;
+
+  function setCanarySaveStatus(text, kind = '') {
+    const el = $('#canary-save-status');
+    if (!el) return;
+    if (canarySaveStatusTimer) { clearTimeout(canarySaveStatusTimer); canarySaveStatusTimer = null; }
+    el.textContent = text || '';
+    el.dataset.kind = kind || '';
+    if (el.textContent) {
+      canarySaveStatusTimer = setTimeout(() => {
+        el.textContent = '';
+        el.dataset.kind = '';
+        canarySaveStatusTimer = null;
+      }, CANARY_SAVE_STATUS_TIMEOUT_MS);
+    }
+  }
+
+  async function saveCanaryAutoIsolate(checked, input) {
+    if (input) input.disabled = true;
+    // Optimistic local state so a background poll cannot snap the box back
+    // before the POST completes.
+    appState.canary = { ...(appState.canary || {}), auto_isolate_on_canary: checked };
+    try {
+      const data = await fetchJson('/api/canary/settings', {
+        method: 'POST',
+        body: { auto_isolate_on_canary: checked },
+      });
+      appState.canary = data;
+      renderCanaryCard();
+      setCanarySaveStatus('Saved');
+    } catch (e) {
+      appState.canary = { ...(appState.canary || {}), auto_isolate_on_canary: !checked };
+      renderCanaryCard();
+      setCanarySaveStatus('Save failed', 'error');
+    } finally {
+      if (input) input.disabled = false;
+    }
+  }
+
+  function handleCanaryToggle(ev) {
+    const input = ev.target;
+    const checked = Boolean(input && input.checked);
+    if (!checked) {
+      // Toggling OFF saves immediately, no confirmation needed.
+      void saveCanaryAutoIsolate(false, input);
+      return;
+    }
+    // Turning auto-isolation ON requires an explicit confirmation first.
+    // Keep the checkbox off until the user confirms so a cancel cannot leave
+    // a half-saved preference behind.
+    if (input) input.checked = false;
+    openConfirmationModal({
+      variant: 'danger',
+      title: 'Enable automatic network isolation?',
+      bodyHtml: '<p>If a canary decoy file is tampered with, CyberGuard will automatically disconnect this computer from the network to stop a suspected ransomware spread.</p><p>Local files and existing backups stay intact.</p>',
+      confirmLabel: 'Yes, enable auto-isolate',
+      onConfirm: () => { if (input) input.checked = true; void saveCanaryAutoIsolate(true, input); },
+    });
+  }
+
+  $('#canary-rearm')?.addEventListener('click', handleCanaryRearm);
+  $('#canary-auto-isolate')?.addEventListener('change', handleCanaryToggle);
+
   function setActiveTab(tabName, { focusTab = false } = {}) {
     const normalized = TAB_ALIASES[tabName] || tabName;
     const target = TABS.includes(normalized) ? normalized : 'overview';

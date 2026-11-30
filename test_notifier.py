@@ -317,12 +317,12 @@ def test_critical_canary_toast_is_branded_and_focuses_window(monkeypatch):
     assert toast.kwargs["attribution_text"] == "Canary Tripwire"
     assert toast.kwargs["scenario"] == notifier.ToastScenario.Important
     assert toast.kwargs["duration"] == notifier.ToastDuration.Long
-    assert toast.kwargs["launch_action"] == "cyberguard://focus"
+    assert toast.kwargs["launch_action"] == "cyberguard://focus?tab=alerts"
     assert "http://127.0.0.1" not in toast.kwargs["launch_action"]
 
     open_button, dismiss_button = toast.kwargs["actions"]
     assert open_button.content == "Open Dashboard"
-    assert open_button.launch == "cyberguard://focus"
+    assert open_button.launch == "cyberguard://focus?tab=alerts"
     assert dismiss_button.content == "Dismiss"
     assert dismiss_button.action == notifier.ToastSystemButtonAction.Dismiss
 

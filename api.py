@@ -43,6 +43,7 @@ from config import (  # noqa: E402
     DATABASE_PATH as CONFIG_DATABASE_PATH,
     MONITOR_STALE_SECONDS,
     RESTORE_ROOT as CONFIG_RESTORE_ROOT,
+    WATCHED_FOLDER as CONFIG_WATCHED_FOLDER,
 )
 
 app = Flask(__name__)
@@ -296,6 +297,88 @@ def alerts():
 def snapshots():
     limit = _clamp_limit(request.args.get("limit"), 100)
     return jsonify({"snapshots": state_store.get_snapshots(DB_PATH, limit=limit)})
+
+def _canary_status_payload():
+    baselines = state_store.get_canary_baselines(DB_PATH)
+    import canary as canary_mod  # noqa: E402
+    decoys = list(dict.fromkeys(
+        canary_mod.canonical_path(row["path"])
+        for row in baselines
+        if row.get("path")
+    ))
+    lock = state_store.get_backup_lock(DB_PATH)
+    statuses = state_store.get_component_statuses(DB_PATH)
+    canary_row = next(
+        (c for c in statuses if c.get("component") == CANARY_COMPONENT), None)
+    state = "disabled"
+    if canary_row:
+        state = canary_row.get("state") or "disabled"
+    if state not in ("armed", "tripped", "disabled"):
+        state = "armed" if decoys else "disabled"
+    alerts = state_store.get_alerts(DB_PATH, limit=50)
+    last_trip = next(
+        (a.get("detected_at") for a in alerts
+         if a.get("source") == "canary"), None)
+    return {
+        "enabled": state != "disabled",
+        "armed": state == "armed",
+        "state": state,
+        "decoy_count": len(decoys),
+        "decoys": decoys,
+        "backup_locked": bool(lock.get("backup_locked")),
+        "backup_lock_reason": lock.get("backup_lock_reason") or "",
+        "auto_isolate_on_canary": state_store.get_auto_isolate_on_canary(DB_PATH),
+        "last_trip_at": last_trip,
+    }
+
+
+@app.get("/api/focus-tab")
+def get_focus_tab():
+    return jsonify({"tab": state_store.get_setting(
+        DB_PATH, "pending_focus_tab", "") or ""})
+
+
+@app.post("/api/focus-tab/consumed")
+def focus_tab_consumed():
+    state_store.set_setting(DB_PATH, "pending_focus_tab", "")
+    return jsonify({"ok": True})
+
+
+@app.get("/api/canary/status")
+def canary_status():
+    return jsonify(_canary_status_payload())
+
+
+@app.post("/api/canary/rearm")
+def canary_rearm():
+    import canary as canary_mod
+    try:
+        baselines = canary_mod.rearm_canaries(
+            CONFIG_WATCHED_FOLDER, db_path=DB_PATH, include_subfolders=True)
+    except Exception:
+        app.logger.exception("Canary re-arm failed")
+        return jsonify({"error": "Canary re-arm failed"}), 500
+    # Signal a running monitor to reload baselines, clear the lock, and
+    # restore the armed heartbeat.
+    state_store.set_setting(DB_PATH, "canary_rearm_nonce", str(time.time()))
+    state_store.set_backup_lock(DB_PATH, False, "")
+    state_store.heartbeat(DB_PATH, CANARY_COMPONENT, "armed")
+    return jsonify(_canary_status_payload())
+
+
+@app.post("/api/canary/settings")
+def canary_settings():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    if "auto_isolate_on_canary" not in data:
+        return jsonify({"error": "auto_isolate_on_canary is required"}), 400
+    value = data.get("auto_isolate_on_canary")
+    if not isinstance(value, bool):
+        return jsonify({"error": "auto_isolate_on_canary must be a boolean"}), 400
+    state_store.set_auto_isolate_on_canary(DB_PATH, value)
+    return jsonify(_canary_status_payload())
+
 
 @app.get("/api/protection")
 def get_protection():

@@ -44,6 +44,8 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+from canary import canonical_path
+
 DEFAULT_DB = "cyberguard.db"
 DEFAULT_BUSY_TIMEOUT_MS = 30000
 DEFAULT_LOCKED_RETRIES = 5
@@ -74,7 +76,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     event_type        TEXT,
     file_path         TEXT,
     before_hash       TEXT,
-    after_hash        TEXT
+    after_hash        TEXT,
+    affected_files    TEXT
 );
 CREATE TABLE IF NOT EXISTS canary_baselines (
     path           TEXT PRIMARY KEY,
@@ -178,6 +181,7 @@ def init_db(db_path: str = DEFAULT_DB) -> None:
                 "file_path": "TEXT",
                 "before_hash": "TEXT",
                 "after_hash": "TEXT",
+                "affected_files": "TEXT",
             }
             for column, ddl in alert_additions.items():
                 if column not in alert_columns:
@@ -303,8 +307,8 @@ def upsert_canary_baseline(db_path, path, sha256, deployed_at=None):
     """Record or refresh one canary path's SHA-256 baseline.
 
     Deployment is idempotent: re-arming an intact decoy refreshes the row
-    instead of inserting a duplicate.  ``path`` should already be normalized
-    by the caller (the monitor uses ``os.path.normcase(os.path.abspath(...))``).
+    instead of inserting a duplicate.  ``path`` is normalized through the
+    shared :func:`canary.canonical_path` helper before use.
     """
     deployed_at = deployed_at or _now()
     _execute(db_path, lambda conn: conn.execute(
@@ -313,7 +317,7 @@ def upsert_canary_baseline(db_path, path, sha256, deployed_at=None):
            ON CONFLICT(path) DO UPDATE SET
              sha256=excluded.sha256,
              deployed_at=excluded.deployed_at""",
-        (str(path), str(sha256), deployed_at),
+        (canonical_path(path), str(sha256), deployed_at),
     ))
 
 
@@ -321,7 +325,7 @@ def get_canary_baseline(db_path, path):
     """Return one canary baseline row as a dict, or None."""
     row = _execute(db_path, lambda conn: conn.execute(
         "SELECT path, sha256, deployed_at FROM canary_baselines WHERE path=?",
-        (str(path),),
+        (canonical_path(path),),
     ).fetchone())
     return dict(row) if row else None
 
@@ -337,7 +341,7 @@ def get_canary_baselines(db_path):
 def delete_canary_baseline(db_path, path):
     """Delete one canary baseline row. Returns the number of rows removed."""
     return _execute(db_path, lambda conn: conn.execute(
-        "DELETE FROM canary_baselines WHERE path=?", (str(path),)
+        "DELETE FROM canary_baselines WHERE path=?", (canonical_path(path),)
     ).rowcount)
 
 
@@ -346,6 +350,80 @@ def clear_canary_baselines(db_path):
     return _execute(db_path, lambda conn: conn.execute(
         "DELETE FROM canary_baselines"
     ).rowcount)
+
+
+def get_alert(db_path, alert_id):
+    """Return one alert row as a dict, or None."""
+    row = _execute(db_path, lambda conn: conn.execute(
+        "SELECT * FROM alerts WHERE id=?", (int(alert_id),)
+    ).fetchone())
+    return dict(row) if row else None
+
+
+def append_alert_affected_files(db_path, alert_id, paths):
+    """Merge *paths* into an alert's affected_files JSON list."""
+    import json as _json
+    row = get_alert(db_path, alert_id)
+    if row is None:
+        return 0
+    existing = []
+    try:
+        if row.get("affected_files"):
+            loaded = _json.loads(row["affected_files"])
+            if isinstance(loaded, list):
+                existing = [str(p) for p in loaded]
+    except (TypeError, ValueError):
+        existing = []
+    for path in paths:
+        text = str(path)
+        if text and text not in existing:
+            existing.append(text)
+    return _execute(db_path, lambda conn: conn.execute(
+        "UPDATE alerts SET affected_files=? WHERE id=?",
+        (_json.dumps(existing), int(alert_id)),
+    ).rowcount)
+
+
+# ---------------------------------------------------------------------------
+# Canary response state (backup lock + opt-in auto-isolation)
+# ---------------------------------------------------------------------------
+
+BACKUP_LOCKED_KEY = "backup_locked"
+BACKUP_LOCK_REASON_KEY = "backup_lock_reason"
+BACKUP_LOCKED_AT_KEY = "backup_locked_at"
+AUTO_ISOLATE_KEY = "auto_isolate_on_canary"
+
+
+def get_backup_lock(db_path):
+    """Return the persisted backup-lock state as a dict."""
+    locked = str(get_setting(db_path, BACKUP_LOCKED_KEY, "0")).strip().lower()
+    return {
+        "backup_locked": locked in {"1", "true", "yes", "on"},
+        "backup_lock_reason": get_setting(db_path, BACKUP_LOCK_REASON_KEY, "") or "",
+        "backup_locked_at": get_setting(db_path, BACKUP_LOCKED_AT_KEY, "") or "",
+    }
+
+
+def set_backup_lock(db_path, locked, reason=""):
+    """Persist the backup lock; returns the new state dict."""
+    set_setting(db_path, BACKUP_LOCKED_KEY, "1" if locked else "0")
+    set_setting(db_path, BACKUP_LOCK_REASON_KEY, reason if locked else "")
+    set_setting(db_path, BACKUP_LOCKED_AT_KEY, _now() if locked else "")
+    return get_backup_lock(db_path)
+
+
+def get_auto_isolate_on_canary(db_path):
+    """Return whether canary trips should enqueue a network disconnect."""
+    raw = str(get_setting(db_path, AUTO_ISOLATE_KEY, "0")).strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
+def set_auto_isolate_on_canary(db_path, enabled):
+    """Persist the opt-in auto-isolation flag (strict boolean)."""
+    if not isinstance(enabled, bool):
+        raise ValueError("auto_isolate_on_canary must be a boolean")
+    set_setting(db_path, AUTO_ISOLATE_KEY, "1" if enabled else "0")
+    return enabled
 
 
 # ---------------------------------------------------------------------------
