@@ -45,8 +45,45 @@ def get_data_dir() -> Path:
     return FINAL_DIR
 
 
+def _watched_folder_from_install_config() -> "Path | None":
+    """Read the install-time watched folder from install_config.json.
+
+    Expected format: ``{"watched_folder": "C:\\\\Path\\\\To\\\\Folder"}``.
+    Returns ``None`` when the file is missing, unreadable, malformed or empty
+    so callers can fall back to the default watched folder.
+    """
+    import json
+    import os
+
+    config_path = get_data_dir() / "install_config.json"
+    try:
+        with open(config_path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+        raw = payload.get("watched_folder") if isinstance(payload, dict) else None
+        if not isinstance(raw, str):
+            return None
+        candidate = raw.strip()
+        if not candidate:
+            return None
+        resolved = os.path.expandvars(os.path.expanduser(candidate))
+        return Path(resolved)
+    except Exception:
+        return None
+
+
 def get_watched_folder() -> Path:
-    """Folder the file monitor watches (frozen: per-user data subdir)."""
+    """Folder the file monitor watches.
+
+    Checks ``<data dir>/install_config.json`` first (written by the Windows
+    installer at install time); falls back to the default watched folder.
+    """
+    configured = _watched_folder_from_install_config()
+    if configured is not None:
+        try:
+            configured.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+        return configured
     if FROZEN:
         return get_data_dir() / "watched"
     from config import WATCHED_FOLDER

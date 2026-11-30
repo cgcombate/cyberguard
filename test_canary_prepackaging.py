@@ -1,7 +1,10 @@
+import json
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state_store, canary, windows_integration
 import file_monitor as fm
+import app_paths
+from app_paths import get_watched_folder
 from file_monitor import WatchedFolderHandler, ActivityLogger, SuspicionTracker
 
 
@@ -131,6 +134,33 @@ def test_canary_rearm_never_doubles_decoy_count(tmp_path, monkeypatch):
         assert len(state_store.get_canary_baselines(db)) == first["decoy_count"]
     finally:
         logger.close()
+
+
+def test_watched_folder_install_config_override(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
+    config_path = tmp_path / "install_config.json"
+    custom = tmp_path / "custom_watched"
+    config_path.write_text(
+        json.dumps({"watched_folder": str(custom)}), encoding="utf-8")
+    assert get_watched_folder() == custom
+
+
+def test_watched_folder_install_config_missing_falls_back(tmp_path, monkeypatch):
+    from pathlib import Path as _Path
+    import config as _config
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
+    assert get_watched_folder() == _Path(_config.WATCHED_FOLDER)
+
+
+def test_watched_folder_install_config_malformed_falls_back(tmp_path, monkeypatch):
+    from pathlib import Path as _Path
+    import config as _config
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
+    (tmp_path / "install_config.json").write_text("{not json", encoding="utf-8")
+    assert get_watched_folder() == _Path(_config.WATCHED_FOLDER)
 
 
 def test_global_cooldown_merges(tmp_path):
