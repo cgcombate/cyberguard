@@ -19,7 +19,10 @@ Press Ctrl+C to stop all components cleanly.
 """
 
 import argparse
+import importlib
+import io
 import math
+import multiprocessing
 import os
 import signal
 import socket
@@ -31,27 +34,71 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-# Import shared config (no hardcoded paths).
-from config import (
+from app_paths import (  # noqa: E402
+    FINAL_DIR,
+    get_backup_destination,
+    get_data_dir,
+    get_database_path,
+    get_resource_path,
+    get_restore_root,
+    get_watched_folder,
+)
+from config import (  # noqa: E402
     BASE_DIR,
-    WATCHED_FOLDER,
     BACKUP_DESTINATION,
     BACKUP_INTERVAL_MINUTES,
-    DATABASE_PATH,
-    RESTORE_ROOT,
-    API_PORT,
-    RESTORE_TARGET,
-    MONITOR_STALE_SECONDS,
     BACKUP_HEALTH_SLACK_SECONDS,
+    DATABASE_PATH,
+    ENTROPY_HIGH_THRESHOLD,
+    MONITOR_STALE_SECONDS,
+    RESTORE_ROOT,
+    RESTORE_TARGET,
     MAX_RESTARTS,
     RESTART_DELAY_SECONDS,
-    ENTROPY_HIGH_THRESHOLD,
+    API_PORT,
+    WATCHED_FOLDER,
 )
 
 import windows_integration
 
+try:
+    multiprocessing.freeze_support()
+except Exception:
+    pass
+
+
+def _install_frozen_streams():
+    """PyInstaller ``--windowed`` builds run with console=False, which leaves
+    ``sys.stdout`` / ``sys.stderr`` as ``None``.  Any ``print``/logging use then
+    raises ``AttributeError`` and silently kills API/workers.  Route diagnostics
+    to an append-only log file in the writable data dir instead.
+    """
+    if not getattr(sys, "frozen", False):
+        return False
+    if sys.stdout is not None and sys.stderr is not None:
+        return False
+    try:
+        log_dir = get_data_dir() / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_fh = open(log_dir / "cyberguard.log", "ab")
+        sys.stdout = io.TextIOWrapper(log_fh, encoding="utf-8", line_buffering=True)
+        sys.stderr = io.TextIOWrapper(log_fh, encoding="utf-8", line_buffering=True)
+        return True
+    except Exception:
+        return False
+
+
+_FROZEN_STREAMS_INSTALLED = _install_frozen_streams()
+
 PY = sys.executable
-FINAL = BASE_DIR  # alias for clarity in this launcher
+FINAL = FINAL_DIR  # bundled root when frozen, project root in dev
+# Frozen-aware writable/runtime path overrides (identical to config values
+# in development so dev workflows and the pytest suite are untouched).
+WATCHED_FOLDER = get_watched_folder()
+BACKUP_DESTINATION = get_backup_destination()
+DATABASE_PATH = get_database_path()
+RESTORE_ROOT = get_restore_root()
+RESTORE_TARGET = get_restore_root() / "restored"
 
 # Set in main() from --enable-canary / CG_ENABLE_CANARY; the monitor's args
 # lambda reads it when the component is started.
@@ -318,19 +365,57 @@ def baseline_check() -> tuple[bool, list[str]]:
 # Component lifecycle
 # ----------------------------------------------------------------------
 
+def _worker_module_name(script: str) -> str:
+    """Strip a ``.py`` suffix: ``api.py`` -> ``api``."""
+    return script[:-3] if script.endswith(".py") else script
+
+
+def run_worker(worker_script: str, worker_args: list) -> int:
+    """Dispatch an internal worker module in-process.
+
+    Frozen builds spawn ``CyberGuardSME.exe --run-worker <module> <args...>``
+    and the launcher executes the named worker's ``main()`` here, so supervised
+    components never re-enter the launcher loop.
+    """
+    module_name = _worker_module_name(worker_script)
+    module = importlib.import_module(module_name)
+    main = getattr(module, "main", None)
+    if main is None:
+        print(f"[launcher] Worker module {module_name} has no main().")
+        return 1
+    previous_argv = list(sys.argv)
+    # argv[0] is the program name; worker args must start at argv[1] so the
+    # worker's argparse sees exactly the forwarded options.
+    sys.argv = [sys.argv[0] if sys.argv else module_name] + list(worker_args)
+    try:
+        result = main()
+    finally:
+        sys.argv = previous_argv
+    return int(result) if isinstance(result, int) else 0
+
+
 def start_component(comp: dict) -> bool:
     """Start one component. Returns True if launched."""
     name = comp["name"]
-    script = FINAL / comp["script"]
-    cmd = [PY, str(script)] + comp["args"]()
+    if getattr(sys, "frozen", False):
+        # Frozen build: same executable, internal worker dispatch flag.
+        cmd = [sys.executable, "--run-worker", comp["script"]] + comp["args"]()
+    else:
+        script = FINAL / comp["script"]
+        cmd = [PY, str(script)] + comp["args"]()
 
-    log_path = BASE_DIR / f"{name}.log"
+    log_path = get_data_dir() / f"{name}.log"
     log_fh = open(log_path, "ab")
     log_files[name] = log_fh
 
     try:
         p = subprocess.Popen(
-            cmd, cwd=BASE_DIR, stdout=log_fh, stderr=log_fh,
+            cmd, cwd=str(FINAL_DIR),
+            stdin=subprocess.DEVNULL,
+            stdout=log_fh, stderr=log_fh,
+            creationflags=(
+                subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            ),
         )
     except Exception as exc:
         print(f"\n[launcher] FAILED to start {name}: {exc}")
@@ -482,6 +567,13 @@ def main(argv=None):
 
     argv = list(sys.argv[1:] if argv is None else argv)
 
+    # Frozen-build internal worker dispatch: CyberGuardSME.exe --run-worker
+    # <module> <args...> runs the named worker in-process before any
+    # launcher/GUI logic.
+    if "--run-worker" in argv:
+        idx = argv.index("--run-worker")
+        return run_worker(argv[idx + 1], argv[idx + 2:])
+
     # Fast path for the cyberguard:// protocol handler: focus the existing
     # window (or open the browser fallback) and exit before any service,
     # port check, or stop-flag handling runs.
@@ -580,9 +672,13 @@ def main(argv=None):
 
     if args.demo:
         print("[launcher] Demo mode: seeding demo data...")
-        seed_cmd = [PY, str(FINAL / "seed_demo_data.py"),
-                    "--seed", "42", "--folder", str(WATCHED_FOLDER)]
-        seed = subprocess.run(seed_cmd, cwd=BASE_DIR, capture_output=True, text=True)
+        if getattr(sys, "frozen", False):
+            seed_cmd = [sys.executable, "--run-worker", "seed_demo_data.py",
+                        "--seed", "42", "--folder", str(WATCHED_FOLDER)]
+        else:
+            seed_cmd = [PY, str(FINAL / "seed_demo_data.py"),
+                        "--seed", "42", "--folder", str(WATCHED_FOLDER)]
+        seed = subprocess.run(seed_cmd, cwd=str(FINAL_DIR), capture_output=True, text=True, stdin=subprocess.DEVNULL)
         print(seed.stdout)
         if seed.stderr:
             print("STDERR:", seed.stderr)
@@ -655,7 +751,7 @@ def main(argv=None):
             pass
 
     dashboard_url = f"http://127.0.0.1:{API_PORT}/"
-    icon_path = BASE_DIR / "assets" / "cyberguard.ico"
+    icon_path = get_resource_path("assets") / "cyberguard.ico"
     window = None
     webview = None
     if not args.browser:
@@ -721,7 +817,9 @@ def main(argv=None):
         except Exception as exc:
             print(f"[launcher] Could not open browser: {exc}")
 
-    stop_flag = Path(os.environ.get("CG_STOP_FLAG", str(BASE_DIR / "stop.flag")))
+    stop_flag = Path(
+        os.environ.get("CG_STOP_FLAG", str(get_data_dir() / "stop.flag"))
+    )
 
     def destroy_window():
         if window is not None:
@@ -824,6 +922,11 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Internal worker dispatch for frozen builds: CyberGuardSME.exe
+    # --run-worker <module> <args...> -> runs the worker in-process.
+    if "--run-worker" in sys.argv[1:]:
+        idx = sys.argv[1:].index("--run-worker")
+        sys.exit(run_worker(sys.argv[1:][idx + 1], sys.argv[1:][idx + 2:]))
     # Handle the protocol fast-path before importing/starting anything else.
     if "--focus" in sys.argv[1:]:
         sys.exit(windows_integration.handle_focus_request(sys.argv[1:]))

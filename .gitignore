@@ -31,3 +31,6 @@ rename_test/
 results/manual_not_evidence/
 
 !results/monitor_logs/*.log
+
+build/
+dist/

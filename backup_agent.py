@@ -49,7 +49,14 @@ state_store = None
 
 # Import shared config for default paths.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from config import WATCHED_FOLDER, BACKUP_DESTINATION, DATABASE_PATH  # noqa: E402
+from app_paths import (  # noqa: E402
+    get_backup_destination,
+    get_database_path,
+    get_watched_folder,
+)
+WATCHED_FOLDER = get_watched_folder()
+BACKUP_DESTINATION = get_backup_destination()
+DATABASE_PATH = get_database_path()
 from canary import is_canary_artifact  # noqa: E402
 
 
@@ -427,7 +434,7 @@ def run_backup_cycle(
     return new_index, files_copied, total_bytes, duration
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - scheduled incremental backup agent"
     )
@@ -445,7 +452,7 @@ def main():
                         help=f"SQLite state store path (default: {DATABASE_PATH})")
     parser.add_argument("--sha256", action="store_true", default=False,
                         help="Write a SHA-256 hash manifest (hashes.csv) into each snapshot")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     sha256_enabled = (
         args.sha256

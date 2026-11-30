@@ -36,9 +36,19 @@ import restore      # noqa: E402
 
 # Import shared config for default paths and containment settings.
 import config  # noqa: E402
-from config import WATCHED_FOLDER, BACKUP_DESTINATION, DATABASE_PATH, RESTORE_TARGET  # noqa: E402
-
-ADAPTERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adapters.json")
+from app_paths import (  # noqa: E402
+    get_backup_destination,
+    get_database_path,
+    get_resource_path,
+    get_restore_root,
+    get_watched_folder,
+)
+from config import BACKUP_DESTINATION, DATABASE_PATH, RESTORE_TARGET, WATCHED_FOLDER  # noqa: E402
+WATCHED_FOLDER = get_watched_folder()
+BACKUP_DESTINATION = get_backup_destination()
+DATABASE_PATH = get_database_path()
+RESTORE_TARGET = get_restore_root() / "restored"
+ADAPTERS_FILE = str(get_resource_path("adapters.json"))
 
 
 def _default_failsafe_seconds() -> int:
@@ -533,7 +543,7 @@ def _process_failsafe_reconnects(db_path: str, deadlines: dict,
              f"for '{iface}': {message}")
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - command worker (polls the commands table)"
     )
@@ -559,7 +569,7 @@ def main() -> int:
                              "the worker automatically reconnects the interface "
                              "(0 disables). Default: CYBERGUARD_FAILSAFE_SECONDS "
                              "env var or config.CONTAINMENT_FAILSAFE_SECONDS.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.failsafe_seconds < 0:
         parser.error("--failsafe-seconds must be >= 0")

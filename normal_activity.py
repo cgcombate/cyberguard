@@ -43,7 +43,14 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from app_paths import (  # noqa: E402
+    get_data_dir,
+    get_watched_folder,
+)
 from config import BASE_DIR, WATCHED_FOLDER  # noqa: E402
+
+WATCHED_FOLDER = get_watched_folder()
+BASE_DIR = get_data_dir()
 
 try:
     from canary import is_canary_artifact
@@ -231,7 +238,7 @@ BENIGN_ACTIONS = [action_bulk_copy, action_zip_folder, action_bulk_rename]
 # Main
 # ---------------------------------------------------------------------------
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Simulate ordinary store work in the watched demo folder."
     )
@@ -247,7 +254,7 @@ def main():
                         help="Maximum seconds between seconds between actions (default: 12)")
     parser.add_argument("--benign-heavy", action="store_true", default=False,
                         help="Include legitimate bursts (bulk copy, zip, rename) for false-positive testing")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     rng = random.Random(args.seed)
     folder = _safe_folder(args.folder)

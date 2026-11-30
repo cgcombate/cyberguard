@@ -1,0 +1,2 @@
+# Build-time dependencies for the standalone Windows deployment.
+pyinstaller>=6.0

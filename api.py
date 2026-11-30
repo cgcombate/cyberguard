@@ -33,6 +33,14 @@ from urllib.parse import urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import state_store  # noqa: E402
+from app_paths import (  # noqa: E402
+    FINAL_DIR,
+    get_backup_destination,
+    get_database_path,
+    get_resource_path,
+    get_restore_root,
+    get_watched_folder,
+)
 
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 
@@ -40,16 +48,13 @@ from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 # consistent with config.py (not hardcoded in the API).
 from config import (  # noqa: E402
     BACKUP_INTERVAL_MINUTES as CONFIG_BACKUP_INTERVAL,
-    DATABASE_PATH as CONFIG_DATABASE_PATH,
     MONITOR_STALE_SECONDS,
-    RESTORE_ROOT as CONFIG_RESTORE_ROOT,
-    WATCHED_FOLDER as CONFIG_WATCHED_FOLDER,
 )
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
-DB_PATH = CONFIG_DATABASE_PATH
+DB_PATH = get_database_path()
 HOST = "127.0.0.1"
 PORT = 5000
 
@@ -61,6 +66,16 @@ BACKUP_INTERVAL_MINUTES = CONFIG_BACKUP_INTERVAL
 # name. It is surfaced as the top-level "canary_armed" flag and deliberately
 # kept OUT of the public "components" list.
 CANARY_COMPONENT = "canary_tripwire"
+
+# Frozen-aware runtime paths (identical to config values in development).
+WATCHED_FOLDER = get_watched_folder()
+BACKUP_DESTINATION = get_backup_destination()
+RESTORE_ROOT = get_restore_root()
+# Back-compat aliases (tests patch the CONFIG_* names).
+CONFIG_WATCHED_FOLDER = WATCHED_FOLDER
+CONFIG_DATABASE_PATH = DB_PATH
+CONFIG_BACKUP_INTERVAL = BACKUP_INTERVAL_MINUTES
+CONFIG_RESTORE_ROOT = RESTORE_ROOT
 
 
 def _heartbeat_is_fresh(last_seen) -> bool:
@@ -79,9 +94,9 @@ def _heartbeat_is_fresh(last_seen) -> bool:
 # The dashboard (UI/) is served by this same Flask app on the same origin,
 # so the UI and the JSON API share one origin and no CORS is required.
 # (No CORS "allow all" anywhere.)
-UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "UI")
+UI_DIR = str(get_resource_path("UI"))
 
-ADAPTERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adapters.json")
+ADAPTERS_FILE = str(get_resource_path("adapters.json"))
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SAFE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
@@ -497,7 +512,7 @@ def _heartbeat_loop(db_path: str, interval: float = 5.0):
         time.sleep(interval)
 
 
-def main():
+def main(argv=None):
     global DB_PATH, HOST, PORT
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - thin JSON read/command API"
@@ -508,7 +523,7 @@ def main():
                         help="Host to bind")
     parser.add_argument("--port", type=int, default=5000,
                         help="Port to listen on")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     DB_PATH = args.db
     HOST = args.host

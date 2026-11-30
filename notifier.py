@@ -30,6 +30,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import config
+
+from app_paths import get_data_dir, get_database_path  # noqa: E402
+
+BASE_DIR = get_data_dir()
+DATABASE_PATH = get_database_path()
+MONITOR_STALE_SECONDS = config.MONITOR_STALE_SECONDS
 import state_store
 import windows_integration
 
@@ -103,7 +109,7 @@ def configure_logging(log_path=None) -> logging.Logger:
     console.setFormatter(formatter)
     logger.addHandler(console)
 
-    path = Path(log_path) if log_path else (config.BASE_DIR / "notifier.log")
+    path = Path(log_path) if log_path else (BASE_DIR / "notifier.log")
     try:
         file_handler = logging.FileHandler(path, encoding="utf-8")
         file_handler.setFormatter(formatter)
@@ -276,7 +282,7 @@ class Notifier:
         log_path=None,
     ):
         configure_logging(log_path)
-        self.db_path = str(db_path if db_path is not None else config.DATABASE_PATH)
+        self.db_path = str(db_path if db_path is not None else DATABASE_PATH)
         self.poll_interval = float(poll_interval)
         self.toast_sender = toast_sender or build_windows_toast_sender()
         self.now_fn = now_fn or (lambda: datetime.now(timezone.utc))
@@ -371,7 +377,7 @@ class Notifier:
                            raw_last_seen)
             return
 
-        stale = age > config.MONITOR_STALE_SECONDS
+        stale = age > MONITOR_STALE_SECONDS
         if self.monitor_stale is None:
             self.monitor_stale = stale
             if stale:
@@ -458,7 +464,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--db",
-        default=str(config.DATABASE_PATH),
+        default=str(DATABASE_PATH),
         help="SQLite state store path (default: config.DATABASE_PATH)",
     )
     parser.add_argument(

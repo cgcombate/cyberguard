@@ -39,7 +39,13 @@ state_store = None
 
 # Import shared config for default paths.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from config import WATCHED_FOLDER, DATABASE_PATH  # noqa: E402
+from app_paths import (  # noqa: E402
+    get_database_path,
+    get_watched_folder,
+)
+from config import DATABASE_PATH  # noqa: E402
+WATCHED_FOLDER = get_watched_folder()
+DATABASE_PATH = get_database_path()
 from canary import (  # noqa: E402
     canonical_path,
     deploy_canaries_with_baselines,
@@ -775,7 +781,7 @@ def write_canary_heartbeat(db_path, handler) -> None:
         pass
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - file activity monitor prototype"
     )
@@ -828,7 +834,7 @@ def main():
                         help="Global canary incident cooldown in seconds "
                              "(default: 15.0; 0 disables). Also overridable "
                              "with CG_CANARY_GLOBAL_COOLDOWN_SECONDS.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     enable_canary = (
         args.enable_canary
         or os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
