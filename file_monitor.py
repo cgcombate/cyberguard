@@ -41,6 +41,7 @@ state_store = None
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import WATCHED_FOLDER, DATABASE_PATH  # noqa: E402
 from canary import (  # noqa: E402
+    canonical_path,
     deploy_canaries_with_baselines,
     is_canary_file,
     sha256_file,
@@ -369,7 +370,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
                  alert_cooldown: float = 0.0,
                  alert_writer: _AlertWriter = None,
                  enable_canary: bool = False,
-                 canary_debounce_seconds: float = 2.0):
+                 canary_debounce_seconds: float = 2.0,
+                 canary_global_cooldown: float = 15.0):
         self.logger = logger
         self.tracker = tracker
         self.folder = os.path.abspath(folder) if folder else ""
@@ -379,6 +381,9 @@ class WatchedFolderHandler(FileSystemEventHandler):
         self.alert_writer = alert_writer
         self.enable_canary = enable_canary
         self.canary_debounce_seconds = float(canary_debounce_seconds)
+        self.canary_global_cooldown = float(canary_global_cooldown)
+        self._canary_incident_alert_id = None
+        self._canary_cooldown_until = 0.0
         self._paused = threading.Event()
         # normalized canary path -> time.monotonic() of the last alert for it.
         # Per-path so two different canaries can each alert inside the window.
@@ -394,7 +399,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
 
     @staticmethod
     def _norm_path(path: str) -> str:
-        return os.path.normcase(os.path.abspath(path))
+        """Canonical, case/absolute-separator-insensitive path key."""
+        return canonical_path(path)
 
     def _deploy_canaries(self):
         """Arm decoy files and record their SHA-256 baselines.
@@ -422,6 +428,36 @@ class WatchedFolderHandler(FileSystemEventHandler):
         if baselines:
             print(f"Canary tripwire: {len(baselines)} decoy file(s) armed under "
                   f"{self.folder}")
+
+    def reload_canary_baselines(self):
+        """Reload in-memory baselines after an external re-arm.
+
+        The re-arm API is the single writer of fresh canary baselines; when a
+        shared state store is configured we just re-read it instead of
+        re-deploying (which would create redundant files/DB rows).
+        """
+        self._canary_baseline.clear()
+        self._canary_last_alert.clear()
+        self._canary_incident_alert_id = None
+        self._canary_cooldown_until = 0.0
+        if not (self.enable_canary and self.folder):
+            return
+        rows = []
+        if self.db_path and state_store is not None:
+            try:
+                rows = state_store.get_canary_baselines(self.db_path)
+            except Exception:
+                rows = []
+        if rows:
+            for row in rows:
+                key = canonical_path(row.get("path") or "")
+                if key and row.get("sha256"):
+                    self._canary_baseline[key] = row["sha256"]
+            print(f"Canary baselines reloaded: {len(self._canary_baseline)} "
+                  f"decoy file(s)")
+            return
+        # No shared store rows yet: fall back to a local (idempotent) deploy.
+        self._deploy_canaries()
 
     def _canary_hash(self, path: str):
         """Return the current SHA-256 of *path*, or None if unreadable."""
@@ -478,10 +514,30 @@ class WatchedFolderHandler(FileSystemEventHandler):
         event (``after_hash`` is None for a deletion).
         """
         paths = debounce_paths if debounce_paths is not None else [path]
+        store = state_store
+        if self.db_path and store is None:
+            try:
+                import state_store as store
+            except Exception:
+                store = None
         if self._canary_debounced(paths):
             return
+        now = time.monotonic()
+        # Global incident cooldown: additional distinct decoys inside the
+        # window extend the active incident instead of raising duplicates.
+        if (self._canary_incident_alert_id is not None
+                and now < self._canary_cooldown_until):
+            if self.db_path and store is not None:
+                try:
+                    store.append_alert_affected_files(
+                        self.db_path, self._canary_incident_alert_id, paths)
+                except Exception:
+                    pass
+            print(f"[{_console_ts()}] [CANARY] {event_type.upper()} {path} "
+                  f"(merged into incident {self._canary_incident_alert_id})")
+            return
         print(f"[{_console_ts()}] [CANARY] {event_type.upper()} {path}")
-        self._maybe_alert({
+        alert = {
             "event_count": 1,
             "window_seconds": 0,
             "distinct_extensions": 1,
@@ -492,7 +548,36 @@ class WatchedFolderHandler(FileSystemEventHandler):
             "file_path": path,
             "before_hash": before_hash,
             "after_hash": after_hash,
-        }, force=True)
+        }
+        alert_id = None
+        if self.db_path and store is not None:
+            try:
+                alert_id, _ = store.insert_alert(
+                    self.db_path, self.folder, 1, 0, 1, 0.0,
+                    source="canary", severity="CRITICAL",
+                    event_type=event_type, file_path=path,
+                    before_hash=before_hash, after_hash=after_hash)
+                store.append_alert_affected_files(
+                    self.db_path, alert_id, paths)
+            except Exception:
+                alert_id = None
+        # Print/notify but do not double-write when we inserted synchronously.
+        if alert_id is None:
+            self._maybe_alert(alert, force=True)
+        if alert_id is not None:
+            self._canary_incident_alert_id = alert_id
+            self._canary_cooldown_until = now + self.canary_global_cooldown
+            try:
+                state_store.set_backup_lock(
+                    self.db_path, True, "canary_tripwire")
+                state_store.heartbeat(
+                    self.db_path, CANARY_COMPONENT, "tripped")
+                if state_store.get_auto_isolate_on_canary(self.db_path):
+                    state_store.insert_command(
+                        self.db_path, "disconnect_computer",
+                        {"reason": "canary_tripwire"})
+            except Exception:
+                pass
 
     def set_paused(self, paused):
         if paused:
@@ -617,7 +702,7 @@ class WatchedFolderHandler(FileSystemEventHandler):
         self._maybe_alert(self.tracker.record(
             ext, entropy, event_kind=event_type, path=path))
 
-    def _maybe_alert(self, alert, force: bool = False):
+    def _maybe_alert(self, alert, force: bool = False, persist: bool = True):
         if not alert:
             return
         now = time.time()
@@ -641,7 +726,7 @@ class WatchedFolderHandler(FileSystemEventHandler):
               f"distinct file type(s)")
         print(f"  average write entropy: {alert['avg_entropy']}")
         print("=" * 60 + "\n")
-        if self.db_path and self.alert_writer is not None:
+        if persist and self.db_path and self.alert_writer is not None:
             # Non-blocking: enqueue; a background thread writes to SQLite.
             source = ("canary" if alert.get("reason") == "canary_tripwire"
                       else "behavioral")
@@ -738,6 +823,11 @@ def main():
                         help="Per-canary alert debounce window in seconds "
                              "(default: 2.0; 0 disables). Also overridable "
                              "with CG_CANARY_DEBOUNCE_SECONDS.")
+    parser.add_argument("--canary-global-cooldown-seconds", type=float,
+                        default=None,
+                        help="Global canary incident cooldown in seconds "
+                             "(default: 15.0; 0 disables). Also overridable "
+                             "with CG_CANARY_GLOBAL_COOLDOWN_SECONDS.")
     args = parser.parse_args()
     enable_canary = (
         args.enable_canary
@@ -752,13 +842,22 @@ def main():
         )
     except ValueError as exc:
         parser.error(str(exc))
+    canary_global_cooldown = args.canary_global_cooldown_seconds
+    if canary_global_cooldown is None:
+        raw_cd = os.environ.get("CG_CANARY_GLOBAL_COOLDOWN_SECONDS")
+        try:
+            canary_global_cooldown = float(raw_cd) if raw_cd is not None else 15.0
+        except (TypeError, ValueError):
+            canary_global_cooldown = 15.0
+    if canary_global_cooldown < 0:
+        parser.error("--canary-global-cooldown-seconds must be >= 0")
+
     evidence_mode = args.evidence_mode or os.environ.get(
         "CG_EVIDENCE_MODE", "all"
     )
     grace_seconds = 2.0 if args.grace_seconds is None else args.grace_seconds
 
-    if not os.path.isdir(args.folder):
-        raise SystemExit(f"Folder not found: {args.folder}")
+    os.makedirs(args.folder, exist_ok=True)
 
     # Optional state store. Imported here (not at module top) so that
     # running without --db behaves exactly as before.  Declared global so
@@ -792,6 +891,7 @@ def main():
         alert_writer=alert_writer,
         enable_canary=enable_canary,
         canary_debounce_seconds=canary_debounce_seconds,
+        canary_global_cooldown=canary_global_cooldown,
     )
 
     observer = Observer()
@@ -833,6 +933,11 @@ def main():
                     state_store.heartbeat(args.db, "file_monitor", "monitoring")
                     write_canary_heartbeat(args.db, handler)
                     last_heartbeat = now_ts
+                nonce = state_store.get_setting(
+                    args.db, "canary_rearm_nonce", "") or ""
+                if nonce and nonce != getattr(handler, "_canary_rearm_nonce", ""):
+                    handler._canary_rearm_nonce = nonce
+                    handler.reload_canary_baselines()
     except KeyboardInterrupt:
         print("\nStopping monitor...")
     finally:

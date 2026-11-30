@@ -922,6 +922,23 @@ def clear_window_handle(db_path) -> None:
         pass
 
 
+def parse_focus_tab(argv=None):
+    """Return a requested dashboard tab from a ``cyberguard://focus?tab=...``."""
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for item in argv:
+        if not isinstance(item, str) or not item.startswith("cyberguard://"):
+            continue
+        try:
+            from urllib.parse import urlsplit, parse_qs
+            query = parse_qs(urlsplit(item).query)
+            tab = (query.get("tab") or [""])[0].strip().lower()
+        except Exception:
+            return None
+        if tab in ("alerts", "overview", "backups", "network", "activity", "settings"):
+            return tab
+    return None
+
+
 def handle_focus_request(argv=None) -> int:
     """Entry point for ``--focus``: never starts services, never raises.
 
@@ -930,6 +947,14 @@ def handle_focus_request(argv=None) -> int:
     handler must not open a second time for the same request.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
+    tab = parse_focus_tab(argv)
+    if tab:
+        try:
+            import state_store
+            from config import DATABASE_PATH
+            state_store.set_setting(DATABASE_PATH, "pending_focus_tab", tab)
+        except Exception:
+            pass
     force_browser = "--browser" in argv or "--no-window" in argv
     target = dashboard_url()
 

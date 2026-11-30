@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import zipfile
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple, Union
@@ -58,6 +59,18 @@ _CREDENTIALS_TEXT = (
     "password: CANARY-DO-NOT-USE-7f3a9c\n"
     "recovery: backup-keys@example.invalid\n"
 )
+
+
+def canonical_path(path: PathLike) -> str:
+    """Return the single canonical key used for every canary path.
+
+    Windows comparisons must ignore drive-letter case, separator style and
+    relative-vs-absolute spelling, otherwise the same decoy can be recorded
+    twice (18 files becoming 36 baseline rows).  ``normcase`` lowercases and
+    converts ``/`` to ``\\`` on Windows and is a no-op on POSIX; ``abspath``
+    resolves relative inputs against the process working directory.
+    """
+    return os.path.normcase(os.path.abspath(str(path)))
 
 
 def is_canary_file(path: PathLike) -> bool:
@@ -258,6 +271,54 @@ def deploy_canaries(watch_root: PathLike,
     return deployed
 
 
+def _cleanup_tripped_decoys(root: Path, include_subfolders: bool = True) -> None:
+    """Remove renamed/encrypted canary artifacts so re-arm starts clean."""
+    directories = [root]
+    if include_subfolders:
+        directories.extend(_immediate_subfolders(root))
+    for directory in directories:
+        try:
+            children = list(directory.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if not child.is_file():
+                continue
+            name = child.name.lower()
+            canonical = name in _CANARY_NAMES_LOWER
+            if canonical:
+                continue
+            if _CANARY_MARKER in name:
+                try:
+                    child.unlink()
+                except OSError:
+                    pass
+
+
+def rearm_canaries(watch_root: PathLike, db_path=None,
+                   include_subfolders: bool = True) -> Dict[str, str]:
+    """Prune old baselines/artifacts and deploy a fresh set of decoys."""
+    root = Path(watch_root)
+    root.mkdir(parents=True, exist_ok=True)
+    if db_path is not None:
+        try:
+            import state_store  # noqa: WPS433
+            state_store.clear_canary_baselines(db_path)
+        except Exception:
+            pass
+    _cleanup_tripped_decoys(root, include_subfolders=include_subfolders)
+    baselines = deploy_canaries_with_baselines(
+        root, include_subfolders=include_subfolders)
+    if db_path is not None:
+        try:
+            import state_store  # noqa: WPS433
+            for path, digest in baselines.items():
+                state_store.upsert_canary_baseline(db_path, path, digest)
+        except Exception:
+            pass
+    return baselines
+
+
 def deploy_canaries_with_baselines(
         watch_root: PathLike,
         include_subfolders: bool = True) -> Dict[str, str]:
@@ -271,7 +332,7 @@ def deploy_canaries_with_baselines(
     baselines: Dict[str, str] = {}
     for path in deployed:
         try:
-            baselines[str(path)] = sha256_file(path)
+            baselines[canonical_path(path)] = sha256_file(path)
         except OSError:
             continue
     return baselines

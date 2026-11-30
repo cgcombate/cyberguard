@@ -55,7 +55,7 @@ FINAL = BASE_DIR  # alias for clarity in this launcher
 
 # Set in main() from --enable-canary / CG_ENABLE_CANARY; the monitor's args
 # lambda reads it when the component is started.
-CANARY_ENABLED = False
+CANARY_ENABLED = True
 
 # Component definitions: (name, script, args_builder, auto_start)
 COMPONENTS = [
@@ -498,7 +498,11 @@ def main(argv=None):
     parser.add_argument(
         "--enable-canary", action="store_true", default=False,
         help="Arm canary decoy files in the watched folder and alert "
-             "immediately on tampering (also CG_ENABLE_CANARY=1)"
+             "immediately on tampering (default on; also CG_ENABLE_CANARY=1)"
+    )
+    parser.add_argument(
+        "--disable-canary", action="store_true", default=False,
+        help="Disable the canary tripwire (also CG_ENABLE_CANARY=0)"
     )
     parser.add_argument(
         "--browser", "--no-window", dest="browser", action="store_true", default=False,
@@ -510,11 +514,9 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    CANARY_ENABLED = (
-        args.enable_canary
-        or os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
-        in {"1", "true", "yes", "on"}
-    )
+    _canary_env = os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
+    _canary_off = _canary_env in {"0", "false", "no", "off"}
+    CANARY_ENABLED = (not args.disable_canary) and (not _canary_off)
 
     print("=" * 60)
     print("CyberGuard SME - System Launcher")

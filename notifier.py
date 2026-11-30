@@ -64,6 +64,7 @@ except Exception as exc:  # pragma: no cover - depends on the host OS
 APP_NAME = windows_integration.APP_NAME
 AUMID = windows_integration.AUMID
 FOCUS_URI = windows_integration.PROTOCOL_URI
+ALERTS_FOCUS_URI = f"{FOCUS_URI}?tab=alerts"
 ALERT_TITLE = "Possible ransomware activity"
 CANARY_ALERT_TITLE = "Canary decoy tripped (CRITICAL)"
 PROTECTION_OFF_TITLE = "CyberGuard: protection is off"
@@ -150,14 +151,14 @@ def attach_icon(toast, kind, assets_dir=None) -> bool:
         return False
 
 
-def _toast_actions():
+def _toast_actions(launch_uri=FOCUS_URI):
     """Return the branded action row, or an empty tuple when unsupported."""
     if ToastButton is None or ToastSystemButton is None:
         return ()
     if ToastSystemButtonAction is None:
         return ()
     return (
-        ToastButton("Open Dashboard", launch=FOCUS_URI),
+        ToastButton("Open Dashboard", launch=launch_uri),
         ToastSystemButton(
             ToastSystemButtonAction.Dismiss, content="Dismiss"
         ),
@@ -234,10 +235,10 @@ def build_windows_toast_sender(assets_dir=None):
             "group": "cyberguard-status",
         },
     }
-    actions = _toast_actions()
-
     def send(title, body, url=None, kind="test"):
         style = styles.get(kind, styles["test"])
+        actions = _toast_actions(
+            ALERTS_FOCUS_URI if kind == "alert_canary" else FOCUS_URI)
         kwargs = {
             "text_fields": [title, body],
             "scenario": style["scenario"],
@@ -247,7 +248,9 @@ def build_windows_toast_sender(assets_dir=None):
         if style["attribution_text"] is not None:
             kwargs["attribution_text"] = style["attribution_text"]
         if supports_launch_action:
-            kwargs["launch_action"] = url or FOCUS_URI
+            kwargs["launch_action"] = (
+                ALERTS_FOCUS_URI if kind == "alert_canary"
+                else (url or FOCUS_URI))
         if supports_actions and actions:
             kwargs["actions"] = actions
 

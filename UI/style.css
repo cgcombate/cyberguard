@@ -3582,3 +3582,15 @@ select {
 [data-theme="dark"] .cg-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b3bfc9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
+
+/* Canary Tripwire card */
+.canary-card { display: grid; gap: var(--cg-space-3); padding: var(--cg-space-4); }
+.canary-head { display: flex; align-items: center; justify-content: space-between; gap: var(--cg-space-3); }
+.canary-pill { border-radius: var(--cg-radius-pill); padding: 2px var(--cg-space-3); font-size: var(--cg-text-sm); background: var(--cg-surface-high); color: var(--cg-ink); }
+.canary-pill[data-state="armed"] { background: var(--cg-safe-bg); color: var(--cg-safe-ink); }
+.canary-pill[data-state="tripped"] { background: var(--cg-danger-bg); color: var(--cg-danger-ink); }
+.canary-lock { border-left: 4px solid var(--cg-danger); background: var(--cg-danger-bg); color: var(--cg-danger-ink); padding: var(--cg-space-2) var(--cg-space-3); border-radius: var(--cg-radius-sm); }
+.canary-toggle { display: flex; gap: var(--cg-space-2); align-items: center; }
+.canary-decoys ul { margin: var(--cg-space-2) 0 0; padding-left: var(--cg-space-5); }
+.canary-save-status { font-size: var(--cg-text-sm); color: var(--cg-ink-muted); min-height: var(--cg-space-4); }
+.canary-save-status[data-kind="error"] { color: var(--cg-danger-ink); }
