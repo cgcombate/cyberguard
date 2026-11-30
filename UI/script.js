@@ -2069,6 +2069,36 @@
     }
   }
 
+async function changeWatchedFolder() {
+    let selected = null;
+    try {
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.pickWatchedFolder === 'function') {
+        selected = await window.pywebview.api.pickWatchedFolder();
+      }
+    } catch (e) {
+      selected = null;
+    }
+    if (!selected) {
+      selected = window.prompt('Enter the full path of the folder to watch:', appState.status && appState.status.watched_folder);
+    }
+    if (!selected) return;
+    try {
+      const res = await fetchJson('/api/settings/watched-folder', {
+        method: 'POST',
+        body: { folder: selected },
+      });
+      if (res && res.watched_folder) {
+        if (!appState.status) appState.status = {};
+        appState.status.watched_folder = res.watched_folder;
+        settingsRenderedSig = '';
+        renderSettings({ force: true });
+        showToast('safe', 'Watched folder updated', res.watched_folder);
+      }
+    } catch (e) {
+      showToast('danger', 'Failed to update watched folder', String(e && e.message ? e.message : e));
+    }
+  }
+
   async function saveSettingsChanges() {
     const d = appState.settingsDraft || getSavedSettingsSnapshot();
     const intervalMin = Math.min(1440, Math.max(1, Math.round(Number(d.backupIntervalMinutes) || 5)));
@@ -2328,6 +2358,7 @@
                 <div class="settings-path-item">
                   <span class="diag-kv-label">Watched Business Folder</span>
                   <span class="diag-kv-val path-text cg-mono">${esc(watchedFolder)}</span>
+  <button type="button" class="btn btn-outline btn-sm" data-action="change-watched-folder">Change Folder</button>
                 </div>
                 <div class="settings-path-item">
                   <span class="diag-kv-label">Backup Snapshot Vault</span>
@@ -3219,6 +3250,9 @@
               }
             });
           }
+          break;
+        case 'change-watched-folder':
+          changeWatchedFolder();
           break;
         case 'save-settings':
           saveSettingsChanges();

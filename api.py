@@ -178,6 +178,7 @@ def status():
         "backup_interval_minutes": ui_settings["backup_interval_minutes"],
         "server_time": datetime.now().astimezone().isoformat(timespec="milliseconds"),
         "canary_armed": canary_armed,
+        "watched_folder": str(get_watched_folder()),
     })
 
 
@@ -241,6 +242,34 @@ def update_settings():
 
     ui_settings["restore_root"] = str(CONFIG_RESTORE_ROOT)
     return jsonify(ui_settings)
+
+
+@app.post("/api/settings/watched-folder")
+def update_watched_folder():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    folder = data.get("folder")
+    if not isinstance(folder, str) or not folder.strip():
+        return jsonify({"error": "folder must be a non-empty string"}), 400
+    from app_paths import get_data_dir
+    import os
+    config_path = get_data_dir() / "install_config.json"
+    try:
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        selected = os.path.expandvars(os.path.expanduser(folder.strip()))
+        selected_path = Path(selected)
+        selected_path.mkdir(parents=True, exist_ok=True)
+        config_path.write_text(
+            json.dumps({"watched_folder": str(selected_path)}),
+            encoding="utf-8-sig",
+        )
+    except Exception:
+        app.logger.exception("Failed to write install_config.json")
+        return jsonify({"error": "Failed to update watched folder"}), 500
+    global WATCHED_FOLDER
+    WATCHED_FOLDER = get_watched_folder()
+    return jsonify({"watched_folder": str(WATCHED_FOLDER)})
 
 
 def _clamp_limit(raw, default_value: int) -> int:

@@ -163,7 +163,13 @@ def test_watched_folder_install_config_malformed_falls_back(tmp_path, monkeypatc
     assert get_watched_folder() == _Path(_config.WATCHED_FOLDER)
 
 
-def test_global_cooldown_merges(tmp_path):
+def test_watched_folder_install_config_bom(tmp_path, monkeypatch):
+    from pathlib import Path as _Path
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
+    (tmp_path / "install_config.json").write_bytes(
+        b'\xef\xbb\xbf' + b'{"watched_folder": "D:\\\\Games"}')
+    assert get_watched_folder() == _Path("D:\\Games")
     db = _db(tmp_path)
     watch = tmp_path / "watch"
     watch.mkdir()

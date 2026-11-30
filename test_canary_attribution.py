@@ -262,6 +262,7 @@ def test_api_status_armed_true_and_components_unchanged(tmp_path, monkeypatch):
         "backup_interval_minutes",
         "server_time",
         "canary_armed",
+        "watched_folder",
     }
     assert data["backup_interval_minutes"] == BACKUP_INTERVAL_MINUTES
     assert data["active_alerts"] == 0

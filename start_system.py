@@ -170,7 +170,31 @@ log_files = {}      # name -> file handle
 started_order = []  # list of names in start order
 shutting_down = False
 
-# Live desktop window handle (set in main()).
+class _WatchedFolderPicker:
+    def pickWatchedFolder(self):
+        try:
+            import webview as _wv
+            win = _WINDOW
+            if win is not None and hasattr(win, "create_file_dialog"):
+                result = win.create_file_dialog(_wv.FOLDER_DIALOG)
+                if result:
+                    folder = result[0] if isinstance(result, (list, tuple)) else result
+                    if folder:
+                        from app_paths import get_data_dir
+                        import json, os
+                        config_path = get_data_dir() / "install_config.json"
+                        config_path.parent.mkdir(parents=True, exist_ok=True)
+                        selected = os.path.expandvars(os.path.expanduser(str(folder)))
+                        config_path.write_text(
+                            json.dumps({"watched_folder": selected}),
+                            encoding="utf-8-sig",
+                        )
+                        return selected
+        except Exception:
+            pass
+        return None
+
+_api = _WatchedFolderPicker()
 _WINDOW = None
 
 
@@ -761,7 +785,7 @@ def main(argv=None):
             window = webview.create_window(
                 "CyberGuard SME", dashboard_url,
                 width=1440, height=880, min_size=(960, 640),
-                background_color="#112F26")
+                background_color="#112F26", js_api=_api)
             print(f"[launcher] Opening dashboard window: {dashboard_url}")
 
             global _WINDOW

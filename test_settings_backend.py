@@ -37,6 +37,7 @@ def test_api_status_exact_seven_keys(tmp_path, monkeypatch):
     assert set(data.keys()) == {
         "components", "active_alerts", "last_backup", "total_snapshots",
         "backup_interval_minutes", "server_time", "canary_armed",
+        "watched_folder",
     }
     assert data["backup_interval_minutes"] == state_store.get_backup_interval_minutes(
         str(db), BACKUP_INTERVAL_MINUTES

@@ -57,12 +57,12 @@ def _watched_folder_from_install_config() -> "Path | None":
 
     config_path = get_data_dir() / "install_config.json"
     try:
-        with open(config_path, "r", encoding="utf-8") as handle:
+        with open(config_path, "r", encoding="utf-8-sig") as handle:
             payload = json.load(handle)
         raw = payload.get("watched_folder") if isinstance(payload, dict) else None
         if not isinstance(raw, str):
             return None
-        candidate = raw.strip()
+        candidate = raw.strip().strip('"').strip("'")
         if not candidate:
             return None
         resolved = os.path.expandvars(os.path.expanduser(candidate))
