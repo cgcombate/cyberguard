@@ -715,7 +715,18 @@ def main(argv=None):
         print("Runs:        continuous (Ctrl+C to stop)")
     print()
 
+    def _backup_nonce() -> str:
+        """Return the shared 'backup now' nonce, or '' when unavailable."""
+        if not (args.db and state_store is not None):
+            return ""
+        try:
+            return state_store.get_setting(
+                args.db, "backup_now_nonce", "") or ""
+        except Exception:
+            return ""
+
     run_count = 0
+    last_backup_nonce = _backup_nonce()
     try:
         while True:
             run_count += 1
@@ -766,7 +777,14 @@ def main(argv=None):
                 target_sec = current_interval * 60
                 if waited_sec >= target_sec:
                     break
-                step = min(2.0, target_sec - waited_sec)
+                # "Backup now": the API writes a fresh nonce; run immediately
+                # instead of waiting out the rest of the interval.
+                new_nonce = _backup_nonce()
+                if new_nonce and new_nonce != last_backup_nonce:
+                    last_backup_nonce = new_nonce
+                    print("  Backup requested via API - running now.")
+                    break
+                step = min(1.0, target_sec - waited_sec)
                 time.sleep(step)
                 waited_sec += step
 

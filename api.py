@@ -475,6 +475,30 @@ def snapshots():
     limit = _clamp_limit(request.args.get("limit"), 100)
     return jsonify({"snapshots": state_store.get_snapshots(DB_PATH, limit=limit)})
 
+
+@app.post("/api/backup/now")
+def backup_now():
+    """Ask the background backup agent to take a snapshot immediately.
+
+    The API process cannot touch the launcher's child processes, so it
+    publishes a nonce in the shared store; the backup agent notices the
+    change while it waits for its next interval and runs at once.  This keeps
+    the "Backup now" action per-root aware: the agent re-reads every watched
+    folder and writes one collision-safe multi-root snapshot.
+    """
+    if state_store.get_protection_state(DB_PATH).get("paused"):
+        return jsonify({
+            "error": "Protection is paused; resume it before requesting a backup."
+        }), 409
+    if state_store.get_backup_lock(DB_PATH).get("backup_locked"):
+        return jsonify({
+            "error": "Backups are locked while a canary incident is active; "
+                     "re-arm the canary tripwire first."
+        }), 409
+    state_store.set_setting(DB_PATH, "backup_now_nonce", str(time.time()))
+    return jsonify({"status": "requested"}), 202
+
+
 def _canary_status_payload():
     baselines = state_store.get_canary_baselines(DB_PATH)
     import canary as canary_mod  # noqa: E402

@@ -305,3 +305,96 @@ def test_command_worker_delete_snapshot_rmtree_failure_preserves_row(tmp_path, m
     assert state_store.get_snapshot_by_name(str(db), "snap_b") is not None
     # folder still present
     assert snap_dir.exists()
+
+
+# ---------------------------------------------------------------------------
+# live "Backup now" trigger + multi-root original-folder restore
+# ---------------------------------------------------------------------------
+
+def test_api_backup_now_publishes_nonce(tmp_path, monkeypatch):
+    db = _fresh_db(tmp_path)
+    client = _client(db, monkeypatch)
+    res = client.post("/api/backup/now")
+    assert res.status_code == 202
+    assert res.get_json()["status"] == "requested"
+    assert state_store.get_setting(
+        str(db), "backup_now_nonce", "") not in ("", None)
+
+
+def test_api_backup_now_rejected_when_locked(tmp_path, monkeypatch):
+    db = _fresh_db(tmp_path)
+    client = _client(db, monkeypatch)
+    state_store.set_backup_lock(str(db), True, "canary_tripwire")
+    res = client.post("/api/backup/now")
+    assert res.status_code == 409
+    assert "locked" in res.get_json()["error"].lower()
+
+
+def _multiroot_snapshot(backups, root_a, root_b, name="backup_20260101_120000"):
+    snap = backups / name
+    ns_a, ns_b = "root_a_deadbeef", "root_b_deadbeef"
+    (snap / ns_a).mkdir(parents=True)
+    (snap / ns_b).mkdir(parents=True)
+    (snap / ns_a / "budget.txt").write_text("ALPHA_CONTENT", encoding="utf-8")
+    (snap / ns_b / "budget.txt").write_text("BETA_CONTENT", encoding="utf-8")
+    (snap / "roots.json").write_text(
+        __import__("json").dumps({
+            ns_a: {"source_root": str(root_a), "index": f"{ns_a}/index.csv"},
+            ns_b: {"source_root": str(root_b), "index": f"{ns_b}/index.csv"},
+        }),
+        encoding="utf-8",
+    )
+    return snap, ns_a, ns_b
+
+
+def test_restore_multiroot_original_folder_outside_data_dir(tmp_path):
+    db = _fresh_db(tmp_path)
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    root_a = tmp_path / "root_a"
+    root_b = tmp_path / "root_b"
+    root_a.mkdir()
+    root_b.mkdir()
+    data_dir = tmp_path / "appdata" / "CyberGuardSME"
+    data_dir.mkdir(parents=True)
+    snap, _, _ = _multiroot_snapshot(backups, root_a, root_b)
+    state_store.insert_snapshot(
+        str(db), snap.name, 2, 26, 0.1, 0, str(root_a), str(backups))
+
+    cmd_id = state_store.insert_command(
+        str(db), "restore_snapshot",
+        {"snapshot_name": snap.name, "target_folder": str(root_a)})
+    row = state_store.get_command(str(db), cmd_id)
+    cw.process_command(row, str(db), str(backups), False,
+                       restore_root=str(data_dir))
+    updated = state_store.get_command(str(db), cmd_id)
+    assert updated["status"] == "done", updated["result_message"]
+    assert (root_a / "budget.txt").read_text(encoding="utf-8") == "ALPHA_CONTENT"
+    assert (root_b / "budget.txt").read_text(encoding="utf-8") == "BETA_CONTENT"
+
+
+def test_restore_multiroot_still_rejects_unrelated_target(tmp_path):
+    db = _fresh_db(tmp_path)
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    root_a = tmp_path / "root_a"
+    root_b = tmp_path / "root_b"
+    root_a.mkdir()
+    root_b.mkdir()
+    data_dir = tmp_path / "appdata" / "CyberGuardSME"
+    data_dir.mkdir(parents=True)
+    snap, _, _ = _multiroot_snapshot(backups, root_a, root_b)
+    state_store.insert_snapshot(
+        str(db), snap.name, 2, 26, 0.1, 0, str(root_a), str(backups))
+    outside = tmp_path / "not_a_watched_root"
+
+    cmd_id = state_store.insert_command(
+        str(db), "restore_snapshot",
+        {"snapshot_name": snap.name, "target_folder": str(outside)})
+    row = state_store.get_command(str(db), cmd_id)
+    cw.process_command(row, str(db), str(backups), False,
+                       restore_root=str(data_dir))
+    updated = state_store.get_command(str(db), cmd_id)
+    assert updated["status"] == "failed"
+    assert "REJECTED" in updated["result_message"]
+    assert not (outside / "budget.txt").exists()
