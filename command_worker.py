@@ -347,20 +347,10 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
             snapshot_name = payload["snapshot_name"]
             target_folder = payload["target_folder"]
 
-            # --- target_folder validation (path traversal guard) ---
             try:
                 target_resolved = Path(target_folder).resolve()
             except Exception:
                 target_resolved = Path(target_folder)
-            if restore_root:
-                root_resolved = Path(restore_root).resolve()
-                if not _is_within_root(target_resolved, root_resolved):
-                    result = (f"REJECTED: target_folder '{target_folder}' is "
-                              f"outside the allowed restore root '{restore_root}'")
-                    state_store.update_command(db_path, cmd_id, "failed",
-                                               result_message=result)
-                    _log(result)
-                    return
 
             row = state_store.get_snapshot_by_name(db_path, snapshot_name)
             if row is None:
@@ -399,6 +389,31 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                                            result_message=result)
                 _log(result)
                 return
+
+            # --- target_folder validation (path traversal guard) ---
+            # The allowed targets are the worker's restore root and, for a
+            # multi-root snapshot, each original source root recorded in
+            # roots.json.  The latter makes "Original folder" restore work
+            # when the watched folders live outside the app data directory
+            # (the frozen build's restore root is the private data dir).
+            if restore_root:
+                root_resolved = Path(restore_root).resolve()
+                target_allowed = _is_within_root(target_resolved, root_resolved)
+                if not target_allowed:
+                    for source in restore.read_roots_manifest(snapshot_dir).values():
+                        try:
+                            if Path(source).resolve() == target_resolved:
+                                target_allowed = True
+                                break
+                        except (OSError, ValueError):
+                            continue
+                if not target_allowed:
+                    result = (f"REJECTED: target_folder '{target_folder}' is "
+                              f"outside the allowed restore root '{restore_root}'")
+                    state_store.update_command(db_path, cmd_id, "failed",
+                                               result_message=result)
+                    _log(result)
+                    return
 
             index = restore.load_index(snapshot_dir)
             all_snaps = restore.list_snapshots(Path(backup_root))

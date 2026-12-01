@@ -34,7 +34,9 @@ How to use:
 import argparse
 import csv
 import hashlib
+import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -53,6 +55,7 @@ from app_paths import (  # noqa: E402
     get_backup_destination,
     get_database_path,
     get_watched_folder,
+    get_watched_folders,
 )
 WATCHED_FOLDER = get_watched_folder()
 BACKUP_DESTINATION = get_backup_destination()
@@ -83,6 +86,46 @@ def _snapshot_name(dest_root: Path) -> str:
         candidate = f"{base}_{counter:02d}"
         counter += 1
     return candidate
+
+
+def snapshot_namespace(source_root) -> str:
+    """Deterministic per-root subdirectory name inside a snapshot folder.
+
+    Format: ``<sanitized_name>_<short_sha1_of_resolved_root>``.  Using both a
+    readable name and a hash of the fully resolved path means two watched
+    roots with the same folder name (or identical relative file names) can
+    never overwrite each other's snapshots.
+    """
+    resolved = Path(source_root).resolve()
+    readable = re.sub(r"[^A-Za-z0-9._-]+", "_", resolved.name or "root")
+    readable = readable.strip("._") or "root"
+    digest = hashlib.sha1(str(resolved).encode("utf-8")).hexdigest()[:8]
+    return f"{readable}_{digest}"
+
+
+ROOTS_MANIFEST = "roots.json"
+
+
+def read_roots_manifest(snapshot_dir) -> Dict[str, str]:
+    """Return ``{namespace: source_root}`` for a multi-root snapshot.
+
+    Returns an empty dict for legacy/flat snapshots (no roots.json).
+    """
+    path = Path(snapshot_dir) / ROOTS_MANIFEST
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except Exception:
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    mapping: Dict[str, str] = {}
+    for key, value in payload.items():
+        if isinstance(value, str):
+            mapping[str(key)] = value
+        elif isinstance(value, dict) and isinstance(value.get("source_root"), str):
+            mapping[str(key)] = value["source_root"]
+    return mapping
 
 
 class FileIndex:
@@ -288,37 +331,45 @@ def copy_file_with_retry(src: Path, dst: Path, max_attempts: int = 3, delay: flo
     return False
 
 
-def run_backup_cycle(
+def _backup_locked(db_path) -> bool:
+    """True when a canary trip has engaged the backup lock."""
+    if not db_path:
+        return False
+    try:
+        import state_store  # noqa: WPS433
+        lock = state_store.get_backup_lock(db_path)
+        if lock.get("backup_locked"):
+            print(
+                f"  [{_console_ts()}] BACKUP LOCKED "
+                f"({lock.get('backup_lock_reason') or 'locked'}): "
+                "skipping snapshot to protect clean recovery points"
+            )
+            return True
+    except Exception as exc:
+        print(f"  [!] Could not read backup lock: {exc}")
+    return False
+
+
+def _run_backup_into(
     source_root: Path,
-    dest_root: Path,
+    snapshot_dir: Path,
     prev_index: Optional[FileIndex],
     logger: BackupLogger,
     run_number: int,
-    db_path: str = None,  # optional shared state store (additive)
-    write_hashes: bool = False,  # optional SHA-256 manifest (off by default)
-) -> Tuple[FileIndex, int, int, float]:
-    """
-    Performs one incremental backup cycle.
-    Returns: (new_index, files_copied, total_bytes, duration_sec)
+    snapshot_name: str,
+    db_path: str = None,
+    write_hashes: bool = False,
+    register_db: bool = True,
+    log_run: bool = True,
+) -> Tuple[FileIndex, int, int, float, List[str]]:
+    """Copy one source root into a concrete snapshot directory.
+
+    Shared by the single-root (:func:`run_backup_cycle`) and multi-root
+    (:func:`run_multi_backup_cycle`) paths.  The caller chooses the snapshot
+    directory, which lets multi-root runs place each root under its own
+    deterministic namespace subdirectory.
     """
     start = time.time()
-    # Canary protection: never create a snapshot while the backup lock is
-    # engaged, so encrypted files cannot poison clean recovery points.
-    if db_path:
-        try:
-            import state_store  # noqa: WPS433
-            lock = state_store.get_backup_lock(db_path)
-            if lock.get("backup_locked"):
-                print(
-                    f"  [{_console_ts()}] BACKUP LOCKED "
-                    f"({lock.get('backup_lock_reason') or 'locked'}): "
-                    "skipping snapshot to protect clean recovery points"
-                )
-                return prev_index, 0, 0, 0.0
-        except Exception as exc:
-            print(f"  [!] Could not read backup lock: {exc}")
-    snapshot_name = _snapshot_name(dest_root)
-    snapshot_dir = dest_root / snapshot_name
     snapshot_dir.mkdir(parents=True, exist_ok=True)
 
     new_index = FileIndex(snapshot_dir)
@@ -331,6 +382,7 @@ def run_backup_cycle(
     total_bytes = 0
     failed_files: List[str] = []
     copied_hashes: Dict[str, str] = {}
+    source_rel_set = {str(p) for p in source_files}
 
     for rel_path in source_files:
         src = source_root / rel_path
@@ -362,12 +414,13 @@ def run_backup_cycle(
     # Handle deletions: files in prev_index but not in current scan
     if prev_index:
         for old_rel in list(prev_index.entries.keys()):
-            if old_rel not in [str(p) for p in source_files]:
+            if old_rel not in source_rel_set:
                 new_index.remove(old_rel)
 
     new_index.save()
     duration = time.time() - start
-    logger.log(snapshot_name, files_copied, total_bytes, duration)
+    if log_run:
+        logger.log(snapshot_name, files_copied, total_bytes, duration)
 
     # Make failed copies explicit: list them inside the snapshot folder and
     # print one summary line. The snapshot is incomplete when this happens.
@@ -383,7 +436,7 @@ def run_backup_cycle(
     # Optional: register this snapshot in the shared state store so the
     # dashboard and command worker can see it.  Never skip the backup
     # itself because of an alert - instead we flag the snapshot suspect=1.
-    if db_path:
+    if register_db and db_path:
         try:
             import state_store  # noqa: WPS433 (optional, only used with --db)
             suspect = 1 if state_store.count_active_alerts(db_path) > 0 else 0
@@ -395,7 +448,7 @@ def run_backup_cycle(
                 duration_sec=duration,
                 suspect=suspect,
                 source_folder=str(source_root),
-                backup_root=str(dest_root),
+                backup_root=str(snapshot_dir.parent),
                 files_failed=len(failed_files),
             )
         except Exception as exc:
@@ -431,15 +484,154 @@ def run_backup_cycle(
                     hashes[rel_str] = sha256_file(src_path)
         save_hashes(snapshot_dir, hashes)
 
-    return new_index, files_copied, total_bytes, duration
+    return new_index, files_copied, total_bytes, duration, failed_files
+
+
+def run_backup_cycle(
+    source_root: Path,
+    dest_root: Path,
+    prev_index: Optional[FileIndex],
+    logger: BackupLogger,
+    run_number: int,
+    db_path: str = None,  # optional shared state store (additive)
+    write_hashes: bool = False,  # optional SHA-256 manifest (off by default)
+    namespace: str = None,  # optional per-root subdirectory inside snapshot
+) -> Tuple[FileIndex, int, int, float]:
+    """
+    Performs one incremental backup cycle.
+    Returns: (new_index, files_copied, total_bytes, duration_sec)
+
+    ``namespace`` is optional and keeps the legacy flat layout by default;
+    the multi-root launcher uses :func:`run_multi_backup_cycle` so every
+    watched root is isolated under its own deterministic subdirectory.
+    """
+    start = time.time()
+    # Canary protection: never create a snapshot while the backup lock is
+    # engaged, so encrypted files cannot poison clean recovery points.
+    if _backup_locked(db_path):
+        return prev_index, 0, 0, 0.0
+    snapshot_name = _snapshot_name(dest_root)
+    snapshot_dir = dest_root / snapshot_name
+    if namespace:
+        snapshot_dir = snapshot_dir / namespace
+
+    new_index, files_copied, total_bytes, duration, _ = _run_backup_into(
+        source_root, snapshot_dir, prev_index, logger, run_number,
+        snapshot_name, db_path=db_path, write_hashes=write_hashes,
+        register_db=True, log_run=True,
+    )
+    return new_index, files_copied, total_bytes, time.time() - start
+
+
+def run_multi_backup_cycle(
+    source_roots: List[Path],
+    dest_root: Path,
+    prev_indexes: Optional[Dict[str, FileIndex]],
+    logger: BackupLogger,
+    run_number: int,
+    db_path: str = None,
+    write_hashes: bool = False,
+) -> Tuple[Dict[str, FileIndex], int, int, float]:
+    """Back up every watched root into one snapshot with per-root namespaces.
+
+    Each root writes into ``<snapshot>/<sanitized_name>_<sha1>`` so identical
+    relative file names in two roots can never collide.  A ``roots.json``
+    manifest records the namespace -> source-root mapping so restore can send
+    each file back to the matching root.
+    """
+    start = time.time()
+    source_roots = [Path(root) for root in source_roots]
+    if _backup_locked(db_path):
+        return prev_indexes or {}, 0, 0, 0.0
+
+    snapshot_name = _snapshot_name(dest_root)
+    snapshot_dir = dest_root / snapshot_name
+    snapshot_dir.mkdir(parents=True, exist_ok=True)
+
+    prev_indexes = prev_indexes or {}
+    new_indexes: Dict[str, FileIndex] = {}
+    manifest: Dict[str, Dict[str, str]] = {}
+    total_copied = 0
+    total_bytes = 0
+    failed_all: List[str] = []
+
+    for root in source_roots:
+        namespace = snapshot_namespace(root)
+        prev_key = str(root)
+        prev_index = (prev_indexes.get(prev_key)
+                      or prev_indexes.get(namespace))
+        root_snapshot = snapshot_dir / namespace
+        new_index, copied, byte_count, _duration, failed = _run_backup_into(
+            root, root_snapshot, prev_index, logger, run_number,
+            snapshot_name, db_path=db_path, write_hashes=write_hashes,
+            register_db=False, log_run=False,
+        )
+        new_indexes[prev_key] = new_index
+        manifest[namespace] = {
+            "source_root": str(root),
+            "index": f"{namespace}/index.csv",
+        }
+        total_copied += copied
+        total_bytes += byte_count
+        failed_all.extend(
+            f"{namespace}/{rel}" for rel in failed
+        )
+
+    try:
+        (snapshot_dir / ROOTS_MANIFEST).write_text(
+            json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    except OSError as exc:
+        print(f"  [!] Failed to write roots manifest: {exc}")
+
+    if failed_all:
+        try:
+            (snapshot_dir / "failed_files.txt").write_text(
+                "\n".join(failed_all) + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"  [!] Failed to write failed-files marker: {exc}")
+        print(
+            f"WARNING: {len(failed_all)} file(s) failed to copy; "
+            "this snapshot is incomplete"
+        )
+
+    duration = time.time() - start
+    logger.log(snapshot_name, total_copied, total_bytes, duration)
+
+    if db_path:
+        try:
+            import state_store  # noqa: WPS433
+            suspect = 1 if state_store.count_active_alerts(db_path) > 0 else 0
+            state_store.insert_snapshot(
+                db_path,
+                name=snapshot_name,
+                files_copied=total_copied,
+                total_bytes=total_bytes,
+                duration_sec=duration,
+                suspect=suspect,
+                # "Original folder" in the restore dialog can only show one
+                # path; restore still maps every namespace back to its own
+                # source root via roots.json.
+                source_folder=str(source_roots[0]),
+                backup_root=str(dest_root),
+                files_failed=len(failed_all),
+            )
+        except Exception as exc:
+            print(f"  [!] Failed to register snapshot in state store: {exc}")
+
+    return new_indexes, total_copied, total_bytes, duration
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - scheduled incremental backup agent"
     )
-    parser.add_argument("source", nargs="?", default=str(WATCHED_FOLDER),
-                        help=f"Source folder to back up (default: {WATCHED_FOLDER})")
+    parser.add_argument("source", nargs="*", default=None,
+                        help=f"Source folder(s) to back up (default: configured "
+                             f"watched folders, currently {WATCHED_FOLDER})")
+    parser.add_argument("--watched", action="append", default=None,
+                        metavar="FOLDER",
+                        help="Source folder to back up. Repeat for multiple "
+                             "folders (default: all configured watched folders).")
     parser.add_argument("--dest", default=str(BACKUP_DESTINATION),
                         help=f"Destination root for snapshots (default: {BACKUP_DESTINATION})")
     parser.add_argument("--interval", type=int, default=60,
@@ -464,29 +656,56 @@ def main(argv=None):
         state_store.init_db(args.db)
         state_store.heartbeat(args.db, "backup_agent", "idle")
 
-    source_root = Path(args.source).resolve()
+    if args.watched:
+        source_roots = [Path(p).resolve() for p in args.watched if str(p).strip()]
+    elif args.source:
+        source_roots = [Path(p).resolve() for p in args.source if str(p).strip()]
+    else:
+        source_roots = [Path(p).resolve() for p in get_watched_folders()]
+    source_roots = list(dict.fromkeys(source_roots))
+    if not source_roots:
+        source_roots = [Path(p).resolve() for p in get_watched_folders()]
+
+    source_root = source_roots[0]
+    multi_root = len(source_roots) > 1
     dest_root = Path(args.dest).resolve()
 
-    if not source_root.is_dir():
-        raise SystemExit(f"Source folder not found: {source_root}")
+    for root in source_roots:
+        if not root.is_dir():
+            raise SystemExit(f"Source folder not found: {root}")
 
     dest_root.mkdir(parents=True, exist_ok=True)
 
     logger = BackupLogger(Path(args.log).resolve())
 
-    # Load the most recent snapshot's index to continue incrementally
+    # Load the most recent snapshot's index to continue incrementally.
     prev_index = None
+    prev_indexes: Dict[str, FileIndex] = {}
     existing = sorted(dest_root.glob("backup_*"))
     if existing:
         last_snapshot = existing[-1]
-        prev_index = FileIndex(last_snapshot)
-        if prev_index.load():
-            print(f"Resuming from previous snapshot: {last_snapshot.name}")
+        if multi_root:
+            manifest = read_roots_manifest(last_snapshot)
+            for root in source_roots:
+                namespace = snapshot_namespace(root)
+                if namespace not in manifest:
+                    continue
+                index = FileIndex(last_snapshot / namespace)
+                if index.load():
+                    prev_indexes[str(root)] = index
+            if prev_indexes:
+                print(f"Resuming from previous snapshot: {last_snapshot.name}")
+            else:
+                print("No valid previous index found; starting fresh.")
         else:
-            prev_index = None
-            print("No valid previous index found; starting fresh.")
+            prev_index = FileIndex(last_snapshot)
+            if prev_index.load():
+                print(f"Resuming from previous snapshot: {last_snapshot.name}")
+            else:
+                prev_index = None
+                print("No valid previous index found; starting fresh.")
 
-    print(f"Source:      {source_root}")
+    print(f"Source(s):   {', '.join(str(root) for root in source_roots)}")
     print(f"Destination: {dest_root}")
     print(f"Interval:    {args.interval} minute(s)")
     print(f"Log:         {args.log}")
@@ -496,7 +715,18 @@ def main(argv=None):
         print("Runs:        continuous (Ctrl+C to stop)")
     print()
 
+    def _backup_nonce() -> str:
+        """Return the shared 'backup now' nonce, or '' when unavailable."""
+        if not (args.db and state_store is not None):
+            return ""
+        try:
+            return state_store.get_setting(
+                args.db, "backup_now_nonce", "") or ""
+        except Exception:
+            return ""
+
     run_count = 0
+    last_backup_nonce = _backup_nonce()
     try:
         while True:
             run_count += 1
@@ -510,11 +740,19 @@ def main(argv=None):
                     pass
                 state_store.heartbeat(args.db, "backup_agent", "running")
             print(f"[{_console_ts()}] Starting backup run #{run_count}...")
-            prev_index, copied, bytes_copied, duration = run_backup_cycle(
-                source_root, dest_root, prev_index, logger, run_count,
-                db_path=args.db,
-                write_hashes=sha256_enabled,
-            )
+            if multi_root:
+                prev_indexes, copied, bytes_copied, duration = (
+                    run_multi_backup_cycle(
+                        source_roots, dest_root, prev_indexes, logger,
+                        run_count, db_path=args.db,
+                        write_hashes=sha256_enabled,
+                    ))
+            else:
+                prev_index, copied, bytes_copied, duration = run_backup_cycle(
+                    source_root, dest_root, prev_index, logger, run_count,
+                    db_path=args.db,
+                    write_hashes=sha256_enabled,
+                )
             if copied:
                 mb = bytes_copied / (1024 * 1024)
                 print(f"  Copied {copied} file(s), {mb:.2f} MB in {duration:.1f}s")
@@ -539,7 +777,14 @@ def main(argv=None):
                 target_sec = current_interval * 60
                 if waited_sec >= target_sec:
                     break
-                step = min(2.0, target_sec - waited_sec)
+                # "Backup now": the API writes a fresh nonce; run immediately
+                # instead of waiting out the rest of the interval.
+                new_nonce = _backup_nonce()
+                if new_nonce and new_nonce != last_backup_nonce:
+                    last_backup_nonce = new_nonce
+                    print("  Backup requested via API - running now.")
+                    break
+                step = min(1.0, target_sec - waited_sec)
                 time.sleep(step)
                 waited_sec += step
 

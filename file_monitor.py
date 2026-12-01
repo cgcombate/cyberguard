@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_paths import (  # noqa: E402
     get_database_path,
     get_watched_folder,
+    get_watched_folders,
 )
 from config import DATABASE_PATH  # noqa: E402
 WATCHED_FOLDER = get_watched_folder()
@@ -760,21 +761,37 @@ class WatchedFolderHandler(FileSystemEventHandler):
 CANARY_COMPONENT = "canary_tripwire"
 
 
+def _as_handler_list(handler) -> list:
+    """Normalize a single handler or an iterable of handlers."""
+    if handler is None:
+        return []
+    if isinstance(handler, (list, tuple, set)):
+        return list(handler)
+    return [handler]
+
+
 def canary_heartbeat_state(handler) -> str:
-    """Return 'armed' while at least one deployed decoy is still on disk."""
-    baseline = getattr(handler, "_canary_baseline", None) or {}
-    if not baseline:
+    """Return 'armed' while at least one deployed decoy is still on disk.
+
+    ``handler`` may be a single handler or a list of handlers (one per
+    watched root); the state is armed when any root still has a decoy.
+    """
+    baselines = {}
+    for item in _as_handler_list(handler):
+        baselines.update(getattr(item, "_canary_baseline", None) or {})
+    if not baselines:
         return "disabled"
-    return "armed" if any(os.path.exists(path) for path in baseline) else "disabled"
+    return "armed" if any(os.path.exists(path) for path in baselines) else "disabled"
 
 
 def write_canary_heartbeat(db_path, handler) -> None:
     """Heartbeat the canary_tripwire component; no-op when canaries are off."""
-    if not getattr(handler, "enable_canary", False):
+    handlers = _as_handler_list(handler)
+    if not any(getattr(item, "enable_canary", False) for item in handlers):
         return
     try:
         state_store.heartbeat(
-            db_path, CANARY_COMPONENT, canary_heartbeat_state(handler)
+            db_path, CANARY_COMPONENT, canary_heartbeat_state(handlers)
         )
     except Exception:
         # Same policy as the file_monitor heartbeat: never crash the monitor.
@@ -785,8 +802,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="CyberGuard SME - file activity monitor prototype"
     )
-    parser.add_argument("folder", nargs="?", default=str(WATCHED_FOLDER),
-                        help=f"Folder to watch (default: {WATCHED_FOLDER})")
+    parser.add_argument("folder", nargs="?", default=None,
+                        help=f"Folder to watch (default: configured watched "
+                             f"folders, currently {WATCHED_FOLDER})")
+    parser.add_argument("--watched", action="append", default=None,
+                        metavar="FOLDER",
+                        help="Folder to watch. Repeat to watch multiple "
+                             "folders (default: all configured watched folders).")
     parser.add_argument("--log", default=str(WATCHED_FOLDER.parent / "activity_log.csv"),
                          help=f"CSV file to write events to (default: {WATCHED_FOLDER.parent / 'activity_log.csv'})")
     parser.add_argument("--window", type=int, default=10,
@@ -863,7 +885,17 @@ def main(argv=None):
     )
     grace_seconds = 2.0 if args.grace_seconds is None else args.grace_seconds
 
-    os.makedirs(args.folder, exist_ok=True)
+    if args.watched:
+        watched_folders = [Path(p) for p in args.watched if str(p).strip()]
+    elif args.folder:
+        watched_folders = [Path(args.folder)]
+    else:
+        watched_folders = list(get_watched_folders())
+    if not watched_folders:
+        watched_folders = list(get_watched_folders())
+
+    for folder in watched_folders:
+        os.makedirs(folder, exist_ok=True)
 
     # Optional state store. Imported here (not at module top) so that
     # running without --db behaves exactly as before.  Declared global so
@@ -881,35 +913,38 @@ def main(argv=None):
         alert_cooldown = args.alert_cooldown
 
     logger = ActivityLogger(args.log)
-    tracker = SuspicionTracker(
-        window_seconds=args.window,
-        event_threshold=args.event_threshold,
-        entropy_threshold=args.entropy_threshold,
-        max_extensions=args.max_extensions,
-        evidence_mode=evidence_mode,
-        grace_seconds=grace_seconds,
-    )
-    handler = WatchedFolderHandler(
-        logger, tracker,
-        folder=args.folder,
-        db_path=args.db,
-        alert_cooldown=alert_cooldown,
-        alert_writer=alert_writer,
-        enable_canary=enable_canary,
-        canary_debounce_seconds=canary_debounce_seconds,
-        canary_global_cooldown=canary_global_cooldown,
-    )
-
+    handlers = []
     observer = Observer()
-    observer.schedule(handler, args.folder, recursive=True)
+    for folder in watched_folders:
+        tracker = SuspicionTracker(
+            window_seconds=args.window,
+            event_threshold=args.event_threshold,
+            entropy_threshold=args.entropy_threshold,
+            max_extensions=args.max_extensions,
+            evidence_mode=evidence_mode,
+            grace_seconds=grace_seconds,
+        )
+        handler = WatchedFolderHandler(
+            logger, tracker,
+            folder=str(folder),
+            db_path=args.db,
+            alert_cooldown=alert_cooldown,
+            alert_writer=alert_writer,
+            enable_canary=enable_canary,
+            canary_debounce_seconds=canary_debounce_seconds,
+            canary_global_cooldown=canary_global_cooldown,
+        )
+        handlers.append(handler)
+        observer.schedule(handler, str(folder), recursive=True)
     observer.start()
 
     # Emit the canary heartbeat once at startup, after deployment. Only when
     # canaries are enabled and a shared DB is in use.
     if args.db and state_store is not None:
-        write_canary_heartbeat(args.db, handler)
+        write_canary_heartbeat(args.db, handlers)
 
-    print(f"Watching: {os.path.abspath(args.folder)}")
+    for folder in watched_folders:
+        print(f"Watching: {os.path.abspath(str(folder))}")
     if enable_canary:
         debounce_note = (f"{canary_debounce_seconds:g}s"
                          if canary_debounce_seconds > 0 else "off")
@@ -931,19 +966,23 @@ def main(argv=None):
             if args.db and state_store is not None:
                 try:
                     _st = state_store.get_protection_state(args.db)
-                    handler.set_paused(bool(_st.get("paused")))
+                    paused = bool(_st.get("paused"))
+                    for handler in handlers:
+                        handler.set_paused(paused)
                 except Exception:
                     pass
                 now_ts = time.time()
                 if now_ts - last_heartbeat >= heartbeat_interval:
                     state_store.heartbeat(args.db, "file_monitor", "monitoring")
-                    write_canary_heartbeat(args.db, handler)
+                    write_canary_heartbeat(args.db, handlers)
                     last_heartbeat = now_ts
                 nonce = state_store.get_setting(
                     args.db, "canary_rearm_nonce", "") or ""
-                if nonce and nonce != getattr(handler, "_canary_rearm_nonce", ""):
-                    handler._canary_rearm_nonce = nonce
-                    handler.reload_canary_baselines()
+                if nonce:
+                    for handler in handlers:
+                        if nonce != getattr(handler, "_canary_rearm_nonce", ""):
+                            handler._canary_rearm_nonce = nonce
+                            handler.reload_canary_baselines()
     except KeyboardInterrupt:
         print("\nStopping monitor...")
     finally:

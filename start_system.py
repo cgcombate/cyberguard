@@ -42,6 +42,7 @@ from app_paths import (  # noqa: E402
     get_resource_path,
     get_restore_root,
     get_watched_folder,
+    get_watched_folders,
 )
 from config import (  # noqa: E402
     BASE_DIR,
@@ -95,6 +96,7 @@ FINAL = FINAL_DIR  # bundled root when frozen, project root in dev
 # Frozen-aware writable/runtime path overrides (identical to config values
 # in development so dev workflows and the pytest suite are untouched).
 WATCHED_FOLDER = get_watched_folder()
+WATCHED_FOLDERS = get_watched_folders()
 BACKUP_DESTINATION = get_backup_destination()
 DATABASE_PATH = get_database_path()
 RESTORE_ROOT = get_restore_root()
@@ -103,6 +105,15 @@ RESTORE_TARGET = get_restore_root() / "restored"
 # Set in main() from --enable-canary / CG_ENABLE_CANARY; the monitor's args
 # lambda reads it when the component is started.
 CANARY_ENABLED = True
+
+
+def _watched_cli_args(flag: str = "--watched") -> list:
+    """Repeat *flag* once per configured watched folder."""
+    args = []
+    for folder in WATCHED_FOLDERS:
+        args.extend([flag, str(folder)])
+    return args
+
 
 # Component definitions: (name, script, args_builder, auto_start)
 COMPONENTS = [
@@ -127,7 +138,7 @@ COMPONENTS = [
         "name": "monitor",
         "script": "file_monitor.py",
         "args": lambda: (
-            [str(WATCHED_FOLDER), "--db", str(DATABASE_PATH)]
+            _watched_cli_args() + ["--db", str(DATABASE_PATH)]
             + (["--enable-canary"] if CANARY_ENABLED else [])
         ),
         "auto": True,
@@ -135,8 +146,7 @@ COMPONENTS = [
     {
         "name": "backup",
         "script": "backup_agent.py",
-        "args": lambda: [
-            str(WATCHED_FOLDER),
+        "args": lambda: _watched_cli_args() + [
             "--dest", str(BACKUP_DESTINATION),
             "--interval", str(BACKUP_INTERVAL_MINUTES),
             "--runs", "0",  # run forever
@@ -147,8 +157,7 @@ COMPONENTS = [
     {
         "name": "normal-activity",
         "script": "normal_activity.py",
-        "args": lambda: [
-            "--folder", str(WATCHED_FOLDER),
+        "args": lambda: _watched_cli_args() + [
             "--seed", "7",
             "--min-delay", "3",
             "--max-delay", "12",
@@ -171,7 +180,13 @@ started_order = []  # list of names in start order
 shutting_down = False
 
 class _WatchedFolderPicker:
-    def pickWatchedFolder(self):
+    def pick_watched_folder(self):
+        """Open the native folder picker and return the selected path.
+
+        Persisting the new folder is the API's job (``POST
+        /api/settings/watched-folders``) so the picker never overwrites the
+        multi-folder list with a single legacy value.
+        """
         try:
             import webview as _wv
             win = _WINDOW
@@ -180,19 +195,14 @@ class _WatchedFolderPicker:
                 if result:
                     folder = result[0] if isinstance(result, (list, tuple)) else result
                     if folder:
-                        from app_paths import get_data_dir
-                        import json, os
-                        config_path = get_data_dir() / "install_config.json"
-                        config_path.parent.mkdir(parents=True, exist_ok=True)
-                        selected = os.path.expandvars(os.path.expanduser(str(folder)))
-                        config_path.write_text(
-                            json.dumps({"watched_folder": selected}),
-                            encoding="utf-8-sig",
-                        )
-                        return selected
+                        return os.path.expandvars(os.path.expanduser(str(folder)))
         except Exception:
             pass
         return None
+
+    # Backward-compatible camelCase alias used by older dashboards.
+    def pickWatchedFolder(self):
+        return self.pick_watched_folder()
 
 _api = _WatchedFolderPicker()
 _WINDOW = None
@@ -317,18 +327,16 @@ def validate_config() -> list[str]:
     """Return list of error messages (empty = valid)."""
     errors = []
 
-    # Watched folder must exist.
-    if not WATCHED_FOLDER.exists():
-        errors.append(f"Watched folder does not exist: {WATCHED_FOLDER}")
-    elif not WATCHED_FOLDER.is_dir():
-        errors.append(f"Watched folder is not a directory: {WATCHED_FOLDER}")
-
-    # Backup destination must NOT be inside watched folder.
-    if BACKUP_DESTINATION.exists() or True:  # check regardless of existence
-        if is_path_inside(BACKUP_DESTINATION, WATCHED_FOLDER):
+    # Watched folders must exist and must not overlap the backup vault.
+    for folder in WATCHED_FOLDERS:
+        if not folder.exists():
+            errors.append(f"Watched folder does not exist: {folder}")
+        elif not folder.is_dir():
+            errors.append(f"Watched folder is not a directory: {folder}")
+        if is_path_inside(BACKUP_DESTINATION, folder):
             errors.append(
                 f"Backup destination ({BACKUP_DESTINATION}) is inside the "
-                f"watched folder ({WATCHED_FOLDER}). Refusing: backups would "
+                f"watched folder ({folder}). Refusing: backups would "
                 f"recursively include their own output and the monitor would "
                 f"see backup writes as file activity."
             )
@@ -506,6 +514,59 @@ def is_component_healthy(name: str) -> bool:
     return True
 
 
+def _stop_component_process(name: str) -> bool:
+    """Stop a running component quietly (no shutdown flag). Returns True if any."""
+    p = procs.get(name)
+    if p is not None and p.poll() is None:
+        try:
+            p.terminate()
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                p.kill()
+                p.wait(timeout=5)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    procs.pop(name, None)
+    log_fh = log_files.pop(name, None)
+    if log_fh is not None and not log_fh.closed:
+        try:
+            log_fh.close()
+        except Exception:
+            pass
+    return p is not None
+
+
+def reload_watched_folders() -> list:
+    """Re-read watched folders and restart monitor/backup/normal-activity.
+
+    Called when the API persists a change to the watched-folder list.  The
+    desktop window and the API process stay up; only the folder-dependent
+    workers are restarted with the new ``--watched`` arguments.
+    """
+    global WATCHED_FOLDERS, WATCHED_FOLDER
+    WATCHED_FOLDERS = get_watched_folders()
+    WATCHED_FOLDER = WATCHED_FOLDERS[0]
+
+    for name in ("monitor", "backup", "normal-activity"):
+        if name not in procs and name not in started_order:
+            continue
+        was_running = name in procs
+        _stop_component_process(name)
+        if not was_running:
+            continue
+        if name == "normal-activity" and name not in started_order:
+            continue
+        comp = next((c for c in COMPONENTS if c["name"] == name), None)
+        if comp is not None:
+            start_component(comp)
+    print(f"\n[launcher] Watched folders reloaded: "
+          f"{', '.join(str(p) for p in WATCHED_FOLDERS)}")
+    return WATCHED_FOLDERS
+
+
 def restart_component(name: str) -> bool:
     """Restart a crashed component. Returns True if restart attempted."""
     count = restart_counts.get(name, 0)
@@ -639,7 +700,7 @@ def main(argv=None):
     print("=" * 60)
     print(f"Config:           config.py")
     print(f"Database:         {DATABASE_PATH}")
-    print(f"Watched folder:   {WATCHED_FOLDER}")
+    print(f"Watched folders:  {', '.join(str(p) for p in WATCHED_FOLDERS)}")
     print(f"Backup dest:      {BACKUP_DESTINATION}")
     print(f"Backup interval:  {BACKUP_INTERVAL_MINUTES} min")
     print(f"Restore root:     {RESTORE_ROOT}")
@@ -660,13 +721,13 @@ def main(argv=None):
         )
 
     # ---- Create required runtime folders on first run ----
-    for label, folder in (
-        ("watched folder", WATCHED_FOLDER),
-        ("backup destination", BACKUP_DESTINATION),
-    ):
+    for folder in WATCHED_FOLDERS:
         if not folder.exists():
             folder.mkdir(parents=True, exist_ok=True)
-            print(f"[launcher] Created {label}: {folder}")
+            print(f"[launcher] Created watched folder: {folder}")
+    if not BACKUP_DESTINATION.exists():
+        BACKUP_DESTINATION.mkdir(parents=True, exist_ok=True)
+        print(f"[launcher] Created backup destination: {BACKUP_DESTINATION}")
 
     # ---- Validate config ----
     errors = validate_config()
@@ -872,9 +933,33 @@ def main(argv=None):
         window.events.closed += on_window_closed
 
     def supervision_loop():
+        reload_nonce = {"seen": ""}
+        try:
+            import state_store as _ss
+            reload_nonce["seen"] = _ss.get_setting(
+                DATABASE_PATH, "watched_folders_reload_nonce", "") or ""
+        except Exception:
+            pass
+
         while not shutting_down:
             print_status()
             time.sleep(1)
+
+            # The API process cannot touch our child processes directly, so it
+            # publishes a nonce in the shared store; pick it up and restart
+            # only the folder-dependent workers.
+            try:
+                import state_store as _ss
+                nonce = _ss.get_setting(
+                    DATABASE_PATH, "watched_folders_reload_nonce", "") or ""
+            except Exception:
+                nonce = ""
+            if nonce and nonce != reload_nonce["seen"]:
+                reload_nonce["seen"] = nonce
+                try:
+                    reload_watched_folders()
+                except Exception as exc:
+                    print(f"\n[launcher] Watched-folder reload failed: {exc}")
 
             for comp in COMPONENTS:
                 name = comp["name"]

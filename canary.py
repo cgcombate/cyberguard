@@ -298,17 +298,34 @@ def _cleanup_tripped_decoys(root: Path, include_subfolders: bool = True) -> None
 def rearm_canaries(watch_root: PathLike, db_path=None,
                    include_subfolders: bool = True) -> Dict[str, str]:
     """Prune old baselines/artifacts and deploy a fresh set of decoys."""
-    root = Path(watch_root)
-    root.mkdir(parents=True, exist_ok=True)
+    return rearm_canaries_many(
+        [watch_root], db_path=db_path,
+        include_subfolders=include_subfolders)
+
+
+def rearm_canaries_many(watch_roots: Sequence[PathLike], db_path=None,
+                        include_subfolders: bool = True) -> Dict[str, str]:
+    """Re-arm decoys across every watched root sharing one baseline table.
+
+    Baselines are cleared exactly once, so re-arming multiple roots does not
+    wipe the decoys already planted in earlier roots.  Every deployed decoy
+    ends up in the returned/``canary_baselines`` map, which is what the
+    monitor's self-trip suppression uses.
+    """
+    roots = [Path(root) for root in (watch_roots or [])]
+    for root in roots:
+        root.mkdir(parents=True, exist_ok=True)
     if db_path is not None:
         try:
             import state_store  # noqa: WPS433
             state_store.clear_canary_baselines(db_path)
         except Exception:
             pass
-    _cleanup_tripped_decoys(root, include_subfolders=include_subfolders)
-    baselines = deploy_canaries_with_baselines(
-        root, include_subfolders=include_subfolders)
+    baselines: Dict[str, str] = {}
+    for root in roots:
+        _cleanup_tripped_decoys(root, include_subfolders=include_subfolders)
+        baselines.update(deploy_canaries_with_baselines(
+            root, include_subfolders=include_subfolders))
     if db_path is not None:
         try:
             import state_store  # noqa: WPS433
@@ -335,4 +352,30 @@ def deploy_canaries_with_baselines(
             baselines[canonical_path(path)] = sha256_file(path)
         except OSError:
             continue
+    return baselines
+
+
+def deploy_canaries_many(watch_roots: Sequence[PathLike],
+                         include_subfolders: bool = True,
+                         db_path=None) -> Dict[str, str]:
+    """Deploy decoys across many roots without clearing existing baselines.
+
+    Used when a folder is newly added: the other roots keep their already
+    armed decoys and only the new root receives fresh files/baselines.
+    """
+    baselines: Dict[str, str] = {}
+    for root in watch_roots or []:
+        try:
+            Path(root).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
+        baselines.update(deploy_canaries_with_baselines(
+            root, include_subfolders=include_subfolders))
+    if db_path is not None and baselines:
+        try:
+            import state_store  # noqa: WPS433
+            for path, digest in baselines.items():
+                state_store.upsert_canary_baseline(db_path, path, digest)
+        except Exception:
+            pass
     return baselines

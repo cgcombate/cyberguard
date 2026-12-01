@@ -35,6 +35,7 @@ How to use:
 import argparse
 import csv
 import hashlib
+import json
 import os
 import shutil
 import sys
@@ -106,6 +107,34 @@ def _resolve_within(path: Path, root: Path) -> bool:
 def list_snapshots(dest_root: Path) -> List[Path]:
     """Returns snapshot folders sorted oldest->newest (lexicographic = chronological)."""
     return sorted(dest_root.glob("backup_*"))
+
+
+def read_roots_manifest(snapshot_dir: Path) -> Dict[str, str]:
+    """Return ``{namespace: source_root}`` for a multi-root snapshot.
+
+    Legacy flat snapshots have no ``roots.json`` and return an empty dict.
+    """
+    path = Path(snapshot_dir) / "roots.json"
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except Exception:
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    mapping: Dict[str, str] = {}
+    for key, value in payload.items():
+        if isinstance(value, str):
+            mapping[str(key)] = value
+        elif isinstance(value, dict) and isinstance(value.get("source_root"), str):
+            mapping[str(key)] = value["source_root"]
+    return mapping
+
+
+def resolve_source_root(snapshot_dir: Path, namespace: str) -> Optional[Path]:
+    """Map a snapshot namespace back to the watched root it came from."""
+    source = read_roots_manifest(snapshot_dir).get(namespace)
+    return Path(source) if source else None
 
 
 def load_index(snapshot_dir: Path) -> Optional[Dict[str, Tuple[int, float]]]:
@@ -260,6 +289,51 @@ def restore_snapshot(
     restored = 0
     failed = 0
     total_bytes = 0
+
+    # Multi-root snapshots keep each watched root under a deterministic
+    # namespace subdirectory.  Restore each namespace separately so identical
+    # relative file names in two roots never overwrite each other, and use the
+    # roots.json mapping to label the matching source root.
+    manifest = read_roots_manifest(snapshot_dir)
+    if manifest:
+        resolved_target = Path(target_root).resolve()
+
+        def _resolved(path: Path) -> Path:
+            try:
+                return Path(path).resolve()
+            except OSError:
+                return Path(path)
+
+        # When the requested target is one of the snapshot's original roots,
+        # every namespace is restored straight back to *its own* source root.
+        # That is what "Original folder" means for a multi-root snapshot: the
+        # UI can only show one path, but each file must go back to the root it
+        # came from.  Any other target gets one labelled subfolder per root so
+        # identical relative names never overwrite each other.
+        restore_to_sources = any(
+            _resolved(source) == resolved_target
+            for source in manifest.values()
+        )
+        for namespace in sorted(manifest):
+            sub_snapshot = snapshot_dir / namespace
+            if not sub_snapshot.is_dir():
+                continue
+            source_root = resolve_source_root(snapshot_dir, namespace)
+            label = (source_root.name if source_root else namespace) or namespace
+            if restore_to_sources and source_root is not None:
+                sub_target = source_root
+            else:
+                sub_target = target_root / label
+            sub_index = load_index(sub_snapshot)
+            r, f, b = restore_snapshot(
+                sub_snapshot, sub_target, sub_index, dry_run=dry_run,
+                all_snapshots=None, target_snapshot_name=None,
+                verify_hashes=verify_hashes,
+            )
+            restored += r
+            failed += f
+            total_bytes += b
+        return restored, failed, total_bytes
 
     # Determine file list: from index if available, else walk snapshot dir.
     # Canary decoys are never user data: skip them defensively even if an
