@@ -2099,6 +2099,60 @@ async function changeWatchedFolder() {
     }
   }
 
+  async function addWatchedFolder() {
+    let selected = null;
+    try {
+      if (window.pywebview && window.pywebview.api) {
+        if (typeof window.pywebview.api.pick_watched_folder === 'function') {
+          selected = await window.pywebview.api.pick_watched_folder();
+        } else if (typeof window.pywebview.api.pickWatchedFolder === 'function') {
+          selected = await window.pywebview.api.pickWatchedFolder();
+        }
+      }
+    } catch (e) {
+      selected = null;
+    }
+    if (!selected) {
+      selected = window.prompt('Enter the full path of the business folder to monitor:', '');
+    }
+    if (!selected) return;
+    try {
+      const res = await fetchJson('/api/settings/watched-folders', {
+        method: 'POST',
+        body: { action: 'add', path: selected },
+      });
+      applyWatchedFoldersResponse(res);
+      showToast('safe', 'Watched folder added', selected);
+    } catch (e) {
+      showToast('danger', 'Could not add watched folder', String(e && e.message ? e.message : e));
+    }
+  }
+
+  async function removeWatchedFolder(folderPath) {
+    if (!folderPath) return;
+    try {
+      const res = await fetchJson('/api/settings/watched-folders', {
+        method: 'POST',
+        body: { action: 'remove', path: folderPath },
+      });
+      applyWatchedFoldersResponse(res);
+      showToast('safe', 'Watched folder removed', folderPath);
+    } catch (e) {
+      showToast('danger', 'Could not remove watched folder', String(e && e.message ? e.message : e));
+    }
+  }
+
+  function applyWatchedFoldersResponse(res) {
+    if (!appState.status) appState.status = {};
+    if (res && Array.isArray(res.watched_folders)) {
+      appState.status.watched_folders = res.watched_folders;
+      appState.status.watched_folder_details = res.watched_folder_details || [];
+      appState.status.watched_folder = res.watched_folder || res.watched_folders[0] || '';
+    }
+    settingsRenderedSig = '';
+    renderSettings({ force: true });
+  }
+
   async function saveSettingsChanges() {
     const d = appState.settingsDraft || getSavedSettingsSnapshot();
     const intervalMin = Math.min(1440, Math.max(1, Math.round(Number(d.backupIntervalMinutes) || 5)));
@@ -2190,6 +2244,7 @@ async function changeWatchedFolder() {
       networkIsolated: appState.networkIsolated,
       bootState: appState.bootState,
       watchedFolder: appState.status && appState.status.watched_folder,
+      watchedFolders: (appState.status && appState.status.watched_folders) || [],
       interval: appState.status && appState.status.backup_interval_minutes,
       canaryArmed: appState.status && appState.status.canary_armed,
       snapFolder: firstSnap && firstSnap.source_folder,
@@ -2203,6 +2258,23 @@ async function changeWatchedFolder() {
 
     const s = appState.status || {};
     const watchedFolder = s.watched_folder || (appState.snapshots[0] && appState.snapshots[0].source_folder) || DEFAULT_FOLDER;
+    const watchedFolders = (Array.isArray(s.watched_folders) && s.watched_folders.length)
+      ? s.watched_folders
+      : [watchedFolder];
+    const folderDetails = new Map(
+      (Array.isArray(s.watched_folder_details) ? s.watched_folder_details : [])
+        .map((detail) => [detail.path, detail])
+    );
+    const watchedFoldersHtml = watchedFolders.map((folderPath) => {
+      const detail = folderDetails.get(folderPath);
+      const found = detail ? Boolean(detail.exists) : true;
+      return `
+        <div class="settings-path-item watched-folder-row">
+          <span class="diag-kv-val path-text cg-mono" title="${esc(folderPath)}">${esc(folderPath)}</span>
+          <span class="badge-pill ${found ? 'pill-safe-soft' : 'pill-warn'}">${found ? 'Active' : 'Folder not found'}</span>
+          ${watchedFolders.length > 1 ? `<button type="button" class="btn btn-outline btn-sm" data-action="remove-watched-folder" data-path="${esc(folderPath)}">Remove</button>` : ''}
+        </div>`;
+    }).join('');
     const backupVault = (appState.snapshots[0] && appState.snapshots[0].backup_root) || (appState.demoMode ? 'D:\\CyberGuardVault\\Backups' : 'backups');
     const interval = Number(draft.backupIntervalMinutes || s.backup_interval_minutes || 5);
     const intervalPresets = [1, 2, 5, 10, 15, 30, 60];
@@ -2356,9 +2428,11 @@ async function changeWatchedFolder() {
 
               <div class="settings-path-list">
                 <div class="settings-path-item">
-                  <span class="diag-kv-label">Watched Business Folder</span>
-                  <span class="diag-kv-val path-text cg-mono">${esc(watchedFolder)}</span>
-  <button type="button" class="btn btn-outline btn-sm" data-action="change-watched-folder">Change Folder</button>
+                  <div class="watched-folders-head">
+                    <span class="diag-kv-label">Watched Business Folders</span>
+                    <button type="button" class="btn btn-outline btn-sm" data-action="add-watched-folder">+ Add Folder</button>
+                  </div>
+                  ${watchedFoldersHtml}
                 </div>
                 <div class="settings-path-item">
                   <span class="diag-kv-label">Backup Snapshot Vault</span>
@@ -3253,6 +3327,12 @@ async function changeWatchedFolder() {
           break;
         case 'change-watched-folder':
           changeWatchedFolder();
+          break;
+        case 'add-watched-folder':
+          addWatchedFolder();
+          break;
+        case 'remove-watched-folder':
+          removeWatchedFolder(actionBtn.dataset.path);
           break;
         case 'save-settings':
           saveSettingsChanges();

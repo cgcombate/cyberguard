@@ -3,7 +3,7 @@
 When running from a PyInstaller ``--onedir`` build (``sys.frozen`` is true and
 ``sys._MEIPASS`` points into the bundled ``_internal`` folder), read-only
 assets (``UI/``, ``assets/``, ``adapters.json``) live under ``sys._MEIPASS``
-while all writable runtime state (SQLite DB, backups, logs, watched folder,
+while all writable runtime state (SQLite DB, backups, logs, watched folders,
 stop flag, restore target) lives in a per-user data directory.
 
 In development / tests this module resolves to the project root, so dev
@@ -12,6 +12,7 @@ workflows and the pytest suite keep using the exact same paths as before.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -45,49 +46,231 @@ def get_data_dir() -> Path:
     return FINAL_DIR
 
 
-def _watched_folder_from_install_config() -> "Path | None":
-    """Read the install-time watched folder from install_config.json.
+# ----------------------------------------------------------------------
+# Watched folder configuration
+# ----------------------------------------------------------------------
 
-    Expected format: ``{"watched_folder": "C:\\\\Path\\\\To\\\\Folder"}``.
-    Returns ``None`` when the file is missing, unreadable, malformed or empty
-    so callers can fall back to the default watched folder.
-    """
-    import json
-    import os
+_INSTALL_CONFIG_NAME = "install_config.json"
 
-    config_path = get_data_dir() / "install_config.json"
+
+def _install_config_path() -> Path:
+    return get_data_dir() / _INSTALL_CONFIG_NAME
+
+
+def _normalize_entry(raw) -> "Path | None":
+    """Expand env/user vars and resolve one configured folder string."""
+    if not isinstance(raw, str):
+        return None
+    candidate = raw.strip().strip('"').strip("'")
+    if not candidate:
+        return None
+    expanded = os.path.expandvars(os.path.expanduser(candidate))
+    try:
+        return Path(expanded).resolve()
+    except (OSError, ValueError):
+        return Path(expanded)
+
+
+def _case_key(path: Path) -> str:
+    """Comparison key that is case-insensitive on Windows."""
+    return os.path.normcase(str(path))
+
+
+def _dedupe(paths) -> list[Path]:
+    """Drop duplicate folders case-insensitively on Windows, preserving order."""
+    seen = set()
+    unique: list[Path] = []
+    for path in paths:
+        key = _case_key(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(path)
+    return unique
+
+
+def _read_install_config() -> "dict | None":
+    """Read install_config.json (tolerating a UTF-8 BOM)."""
+    config_path = _install_config_path()
     try:
         with open(config_path, "r", encoding="utf-8-sig") as handle:
             payload = json.load(handle)
-        raw = payload.get("watched_folder") if isinstance(payload, dict) else None
-        if not isinstance(raw, str):
-            return None
-        candidate = raw.strip().strip('"').strip("'")
-        if not candidate:
-            return None
-        resolved = os.path.expandvars(os.path.expanduser(candidate))
-        return Path(resolved)
     except Exception:
         return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _configured_watched_strings() -> "list[str] | None":
+    """Return the raw configured folder strings, or None when not configured.
+
+    Reads the multi-folder ``watched_folders`` list first and migrates the
+    legacy single ``watched_folder`` string into a one-element list so older
+    installers/installs keep working.
+    """
+    payload = _read_install_config()
+    if payload is None:
+        return None
+
+    folders = payload.get("watched_folders")
+    if isinstance(folders, list):
+        cleaned = [raw for raw in folders if isinstance(raw, str) and raw.strip()]
+        if cleaned:
+            return cleaned
+        # An explicitly empty list is treated like "not configured" below.
+
+    legacy = payload.get("watched_folder")
+    if isinstance(legacy, str) and legacy.strip():
+        return [legacy]
+    return None
+
+
+def _default_watched_folders() -> list[Path]:
+    """Fallback watched folders when nothing is configured."""
+    if FROZEN:
+        return [get_data_dir() / "watched"]
+    from config import WATCHED_FOLDER
+    return [Path(WATCHED_FOLDER)]
+
+
+def get_watched_folders() -> list[Path]:
+    """Return every configured folder the background workers should watch.
+
+    Backward compatible: an install config with only the legacy singular
+    ``"watched_folder"`` is normalized into a one-element list.  When the
+    config is missing, malformed or empty the default watched folder is used.
+    """
+    configured = _configured_watched_strings()
+    if configured:
+        paths = []
+        for raw in configured:
+            normalized = _normalize_entry(raw)
+            if normalized is not None:
+                paths.append(normalized)
+        paths = _dedupe(paths)
+        if paths:
+            return paths
+    return _dedupe(_default_watched_folders())
+
+
+def _is_drive_root(path: Path) -> bool:
+    """True for a filesystem root such as ``C:\\`` or ``/``."""
+    try:
+        return path == Path(path.anchor) or path.parent == path
+    except (OSError, ValueError):
+        return False
+
+
+def _is_same_path(a: Path, b: Path) -> bool:
+    return _case_key(a) == _case_key(b)
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    """True when *child* is *parent* or a descendant of it (case-insensitive)."""
+    try:
+        child_key = Path(_case_key(child))
+        parent_key = Path(_case_key(parent))
+        child_key.relative_to(parent_key)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def validate_watched_folder(path, existing=None,
+                            allow_internal: bool = False) -> Path:
+    """Validate one watched folder and return its resolved path.
+
+    Rejects filesystem drive roots, the CyberGuard data directory (and its
+    ``backups``/``logs``/``db`` children), and folders that nest with an
+    already-configured folder (parent/child overlaps).  Raises ``ValueError``
+    with a user-facing message when the path is unsafe.
+
+    ``allow_internal`` lets a folder that was already configured by an older
+    installer (the legacy default under the data directory) keep working;
+    newly added folders must always pass the internal-path check.
+    """
+    resolved = _normalize_entry(str(path))
+    if resolved is None:
+        raise ValueError("Watched folder path must be a non-empty string")
+
+    if _is_drive_root(resolved):
+        raise ValueError(
+            f"Refusing to watch the filesystem drive root '{resolved}'. "
+            "Choose a business folder such as C:\\Users\\You\\Documents\\Business."
+        )
+
+    data_root = _normalize_entry(str(get_data_dir()))
+    if (not allow_internal and data_root is not None and (
+            _is_same_path(resolved, data_root) or _is_within(resolved, data_root))):
+        raise ValueError(
+            f"Refusing to watch '{resolved}' because it is inside CyberGuard's "
+            f"private data directory ({data_root}). Backups, logs, and the "
+            "database live there and must never be monitored."
+        )
+
+    for other in existing or []:
+        other_path = _normalize_entry(str(other))
+        if other_path is None or _is_same_path(resolved, other_path):
+            continue
+        if _is_within(resolved, other_path):
+            raise ValueError(
+                f"'{resolved}' is already inside the watched folder "
+                f"'{other_path}'. Watched folders cannot be nested."
+            )
+        if _is_within(other_path, resolved):
+            raise ValueError(
+                f"'{resolved}' would contain the already-watched folder "
+                f"'{other_path}'. Watched folders cannot be nested."
+            )
+    return resolved
+
+
+def set_watched_folders(paths) -> list[Path]:
+    """Validate, persist, and return the configured watched folders.
+
+    ``paths`` is an iterable of strings or ``Path`` objects.  Empty input (or
+    input containing no usable paths) falls back to the default watched
+    folder.  Raises ``ValueError`` for unsafe or nested folders.
+    """
+    if isinstance(paths, (str, Path)):
+        paths = [paths]
+
+    normalized: list[Path] = []
+    for item in paths or []:
+        entry = _normalize_entry(str(item))
+        if entry is None:
+            continue
+        normalized.append(entry)
+    normalized = _dedupe(normalized)
+    if not normalized:
+        # Empty input means "nothing to configure": use the safe default
+        # rather than validating (and potentially rejecting) it.
+        validated = _dedupe(_default_watched_folders())
+    else:
+        # Validate the complete final set against itself so callers get one
+        # consistent, clearly-worded error before anything is written.  A
+        # folder that is already effectively configured (for example the
+        # installer's legacy default under the data directory) is allowed to
+        # stay so adding an unrelated folder does not fail.
+        current = _dedupe(get_watched_folders())
+        validated = []
+        for entry in normalized:
+            allow_internal = any(
+                _is_same_path(entry, existing) for existing in current)
+            validated.append(validate_watched_folder(
+                entry, validated, allow_internal=allow_internal))
+        validated = _dedupe(validated)
+
+    config_path = _install_config_path()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"watched_folders": [str(path) for path in validated]}
+    with open(config_path, "w", encoding="utf-8-sig") as handle:
+        json.dump(payload, handle)
+    return validated
 
 
 def get_watched_folder() -> Path:
-    """Folder the file monitor watches.
-
-    Checks ``<data dir>/install_config.json`` first (written by the Windows
-    installer at install time); falls back to the default watched folder.
-    """
-    configured = _watched_folder_from_install_config()
-    if configured is not None:
-        try:
-            configured.mkdir(parents=True, exist_ok=True)
-        except Exception:
-            pass
-        return configured
-    if FROZEN:
-        return get_data_dir() / "watched"
-    from config import WATCHED_FOLDER
-    return Path(WATCHED_FOLDER)
+    """Backward-compatible singular accessor (first configured folder)."""
+    return get_watched_folders()[0]
 
 
 def get_backup_destination() -> Path:

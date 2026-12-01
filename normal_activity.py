@@ -46,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_paths import (  # noqa: E402
     get_data_dir,
     get_watched_folder,
+    get_watched_folders,
 )
 from config import BASE_DIR, WATCHED_FOLDER  # noqa: E402
 
@@ -244,8 +245,13 @@ def main(argv=None):
     )
     parser.add_argument("--seed", type=int, default=7,
                         help="Random seed for reproducibility (default: 7)")
-    parser.add_argument("--folder", default=str(WATCHED_FOLDER),
-                        help=f"Folder to operate in (default: {WATCHED_FOLDER})")
+    parser.add_argument("--folder", default=None,
+                        help=f"Folder to operate in (default: configured "
+                             f"watched folders, currently {WATCHED_FOLDER})")
+    parser.add_argument("--watched", action="append", default=None,
+                        metavar="FOLDER",
+                        help="Folder to operate in. Repeat to simulate activity "
+                             "across multiple watched folders.")
     parser.add_argument("--duration", type=float, default=0,
                         help="Stop automatically after N seconds (0 = run forever)")
     parser.add_argument("--min-delay", type=float, default=3.0,
@@ -257,13 +263,25 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     rng = random.Random(args.seed)
-    folder = _safe_folder(args.folder)
-    folder.mkdir(parents=True, exist_ok=True)
+    if args.watched:
+        raw_folders = list(args.watched)
+    elif args.folder:
+        raw_folders = [args.folder]
+    else:
+        raw_folders = [str(p) for p in get_watched_folders()]
+    folders = []
+    for raw in raw_folders:
+        safe = _safe_folder(raw)
+        safe.mkdir(parents=True, exist_ok=True)
+        folders.append(safe)
+    if not folders:
+        folders = [_safe_folder(str(WATCHED_FOLDER))]
+    folder = folders[0]
 
     log_path = folder / "activity_ground_truth.csv"
 
     print(f"Normal activity simulator starting")
-    print(f"  Folder: {folder}")
+    print(f"  Folder(s): {', '.join(str(p) for p in folders)}")
     print(f"  Seed: {args.seed}")
     print(f"  Duration: {args.duration}s (0=forever)")
     print(f"  Delay: {args.min_delay}-{args.max_delay}s")
@@ -284,7 +302,8 @@ def main(argv=None):
                 break
 
             action = rng.choice(actions)
-            action(rng, folder, log_path)
+            target_folder = folder if len(folders) == 1 else rng.choice(folders)
+            action(rng, target_folder, log_path)
             count += 1
 
             delay = rng.uniform(args.min_delay, args.max_delay)

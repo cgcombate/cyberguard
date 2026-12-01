@@ -40,6 +40,9 @@ from app_paths import (  # noqa: E402
     get_resource_path,
     get_restore_root,
     get_watched_folder,
+    get_watched_folders,
+    set_watched_folders,
+    validate_watched_folder,
 )
 
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
@@ -69,10 +72,12 @@ CANARY_COMPONENT = "canary_tripwire"
 
 # Frozen-aware runtime paths (identical to config values in development).
 WATCHED_FOLDER = get_watched_folder()
+WATCHED_FOLDERS = get_watched_folders()
 BACKUP_DESTINATION = get_backup_destination()
 RESTORE_ROOT = get_restore_root()
 # Back-compat aliases (tests patch the CONFIG_* names).
 CONFIG_WATCHED_FOLDER = WATCHED_FOLDER
+CONFIG_WATCHED_FOLDERS = WATCHED_FOLDERS
 CONFIG_DATABASE_PATH = DB_PATH
 CONFIG_BACKUP_INTERVAL = BACKUP_INTERVAL_MINUTES
 CONFIG_RESTORE_ROOT = RESTORE_ROOT
@@ -170,6 +175,22 @@ def status():
     last_backup = state_store.get_last_backup_time(DB_PATH)
     total_snapshots = state_store.count_snapshots(DB_PATH)
     ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
+    folders = get_watched_folders()
+    folder_details = []
+    for folder in folders:
+        try:
+            exists = folder.is_dir()
+            writable = exists and os.access(str(folder), os.W_OK)
+        except OSError:
+            exists = False
+            writable = False
+        folder_details.append({
+            "path": str(folder),
+            "exists": exists,
+            "is_dir": exists,
+            "writable": writable,
+            "healthy": exists and writable,
+        })
     return jsonify({
         "components": components,
         "active_alerts": active_alerts,
@@ -178,7 +199,9 @@ def status():
         "backup_interval_minutes": ui_settings["backup_interval_minutes"],
         "server_time": datetime.now().astimezone().isoformat(timespec="milliseconds"),
         "canary_armed": canary_armed,
-        "watched_folder": str(get_watched_folder()),
+        "watched_folder": str(folders[0]) if folders else "",
+        "watched_folders": [str(folder) for folder in folders],
+        "watched_folder_details": folder_details,
     })
 
 
@@ -244,32 +267,142 @@ def update_settings():
     return jsonify(ui_settings)
 
 
+def _notify_watched_folders_changed() -> None:
+    """Publish a reload nonce so the launcher restarts folder workers."""
+    try:
+        state_store.set_setting(
+            DB_PATH, "watched_folders_reload_nonce", str(time.time()))
+    except Exception:
+        app.logger.exception("Failed to signal watched-folder reload")
+
+
+def _watched_folders_payload(folders) -> dict:
+    details = []
+    for folder in folders:
+        try:
+            exists = folder.is_dir()
+            writable = exists and os.access(str(folder), os.W_OK)
+        except OSError:
+            exists = False
+            writable = False
+        details.append({
+            "path": str(folder),
+            "exists": exists,
+            "is_dir": exists,
+            "writable": writable,
+            "healthy": exists and writable,
+        })
+    return {
+        "watched_folder": str(folders[0]) if folders else "",
+        "watched_folders": [str(folder) for folder in folders],
+        "watched_folder_details": details,
+    }
+
+
+def _refresh_watched_globals() -> list:
+    """Refresh module-level aliases after the persisted list changes."""
+    global WATCHED_FOLDER, WATCHED_FOLDERS
+    global CONFIG_WATCHED_FOLDER, CONFIG_WATCHED_FOLDERS
+    WATCHED_FOLDERS = get_watched_folders()
+    WATCHED_FOLDER = WATCHED_FOLDERS[0] if WATCHED_FOLDERS else WATCHED_FOLDER
+    CONFIG_WATCHED_FOLDERS = WATCHED_FOLDERS
+    CONFIG_WATCHED_FOLDER = WATCHED_FOLDER
+    return WATCHED_FOLDERS
+
+
+@app.post("/api/settings/watched-folders")
+def update_watched_folders():
+    """Add or remove one watched folder, persisting the full list.
+
+    Body: ``{"action": "add"|"remove", "path": "C:\\\\Data\\\\Business"}``
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    action = data.get("action")
+    raw_path = data.get("path")
+    if action not in ("add", "remove"):
+        return jsonify({"error": "action must be 'add' or 'remove'"}), 400
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return jsonify({"error": "path must be a non-empty string"}), 400
+
+    current = get_watched_folders()
+    cleaned = os.path.expandvars(os.path.expanduser(raw_path.strip()))
+    try:
+        target_key = os.path.normcase(str(Path(cleaned).resolve()))
+    except (OSError, ValueError):
+        target_key = os.path.normcase(cleaned)
+
+    if action == "add":
+        try:
+            candidate = validate_watched_folder(cleaned, current)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except Exception:
+            app.logger.exception("Invalid watched folder path")
+            return jsonify({"error": "Invalid watched folder path"}), 400
+        if any(os.path.normcase(str(folder)) == target_key for folder in current):
+            return jsonify(_watched_folders_payload(current))
+        new_list = list(current) + [candidate]
+    else:
+        remaining = [
+            folder for folder in current
+            if os.path.normcase(str(folder)) != target_key
+        ]
+        if len(remaining) == len(current):
+            return jsonify({"error": f"'{raw_path}' is not a watched folder"}), 404
+        if not remaining:
+            return jsonify({
+                "error": "At least one watched folder must remain configured."
+            }), 400
+        new_list = remaining
+
+    try:
+        folders = set_watched_folders(new_list)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        app.logger.exception("Failed to write install_config.json")
+        return jsonify({"error": "Failed to update watched folders"}), 500
+
+    if action == "add":
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            import canary as canary_mod
+            canary_mod.deploy_canaries_many([candidate], db_path=DB_PATH)
+        except Exception:
+            # A decoy hiccup must not undo a successfully saved folder.
+            app.logger.exception("Failed to plant decoys in new folder")
+
+    _refresh_watched_globals()
+    _notify_watched_folders_changed()
+    return jsonify(_watched_folders_payload(folders))
+
+
 @app.post("/api/settings/watched-folder")
 def update_watched_folder():
+    """Legacy single-folder endpoint (replaces the list with one folder)."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Request body must be a JSON object"}), 400
     folder = data.get("folder")
     if not isinstance(folder, str) or not folder.strip():
         return jsonify({"error": "folder must be a non-empty string"}), 400
-    from app_paths import get_data_dir
-    import os
-    config_path = get_data_dir() / "install_config.json"
     try:
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        selected = os.path.expandvars(os.path.expanduser(folder.strip()))
-        selected_path = Path(selected)
-        selected_path.mkdir(parents=True, exist_ok=True)
-        config_path.write_text(
-            json.dumps({"watched_folder": str(selected_path)}),
-            encoding="utf-8-sig",
-        )
+        folders = set_watched_folders([folder.strip()])
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     except Exception:
         app.logger.exception("Failed to write install_config.json")
         return jsonify({"error": "Failed to update watched folder"}), 500
-    global WATCHED_FOLDER
-    WATCHED_FOLDER = get_watched_folder()
-    return jsonify({"watched_folder": str(WATCHED_FOLDER)})
+    for item in folders:
+        try:
+            item.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+    _refresh_watched_globals()
+    _notify_watched_folders_changed()
+    return jsonify(_watched_folders_payload(folders))
 
 
 def _clamp_limit(raw, default_value: int) -> int:
@@ -396,9 +529,19 @@ def canary_status():
 @app.post("/api/canary/rearm")
 def canary_rearm():
     import canary as canary_mod
+    folders = list(CONFIG_WATCHED_FOLDERS or [])
+    # Tests and older callers patch the singular alias; honour it when it no
+    # longer matches the first entry of the configured list.
+    if (CONFIG_WATCHED_FOLDER
+            and (not folders
+                 or os.path.normcase(str(CONFIG_WATCHED_FOLDER))
+                 != os.path.normcase(str(folders[0])))):
+        folders = [CONFIG_WATCHED_FOLDER]
+    if not folders:
+        folders = get_watched_folders()
     try:
-        baselines = canary_mod.rearm_canaries(
-            CONFIG_WATCHED_FOLDER, db_path=DB_PATH, include_subfolders=True)
+        baselines = canary_mod.rearm_canaries_many(
+            folders, db_path=DB_PATH, include_subfolders=True)
     except Exception:
         app.logger.exception("Canary re-arm failed")
         return jsonify({"error": "Canary re-arm failed"}), 500

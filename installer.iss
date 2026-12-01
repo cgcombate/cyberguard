@@ -68,7 +68,7 @@ begin
     StringChangeEx(Chosen, '\', '\\', True);
     StringChangeEx(Chosen, '"', '\"', True);
     ConfigPath := ExpandConstant('{localappdata}\CyberGuardSME\install_config.json');
-    SaveStringToFile(ConfigPath, '{"watched_folder": "' + Chosen + '"}', False);
+    SaveStringToFile(ConfigPath, '{"watched_folders": ["' + Chosen + '"]}', False);
   end;
 end;
 

@@ -1,5 +1,6 @@
 import json
 import os, sys, time
+from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state_store, canary, windows_integration
 import file_monitor as fm
@@ -161,6 +162,159 @@ def test_watched_folder_install_config_malformed_falls_back(tmp_path, monkeypatc
     monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
     (tmp_path / "install_config.json").write_text("{not json", encoding="utf-8")
     assert get_watched_folder() == _Path(_config.WATCHED_FOLDER)
+
+
+def test_legacy_watched_folder_migrates_to_get_watched_folders(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
+    legacy = tmp_path / "legacy_business"
+    legacy.mkdir()
+    (tmp_path / "install_config.json").write_text(
+        json.dumps({"watched_folder": str(legacy)}), encoding="utf-8")
+    assert app_paths.get_watched_folders() == [legacy]
+    # The singular accessor remains the first entry.
+    assert app_paths.get_watched_folder() == legacy
+
+
+def test_watched_folders_list_round_trip(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path / "data")
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    first.mkdir()
+    second.mkdir()
+    saved = app_paths.set_watched_folders([first, second])
+    assert saved == [first, second]
+    assert app_paths.get_watched_folders() == [first, second]
+    raw = (tmp_path / "data" / "install_config.json").read_text(
+        encoding="utf-8-sig")
+    assert json.loads(raw)["watched_folders"] == [str(first), str(second)]
+
+
+def test_watched_folder_validation_rejects_unsafe_paths(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    data_dir = tmp_path / "data"
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: data_dir)
+    good = tmp_path / "business"
+    good.mkdir()
+
+    with pytest.raises(ValueError):
+        app_paths.set_watched_folders([Path("C:\\")])
+    with pytest.raises(ValueError):
+        app_paths.set_watched_folders([data_dir / "backups"])
+    with pytest.raises(ValueError):
+        app_paths.set_watched_folders([data_dir])
+
+    app_paths.set_watched_folders([good])
+    with pytest.raises(ValueError):
+        app_paths.set_watched_folders([good, good / "nested"])
+    with pytest.raises(ValueError):
+        app_paths.set_watched_folders([good / "nested", good])
+
+
+def test_api_watched_folders_add_remove_and_last_folder_guard(tmp_path, monkeypatch):
+    import api
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    data_dir = tmp_path / "data"
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: data_dir)
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    monkeypatch.setattr(
+        app_paths, "_default_watched_folders", lambda: [seed])
+    db = _db(tmp_path)
+    monkeypatch.setattr(api, "DB_PATH", db)
+    api.app.config.update(TESTING=True)
+    client = api.app.test_client()
+
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    res = client.post("/api/settings/watched-folders",
+                      json={"action": "add", "path": str(first)})
+    assert res.status_code == 200, res.get_json()
+    assert str(first) in res.get_json()["watched_folders"]
+    # Newly added folders get fresh decoys.
+    assert any(canary.is_canary_file(p) for p in first.iterdir())
+
+    res = client.post("/api/settings/watched-folders",
+                      json={"action": "add", "path": str(second)})
+    assert res.status_code == 200, res.get_json()
+    assert {str(first), str(second)}.issubset(
+        set(res.get_json()["watched_folders"]))
+
+    res = client.post("/api/settings/watched-folders",
+                      json={"action": "remove", "path": str(second)})
+    assert res.status_code == 200
+    data = client.get("/api/status").get_json()
+    assert data["watched_folders"] == [str(seed), str(first)]
+    assert data["watched_folder"] == str(seed)
+
+    # Removing down to the final folder is refused.
+    assert client.post("/api/settings/watched-folders",
+                       json={"action": "remove", "path": str(first)}).status_code == 200
+    res = client.post("/api/settings/watched-folders",
+                      json={"action": "remove", "path": str(seed)})
+    assert res.status_code == 400
+    assert "At least one" in res.get_json()["error"]
+
+    # Invalid internal/nested paths are surfaced as clean 400s.
+    res = client.post("/api/settings/watched-folders",
+                      json={"action": "add", "path": str(data_dir / "logs")})
+    assert res.status_code == 400
+
+
+def test_backup_snapshot_namespace_isolation(tmp_path):
+    import backup_agent as ba
+    root_one = (tmp_path / "One").resolve()
+    root_two = (tmp_path / "Two").resolve()
+    root_one.mkdir()
+    root_two.mkdir()
+    (root_one / "same.txt").write_text("from-one", encoding="utf-8")
+    (root_two / "same.txt").write_text("from-two", encoding="utf-8")
+
+    dest = tmp_path / "backups"
+    logger = ba.BackupLogger(tmp_path / "backup_log.csv")
+    try:
+        indexes, copied, _bytes, _duration = ba.run_multi_backup_cycle(
+            [root_one, root_two], dest, {}, logger, 1)
+    finally:
+        logger.close()
+
+    snapshot = sorted(dest.glob("backup_*"))[-1]
+    ns_one = ba.snapshot_namespace(root_one)
+    ns_two = ba.snapshot_namespace(root_two)
+    assert ns_one != ns_two
+    assert (snapshot / ns_one / "same.txt").read_text(encoding="utf-8") == "from-one"
+    assert (snapshot / ns_two / "same.txt").read_text(encoding="utf-8") == "from-two"
+    assert copied == 2
+    manifest = ba.read_roots_manifest(snapshot)
+    assert manifest[ns_one] == str(root_one)
+    assert manifest[ns_two] == str(root_two)
+    assert set(indexes) == {str(root_one), str(root_two)}
+
+    # Restore resolves each namespace back to a matching source root label.
+    import restore
+    assert restore.resolve_source_root(snapshot, ns_one) == root_one
+
+    # Restoring to a different folder keeps one labelled subfolder per root.
+    safe_target = tmp_path / "restored"
+    restored, failed, _ = restore.restore_snapshot(
+        snapshot, safe_target, None, all_snapshots=None,
+        target_snapshot_name=None)
+    assert (restored, failed) == (2, 0)
+    assert (safe_target / "One" / "same.txt").read_text(encoding="utf-8") == "from-one"
+    assert (safe_target / "Two" / "same.txt").read_text(encoding="utf-8") == "from-two"
+
+    # "Original folder" restores each namespace to the root it came from,
+    # even though the dialog can only name one of them.
+    (root_one / "same.txt").write_text("damaged-one", encoding="utf-8")
+    (root_two / "same.txt").write_text("damaged-two", encoding="utf-8")
+    restored, failed, _ = restore.restore_snapshot(
+        snapshot, root_one, None, all_snapshots=None,
+        target_snapshot_name=None)
+    assert (restored, failed) == (2, 0)
+    assert (root_one / "same.txt").read_text(encoding="utf-8") == "from-one"
+    assert (root_two / "same.txt").read_text(encoding="utf-8") == "from-two"
 
 
 def test_watched_folder_install_config_bom(tmp_path, monkeypatch):

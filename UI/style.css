@@ -3189,6 +3189,24 @@ select {
   gap: 2px;
 }
 
+.watched-folders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cg-space-2);
+}
+
+.watched-folder-row {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cg-space-2);
+}
+
+.watched-folder-row .diag-kv-val {
+  flex: 1 1 180px;
+}
+
 .settings-btn-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

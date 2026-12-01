@@ -2,11 +2,24 @@
 #   dist\CyberGuardSME\CyberGuardSME.exe
 #   dist\CyberGuardSME-Setup.exe
 # Usage (from the project root):
-#   .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean CyberGuardSME.spec
+#   .\build_exe.ps1
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
+
+# PyInstaller writes its INFO/DEBUG log to stderr. Windows PowerShell treats
+# native stderr as a terminating error when ErrorActionPreference is Stop, so
+# run native tools with a relaxed preference and check their exit code.
+$nativePreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+
 & ".venv\Scripts\python.exe" -m PyInstaller `
-    --noconfirm --clean CyberGuardSME.spec
+    --noconfirm --clean CyberGuardSME.spec 2>&1 | ForEach-Object { Write-Host $_ }
+$pyinstallerExit = $LASTEXITCODE
+$ErrorActionPreference = $nativePreference
+if ($pyinstallerExit -ne 0) {
+    Write-Host "PyInstaller failed with exit code $pyinstallerExit"
+    exit $pyinstallerExit
+}
 Write-Host "PyInstaller build complete: dist\CyberGuardSME\CyberGuardSME.exe"
 
 $iscc = @(
@@ -19,9 +32,12 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 if ($iscc) {
-    & $iscc "installer.iss"
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
+    $ErrorActionPreference = "Continue"
+    & $iscc "installer.iss" 2>&1 | ForEach-Object { Write-Host $_ }
+    $isccExit = $LASTEXITCODE
+    $ErrorActionPreference = $nativePreference
+    if ($isccExit -ne 0) {
+        exit $isccExit
     }
     Write-Host "Inno Setup build complete: dist\CyberGuardSME-Setup.exe"
 } else {
