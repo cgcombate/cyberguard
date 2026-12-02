@@ -7,6 +7,8 @@ _publish_adapters are all monkeypatched.
 import json
 import time
 
+import pytest
+
 import command_worker as cw
 import state_store
 
@@ -14,6 +16,15 @@ import state_store
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _elevated_real_network_env(monkeypatch):
+    """Tests here drive the REAL (opt-in) network path, so simulate an
+    elevated operator session; isolation itself stays fully mocked."""
+    monkeypatch.setattr(cw, "_detect_admin", lambda: True)
+    monkeypatch.setattr(cw, "persist_disabled_adapters", lambda names: list(names))
+    monkeypatch.setattr(cw, "get_disabled_adapters", lambda: [])
+
 
 class _Result:
     def __init__(self, returncode=0, stdout="", stderr=""):

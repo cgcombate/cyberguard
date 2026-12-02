@@ -210,6 +210,7 @@ def test_real_disconnect_netsh_timeout_fails(tmp_path, monkeypatch):
     db = _init_db(tmp_path)
     monkeypatch.setattr(cw, "_detect_adapters", lambda: [_adapter()])
     monkeypatch.setattr(cw, "_publish_adapters", lambda: None)
+    monkeypatch.setattr(cw, "_detect_admin", lambda: True)
     monkeypatch.setattr(cw.subprocess, "run", _raise_timeout)
     result = _process(db, "disconnect_computer", {"interface": "Ethernet"}, allow_real=True)
     assert result["status"] == "failed"
@@ -220,6 +221,7 @@ def test_real_reconnect_netsh_timeout_fails(tmp_path, monkeypatch):
     db = _init_db(tmp_path)
     monkeypatch.setattr(cw, "_detect_adapters", lambda: [_adapter()])
     monkeypatch.setattr(cw, "_publish_adapters", lambda: None)
+    monkeypatch.setattr(cw, "_detect_admin", lambda: True)
     monkeypatch.setattr(cw.subprocess, "run", _raise_timeout)
     result = _process(db, "reconnect_computer", {"interface": "Ethernet"}, allow_real=True)
     assert result["status"] == "failed"
@@ -269,7 +271,8 @@ def test_api_host_guard_rejects_unsafe_host(api_client):
     assert r.get_json() == {"error": "Forbidden host"}
 
 
-def test_api_origin_guard_on_post_commands(api_client):
+def test_api_origin_guard_on_post_commands(api_client, monkeypatch):
+    monkeypatch.setattr(cw, "_detect_admin", lambda: True)
     r = api_client.post("/api/commands", json={"type": "disconnect_computer"},
                        headers={"Origin": "https://evil.com"})
     assert r.status_code == 403
@@ -298,7 +301,8 @@ def test_api_oversized_body_returns_413(api_client):
     assert r.get_json() == {"error": "Request body too large"}
 
 
-def test_api_post_commands_validation(api_client):
+def test_api_post_commands_validation(api_client, monkeypatch):
+    monkeypatch.setattr(cw, "_detect_admin", lambda: True)
     r = api_client.post("/api/commands", json=[])
     assert r.status_code == 400
 

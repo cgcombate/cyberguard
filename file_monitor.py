@@ -581,9 +581,24 @@ class WatchedFolderHandler(FileSystemEventHandler):
                 state_store.heartbeat(
                     self.db_path, CANARY_COMPONENT, "tripped")
                 if state_store.get_auto_isolate_on_canary(self.db_path):
-                    state_store.insert_command(
-                        self.db_path, "disconnect_computer",
-                        {"reason": "canary_tripwire"})
+                    import command_worker as cw
+                    if cw.is_admin():
+                        state_store.insert_command(
+                            self.db_path, "disconnect_computer",
+                            {"reason": "canary_tripwire"})
+                    else:
+                        # Un-elevated: never queue a destructive isolation for a
+                        # process that could not perform it. Record the
+                        # admin-required warning instead of acting.
+                        try:
+                            state_store.set_setting(
+                                self.db_path,
+                                "canary_admin_required_warning",
+                                str(time.time()))
+                        except Exception:
+                            pass
+                        print(f"[{_console_ts()}] [CANARY] auto-isolate skipped: "
+                              f"administrator rights required")
             except Exception:
                 pass
 
