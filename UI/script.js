@@ -2088,10 +2088,7 @@ async function changeWatchedFolder() {
         body: { folder: selected },
       });
       if (res && res.watched_folder) {
-        if (!appState.status) appState.status = {};
-        appState.status.watched_folder = res.watched_folder;
-        settingsRenderedSig = '';
-        renderSettings({ force: true });
+        applyWatchedFoldersResponse(res);
         showToast('safe', 'Watched folder updated', res.watched_folder);
       }
     } catch (e) {
@@ -2149,6 +2146,11 @@ async function changeWatchedFolder() {
       appState.status.watched_folder_details = res.watched_folder_details || [];
       appState.status.watched_folder = res.watched_folder || res.watched_folders[0] || '';
     }
+    // Both views read watchedFolder(s) from appState.status: refresh the
+    // Overview hero/engine summary immediately, not just the Settings pane,
+    // so add/remove never leaves stale folder text on screen while the next
+    // telemetry poll is in flight.
+    renderOverview();
     settingsRenderedSig = '';
     renderSettings({ force: true });
   }

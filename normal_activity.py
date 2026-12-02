@@ -44,6 +44,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_paths import (  # noqa: E402
+    existing_watched_folders,
     get_data_dir,
     get_watched_folder,
     get_watched_folders,
@@ -69,8 +70,18 @@ LOG_HEADER = ["timestamp", "action", "file", "details"]
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _safe_folder(folder: str) -> Path:
+def _safe_folder(folder: str, allow_external: bool = False) -> Path:
+    """Resolve a configured watched folder.
+
+    Explicitly configured watched folders may live anywhere on disk (for
+    example ``D:\\My Business (2026)\\Docs``), so they are trusted when
+    ``allow_external`` is set.  Path strings are never shell-quoted or split;
+    argparse receives them as single ``--watched`` arguments and Path keeps
+    spaces/parentheses intact.
+    """
     p = Path(folder).resolve()
+    if allow_external:
+        return p
     try:
         p.relative_to(PROJECT_ROOT)
     except ValueError:
@@ -269,13 +280,11 @@ def main(argv=None):
         raw_folders = [args.folder]
     else:
         raw_folders = [str(p) for p in get_watched_folders()]
-    folders = []
-    for raw in raw_folders:
-        safe = _safe_folder(raw)
-        safe.mkdir(parents=True, exist_ok=True)
-        folders.append(safe)
+    folders = existing_watched_folders(
+        _safe_folder(raw, allow_external=True) for raw in raw_folders)
     if not folders:
-        folders = [_safe_folder(str(WATCHED_FOLDER))]
+        print("WARNING: no configured watched folder exists; nothing to simulate.")
+        return
     folder = folders[0]
 
     log_path = folder / "activity_ground_truth.csv"

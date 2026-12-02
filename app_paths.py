@@ -273,6 +273,28 @@ def get_watched_folder() -> Path:
     return get_watched_folders()[0]
 
 
+def existing_watched_folders(paths=None, announce: bool = True) -> list[Path]:
+    """Return watched folders that currently exist as directories.
+
+    A missing folder is *skipped and reported*, never created: the other
+    configured roots must keep working, and the full configured list must
+    remain intact so the API/UI can show the missing folder as
+    ``Folder not found``.  Paths are returned unchanged (including spaces and
+    parentheses), so callers can forward them as single CLI arguments.
+    """
+    candidates = list(paths) if paths is not None else get_watched_folders()
+    existing: list[Path] = []
+    for candidate in candidates:
+        folder = Path(candidate)
+        if folder.is_dir():
+            existing.append(folder)
+        elif announce:
+            reason = ("is not a directory" if folder.exists()
+                      else "does not exist")
+            print(f"WARNING: watched folder {reason}, skipping: {folder}")
+    return existing
+
+
 def get_backup_destination() -> Path:
     """Backup snapshot destination root (frozen: per-user data subdir)."""
     if FROZEN:

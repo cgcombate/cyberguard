@@ -40,6 +40,7 @@ from app_paths import (  # noqa: E402
     get_data_dir,
     get_database_path,
     get_resource_path,
+    existing_watched_folders,
     get_restore_root,
     get_watched_folder,
     get_watched_folders,
@@ -327,12 +328,11 @@ def validate_config() -> list[str]:
     """Return list of error messages (empty = valid)."""
     errors = []
 
-    # Watched folders must exist and must not overlap the backup vault.
+    # A missing watched folder is not fatal: other roots must keep running and
+    # Settings must be able to show the missing one. It is reported as a
+    # warning during startup instead (see main()). The backup vault must not
+    # overlap any configured root, present or missing.
     for folder in WATCHED_FOLDERS:
-        if not folder.exists():
-            errors.append(f"Watched folder does not exist: {folder}")
-        elif not folder.is_dir():
-            errors.append(f"Watched folder is not a directory: {folder}")
         if is_path_inside(BACKUP_DESTINATION, folder):
             errors.append(
                 f"Backup destination ({BACKUP_DESTINATION}) is inside the "
@@ -720,11 +720,12 @@ def main(argv=None):
             "on every Python version. Continuing anyway."
         )
 
-    # ---- Create required runtime folders on first run ----
-    for folder in WATCHED_FOLDERS:
-        if not folder.exists():
-            folder.mkdir(parents=True, exist_ok=True)
-            print(f"[launcher] Created watched folder: {folder}")
+    # ---- Required runtime folders on first run ----
+    # Configured watched folders are NOT auto-created: if one is missing (for
+    # example an unplugged drive), the workers skip it while the rest keep
+    # working, and /api/status surfaces it for the Settings "Folder not found"
+    # pill. The backup vault is ours to create.
+    existing_watched_folders(WATCHED_FOLDERS)
     if not BACKUP_DESTINATION.exists():
         BACKUP_DESTINATION.mkdir(parents=True, exist_ok=True)
         print(f"[launcher] Created backup destination: {BACKUP_DESTINATION}")

@@ -40,6 +40,7 @@ state_store = None
 # Import shared config for default paths.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_paths import (  # noqa: E402
+    existing_watched_folders,
     get_database_path,
     get_watched_folder,
     get_watched_folders,
@@ -894,8 +895,12 @@ def main(argv=None):
     if not watched_folders:
         watched_folders = list(get_watched_folders())
 
-    for folder in watched_folders:
-        os.makedirs(folder, exist_ok=True)
+    # Do not create missing roots here: a folder that vanished (a disconnected
+    # drive, a renamed share) must stay visible as missing in Settings while
+    # the remaining roots are monitored normally.
+    watched_folders = existing_watched_folders(watched_folders)
+    if not watched_folders:
+        print("WARNING: no configured watched folder exists; monitor is idle.")
 
     # Optional state store. Imported here (not at module top) so that
     # running without --db behaves exactly as before.  Declared global so

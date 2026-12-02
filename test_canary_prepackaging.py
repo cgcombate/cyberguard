@@ -345,3 +345,211 @@ def test_watched_folder_install_config_bom(tmp_path, monkeypatch):
     affected = json.loads(second[0]["affected_files"] or "[]")
     assert len(affected) >= 2
     logger.close()
+
+
+# ---------------------------------------------------------------------------
+# Multi-folder edge cases: quoted paths, missing folders, UI state sync
+# ---------------------------------------------------------------------------
+
+class _FakeProc:
+    pid = 4242
+
+
+def _interrupt(_seconds):
+    raise KeyboardInterrupt
+
+
+def _install_fake_monitor(monkeypatch):
+    """Replace the monitor's observer/workers so main() can be run in tests."""
+    class FakeObserver:
+        def __init__(self):
+            self.scheduled = []
+
+        def schedule(self, handler, path, recursive=False):
+            self.scheduled.append(str(path))
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def join(self):
+            pass
+
+    class FakeHandler:
+        enable_canary = False
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+    class FakeLogger:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def close(self):
+            pass
+
+    observer = FakeObserver()
+    monkeypatch.setattr(fm, "Observer", lambda: observer)
+    monkeypatch.setattr(fm, "WatchedFolderHandler", FakeHandler)
+    monkeypatch.setattr(fm, "SuspicionTracker", lambda **kwargs: object())
+    monkeypatch.setattr(fm, "ActivityLogger", FakeLogger)
+    monkeypatch.setattr(fm.time, "sleep", _interrupt)
+    return observer
+
+
+def test_watched_paths_with_spaces_and_parentheses_survive_cli_and_restore(
+        tmp_path, monkeypatch):
+    import backup_agent as ba
+    import normal_activity
+    import restore
+    import start_system
+
+    spaced = (tmp_path / "My Business (2026)" / "Docs").resolve()
+    spaced.mkdir(parents=True)
+    plain = (tmp_path / "Second Folder").resolve()
+    plain.mkdir()
+    (spaced / "same.txt").write_text("from-spaced", encoding="utf-8")
+    (plain / "same.txt").write_text("from-plain", encoding="utf-8")
+
+    # 1) Launcher forwards each path as ONE argv element, never a shell string.
+    captured = {}
+
+    def fake_popen(cmd, **kwargs):
+        captured["cmd"] = list(cmd)
+        captured["kwargs"] = kwargs
+        return _FakeProc()
+
+    monkeypatch.setattr(start_system, "WATCHED_FOLDERS", [spaced, plain])
+    monkeypatch.setattr(start_system, "get_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(start_system, "procs", {})
+    monkeypatch.setattr(start_system, "started_order", [])
+    monkeypatch.setattr(start_system, "restart_counts", {})
+    monkeypatch.setattr(start_system, "log_files", {})
+    monkeypatch.setattr(start_system.subprocess, "Popen", fake_popen)
+    assert start_system.start_component({
+        "name": "monitor", "script": "file_monitor.py",
+        "args": lambda: start_system._watched_cli_args(),
+    })
+    cmd = captured["cmd"]
+    assert isinstance(cmd, list)
+    assert cmd.count("--watched") == 2
+    assert cmd.count(str(spaced)) == 1
+    assert cmd.count(str(plain)) == 1
+    assert not captured["kwargs"].get("shell")
+
+    # 2) The monitor schedules the exact path (spaces/parentheses intact).
+    observer = _install_fake_monitor(monkeypatch)
+    fm.main(["--watched", str(spaced), "--db", "",
+             "--log", str(tmp_path / "activity.csv")])
+    assert observer.scheduled == [str(spaced)]
+
+    # 3) The activity simulator accepts a configured external path verbatim.
+    seen = []
+
+    def fake_action(rng, target_folder, log_path, details=""):
+        seen.append(target_folder)
+
+    for name in ("action_append_sale", "action_update_inventory",
+                 "action_add_daily_report", "action_delete_temp"):
+        monkeypatch.setattr(normal_activity, name, fake_action)
+    monkeypatch.setattr(normal_activity.time, "sleep", _interrupt)
+    normal_activity.main(["--watched", str(spaced), "--seed", "7"])
+    assert seen and seen[0] == spaced
+
+    # 4) roots.json keeps the full path and restore maps the namespace back.
+    dest = tmp_path / "backups"
+    logger = ba.BackupLogger(tmp_path / "backup_log.csv")
+    try:
+        ba.run_multi_backup_cycle([spaced, plain], dest, {}, logger, 1)
+    finally:
+        logger.close()
+    snapshot = sorted(dest.glob("backup_*"))[-1]
+    ns_spaced = ba.snapshot_namespace(spaced)
+    manifest = ba.read_roots_manifest(snapshot)
+    assert manifest[ns_spaced] == str(spaced)
+    assert restore.resolve_source_root(snapshot, ns_spaced) == spaced
+    (spaced / "same.txt").write_text("damaged", encoding="utf-8")
+    restored, failed, _bytes = restore.restore_snapshot(
+        snapshot, spaced, None, all_snapshots=None,
+        target_snapshot_name=None)
+    assert (restored, failed) == (2, 0)
+    assert (spaced / "same.txt").read_text(encoding="utf-8") == "from-spaced"
+
+
+def test_missing_watched_folder_at_boot_is_skipped_and_reported(
+        tmp_path, monkeypatch, capsys):
+    import api
+    import backup_agent as ba
+    import start_system
+
+    existing = (tmp_path / "Business").resolve()
+    existing.mkdir()
+    missing = (tmp_path / "Offline (2026)").resolve()
+    (existing / "keep.txt").write_text("ok", encoding="utf-8")
+
+    # Shared helper: keep the missing path out of worker roots, but in config.
+    assert app_paths.existing_watched_folders([existing, missing]) == [existing]
+    assert "does not exist" in capsys.readouterr().out
+
+    # Launcher: no fatal validation error and no silent re-creation at boot.
+    monkeypatch.setattr(start_system, "WATCHED_FOLDERS", [existing, missing])
+    monkeypatch.setattr(start_system, "WATCHED_FOLDER", existing)
+    monkeypatch.setattr(start_system, "BACKUP_DESTINATION",
+                        tmp_path / "data" / "backups")
+    monkeypatch.setattr(start_system, "DATABASE_PATH",
+                        tmp_path / "data" / "cg.db")
+    monkeypatch.setattr(start_system, "RESTORE_ROOT", tmp_path / "data")
+    monkeypatch.setattr(start_system, "RESTORE_TARGET",
+                        tmp_path / "data" / "restored")
+    monkeypatch.setattr(start_system, "API_PORT", 5000)
+    monkeypatch.setattr(start_system, "port_free", lambda port: True)
+    monkeypatch.setattr(start_system, "start_component", lambda comp: False)
+    monkeypatch.setattr(start_system, "stop_all", lambda: None)
+    assert not any("does not exist" in error
+                   for error in start_system.validate_config())
+    start_system.main(["--disable-canary", "--browser"])
+    assert not missing.exists()
+    assert "skipping" in capsys.readouterr().out
+
+    # Monitor: only the existing root is scheduled; missing staying missing is
+    # what lets Settings show "Folder not found".
+    observer = _install_fake_monitor(monkeypatch)
+    fm.main(["--watched", str(existing), "--watched", str(missing),
+             "--db", "", "--log", str(tmp_path / "activity.csv")])
+    assert observer.scheduled == [str(existing)]
+    assert not missing.exists()
+
+    # Backup agent: the remaining root still produces a clean snapshot.
+    dest = tmp_path / "data" / "backups"
+    ba.main(["--watched", str(existing), "--watched", str(missing),
+             "--dest", str(dest),
+             "--log", str(tmp_path / "backup_log.csv"),
+             "--db", "", "--runs", "1"])
+    assert not missing.exists()
+    snapshot = sorted(dest.glob("backup_*"))[-1]
+    assert (snapshot / "keep.txt").read_text(encoding="utf-8") == "ok"
+
+    # API status: both folders are listed, with health surfaced per folder.
+    monkeypatch.setattr(app_paths, "FROZEN", False)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path / "data")
+    monkeypatch.setattr(app_paths, "_default_watched_folders",
+                        lambda: [existing, missing])
+    monkeypatch.setattr(api, "DB_PATH", _db(tmp_path))
+    api.app.config.update(TESTING=True)
+    data = api.app.test_client().get("/api/status").get_json()
+    assert data["watched_folders"] == [str(existing), str(missing)]
+    details = {item["path"]: item for item in data["watched_folder_details"]}
+    assert details[str(existing)]["healthy"] is True
+    assert details[str(missing)]["exists"] is False
+    assert details[str(missing)]["healthy"] is False
+
+
+def test_ui_refreshes_overview_and_settings_after_watched_folder_change():
+    script = Path(__file__).resolve().parent / "UI" / "script.js"
+    text = script.read_text(encoding="utf-8")
+    start = text.index("function applyWatchedFoldersResponse")
+    body = text[start:text.index("\n  }", start)]
+    assert "renderOverview()" in body
+    assert "renderSettings({ force: true })" in body

@@ -52,6 +52,7 @@ state_store = None
 # Import shared config for default paths.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_paths import (  # noqa: E402
+    existing_watched_folders,
     get_backup_destination,
     get_database_path,
     get_watched_folder,
@@ -666,13 +667,18 @@ def main(argv=None):
     if not source_roots:
         source_roots = [Path(p).resolve() for p in get_watched_folders()]
 
+    # Back up every root that is actually available. A folder that is offline
+    # at boot must not take the whole backup agent down: the remaining roots
+    # keep producing clean recovery points, and the missing one is still
+    # listed by /api/status so Settings can flag it.
+    source_roots = existing_watched_folders(source_roots)
+    if not source_roots:
+        print("WARNING: no configured watched folder exists; no backup run.")
+        return 0
+
     source_root = source_roots[0]
     multi_root = len(source_roots) > 1
     dest_root = Path(args.dest).resolve()
-
-    for root in source_roots:
-        if not root.is_dir():
-            raise SystemExit(f"Source folder not found: {root}")
 
     dest_root.mkdir(parents=True, exist_ok=True)
 
