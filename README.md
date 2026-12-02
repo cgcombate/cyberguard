@@ -168,6 +168,7 @@ node --check UI/script.js
 - **Eradication handoff & incident forensics**: guided post-trip recovery checklist, one-click Microsoft Defender scan launch, read-only process/connection snapshot capture at trip time.
 - **Installer & storage enhancements**: multi-folder selection in the Inno Setup wizard, configurable secondary-drive backup vault locations.
 - **Windows Service / Auto-Start on Boot**: optional background Windows Service registration or user login auto-start so protection starts automatically before opening the dashboard.
+- **Per-Installation Randomized Decoy Naming**: the current prototype uses static top-sorting decoy filenames for deterministic early-traversal detection and repeatable verification; a future hardening release will generate unique per-installation and per-folder decoy filenames (combining top-sorting prefixes with realistic business document names) tracked via a local decoy manifest so `file_monitor.py`, `backup_agent.py` exclusions, and `restore.py` remain synchronized against targeted signature bypass.
 
 ---
 
@@ -481,6 +482,7 @@ Produces the PyInstaller bundle under `dist\CyberGuardSME\` and the Inno Setup i
 - **Eradication handoff & incident forensics**: guided post-trip recovery checklist, one-click Microsoft Defender scan launch, read-only process/connection snapshot capture at trip time.
 - **Installer & storage enhancements**: multi-folder selection directly inside the Inno Setup wizard and configurable secondary-drive backup vault locations.
 - **Windows Service / Auto-Start on Boot**: optional background Windows Service registration or user login auto-start so protection starts automatically on boot.
+- **Per-Installation Randomized Decoy Naming**: the current prototype uses static top-sorting decoy filenames for deterministic early-traversal detection and repeatable verification; a future hardening release will generate unique per-installation and per-folder decoy filenames (combining top-sorting prefixes with realistic business document names) tracked via a local decoy manifest so `file_monitor.py`, `backup_agent.py` exclusions, and `restore.py` remain synchronized against targeted signature bypass.
 
 ---
 
