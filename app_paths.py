@@ -262,10 +262,77 @@ def set_watched_folders(paths) -> list[Path]:
 
     config_path = _install_config_path()
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"watched_folders": [str(path) for path in validated]}
+    # Merge into the existing config instead of replacing it: backup
+    # guardrails (max file size, disk thresholds, ...) live in the same file
+    # and must survive a watched-folder change.
+    payload = dict(_read_install_config() or {})
+    payload["watched_folders"] = [str(path) for path in validated]
     with open(config_path, "w", encoding="utf-8-sig") as handle:
         json.dump(payload, handle)
     return validated
+
+
+# ----------------------------------------------------------------------
+# Backup storage guardrails (persisted in install_config.json)
+# ----------------------------------------------------------------------
+
+DEFAULT_BACKUP_GUARDRAILS = {
+    "max_file_size_mb": 250,
+    "min_free_disk_mb": 2048,
+    "storage_soft_cap_mb": 5120,
+    "snapshot_count_soft_cap": 20,
+}
+
+
+def get_backup_guardrails() -> dict:
+    """Return backup storage guardrails with safe defaults.
+
+    Values are read from ``install_config.json`` and clamped to sane
+    non-negative integers.  A missing or malformed config (including an
+    install from before guardrails existed) falls back to the defaults, so
+    upgrades never break backup runs.
+    """
+    payload = _read_install_config() or {}
+    result = dict(DEFAULT_BACKUP_GUARDRAILS)
+    for key, default in DEFAULT_BACKUP_GUARDRAILS.items():
+        raw = payload.get(key, default)
+        try:
+            if isinstance(raw, bool):
+                raise ValueError
+            value = int(raw)
+            if value < 0:
+                raise ValueError
+            result[key] = value
+        except (TypeError, ValueError):
+            result[key] = default
+    return result
+
+
+def set_backup_guardrails(updates) -> dict:
+    """Persist one or more backup guardrail values.
+
+    Only known guardrail keys are written; watched folders and any other
+    install_config keys are preserved.  Invalid values raise ``ValueError``
+    so the API can return a clean 400 instead of silently persisting junk.
+    """
+    if not isinstance(updates, dict):
+        raise ValueError("guardrail updates must be an object")
+    payload = dict(_read_install_config() or {})
+    for key in DEFAULT_BACKUP_GUARDRAILS:
+        if key not in updates:
+            continue
+        raw = updates[key]
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            raise ValueError(f"{key} must be a number")
+        value = int(raw)
+        if value < 0:
+            raise ValueError(f"{key} must be zero or greater")
+        payload[key] = value
+    config_path = _install_config_path()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(config_path, "w", encoding="utf-8-sig") as handle:
+        json.dump(payload, handle)
+    return get_backup_guardrails()
 
 
 def get_watched_folder() -> Path:

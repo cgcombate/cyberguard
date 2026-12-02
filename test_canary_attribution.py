@@ -265,6 +265,13 @@ def test_api_status_armed_true_and_components_unchanged(tmp_path, monkeypatch):
         "watched_folder",
         "watched_folders",
         "watched_folder_details",
+        "total_unique_bytes",
+        "total_logical_bytes",
+        "storage_soft_cap_mb",
+        "snapshot_count_soft_cap",
+        "over_storage_cap",
+        "last_checked_at",
+        "last_check_result",
     }
     assert data["backup_interval_minutes"] == BACKUP_INTERVAL_MINUTES
     assert data["active_alerts"] == 0

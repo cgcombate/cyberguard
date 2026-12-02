@@ -113,6 +113,7 @@
     status: null,
     alerts: [],
     snapshots: [],
+    backupsMeta: null,
     commands: [],
     adapters: [],
     networkIsolated: false,
@@ -512,10 +513,10 @@
 
   async function fetchBackupsWithFallback(signal) {
     try {
-      return await fetchJson('/api/snapshots?limit=500', {}, signal);
+      return await fetchJson('/api/backups?limit=500', {}, signal);
     } catch (err) {
       if (err && err.status === 404) {
-        return await fetchJson('/api/backups?limit=500', {}, signal);
+        return await fetchJson('/api/snapshots?limit=500', {}, signal);
       }
       throw err;
     }
@@ -561,7 +562,13 @@
       ]);
 
       if (alertsRes.status === 'fulfilled') appState.alerts = alertsRes.value.alerts || [];
-      if (snapsRes.status === 'fulfilled') appState.snapshots = snapsRes.value.snapshots || snapsRes.value.backups || [];
+      if (snapsRes.status === 'fulfilled') {
+        const payload = snapsRes.value || {};
+        appState.snapshots = payload.snapshots || payload.backups || [];
+        if ('total_unique_bytes' in payload) {
+          appState.backupsMeta = payload;
+        }
+      }
       if (cmdsRes.status === 'fulfilled') {
         appState.commands = cmdsRes.value.commands || [];
         syncNetworkStateFromCommands();
@@ -577,6 +584,8 @@
           default_restore_target: sv.default_restore_target,
           custom_restore_folder: sv.custom_restore_folder,
           restore_root: sv.restore_root,
+          max_file_size_mb: sv.max_file_size_mb,
+          storage_soft_cap_mb: sv.storage_soft_cap_mb,
         };
         const backendPoll = Number(sv.poll_ms);
         const backendTarget = sv.default_restore_target;
@@ -1641,10 +1650,65 @@
     const shown = snaps.slice(startIdx, startIdx + BACKUPS_PER_PAGE);
     const recommended = snaps.find((x) => !x.suspect && (Number(x.files_failed) || 0) === 0) || snaps.find((x) => !x.suspect);
     const interval = Number(s.backup_interval_minutes || 15);
-    const totalCount = Number(s.total_snapshots ?? snaps.length) || 0;
+    const meta = appState.backupsMeta || {};
+    const totalCount = Number(meta.snapshot_count ?? s.total_snapshots ?? snaps.length) || 0;
     const suspectCount = snaps.filter((x) => Boolean(x.suspect)).length;
-    const lastBackupText = s.last_backup ? formatAgoLong(s.last_backup) : 'no snapshots yet';
+    const lastBackupIso = s.last_backup || (snaps[0] && snaps[0].created_at) || '';
+    const lastBackupText = lastBackupIso ? formatAgoLong(lastBackupIso) : 'no snapshots yet';
     const isBackingUp = appState.busyAction === 'backup-now';
+    const locked = Boolean((appState.canary && appState.canary.backup_locked) || meta.backup_locked);
+    const totalUnique = Number(meta.total_unique_bytes) || 0;
+    const softCapMb = Number(meta.storage_soft_cap_mb) || 0;
+    const softCapBytes = softCapMb * 1024 * 1024;
+    const overCap = Boolean(meta.over_storage_cap);
+    const usagePct = softCapBytes > 0
+      ? Math.min(100, Math.round((totalUnique / softCapBytes) * 100))
+      : 0;
+    const lastChecked = meta.last_checked_at ? formatAgo(meta.last_checked_at) : '';
+    const checkResult = meta.last_check_result || '';
+    const checkLabels = {
+      no_changes: 'No changes',
+      snapshot_created: 'New snapshot saved',
+      low_disk: 'Low disk space — snapshot skipped',
+      locked: 'Locked — snapshot skipped',
+      no_sources: 'No watched folder available',
+    };
+    const checkLabel = checkLabels[checkResult] || '';
+    const unpinnedCount = snaps.filter((snap) => !snap.pinned).length;
+
+    const storageHtml = `
+      <section class="cg-card backup-storage" aria-label="Backup storage usage">
+        <div class="backup-storage-head">
+          <div class="backup-storage-copy">
+            <span class="backup-hero-eyebrow">Storage</span>
+            <h2 class="h3-headline">
+              Actual disk used: <span class="cg-num">${esc(formatBytes(totalUnique))}</span>
+            </h2>
+            <p class="helper-caption cg-num">
+              Deduplicated across ${esc(totalCount.toLocaleString())} ${totalCount === 1 ? 'recovery point' : 'recovery points'}${softCapMb > 0 ? ` • warning threshold ${esc(formatBytes(softCapBytes))}` : ''}.
+            </p>
+            ${lastChecked ? `<p class="helper-caption cg-num">Last checked: ${esc(lastChecked)}${checkLabel ? ` (${esc(checkLabel)})` : ''}</p>` : ''}
+          </div>
+          ${overCap && !locked ? `
+            <button type="button" class="btn btn-outline" data-action="open-cleanup">
+              Review &amp; Clean Up Old Snapshots
+            </button>
+          ` : ''}
+        </div>
+        ${softCapMb > 0 ? `
+          <div class="backup-storage-bar" role="img" aria-label="Storage usage ${usagePct}% of warning threshold">
+            <span class="${overCap ? 'is-over' : ''}" style="width: ${usagePct}%"></span>
+          </div>
+        ` : ''}
+        ${overCap ? `
+          <p class="suspect-warning-note">
+            ${locked
+              ? 'Backups are locked while a canary incident is active. Cleanup is disabled until you re-arm the tripwire.'
+              : 'Storage is above your warning threshold. Old snapshots are never deleted automatically — review and approve what to remove.'}
+          </p>
+        ` : ''}
+      </section>
+    `;
 
     const ctaHtml = appState.demoMode
       ? `<button type="button" class="btn btn-primary" data-action="backup-now" ${isBackingUp ? 'aria-busy="true" disabled' : ''}>
@@ -1702,16 +1766,34 @@
             const highlightCls = appState.highlightedSnapshot === snap.name ? 'is-highlighted' : '';
             const iconCls = failed > 0 || isSuspect ? 'backup-icon-warn' : isRec ? 'backup-icon-safe' : 'backup-icon-neutral';
             const iconSvg = failed > 0 || isSuspect ? ICONS.alertTriangle : ICONS.restoreClock;
+            const sizeBytes = Number(snap.logical_bytes ?? snap.total_bytes) || 0;
+            const skippedLarge = Number(snap.skipped_large_files) || 0;
+            const skippedLocked = Number(snap.skipped_locked_files) || 0;
+            const pinned = Boolean(snap.pinned);
+            const isLastUnpinned = !pinned && unpinnedCount <= 1;
             const badgeHtml = (isRec ? '<span class="badge-pill pill-safe-soft">Recommended clean copy</span>' : '')
               + (isSuspect ? '<span class="badge-pill pill-warn">Suspect — taken during alert</span>' : '')
-              + (failed > 0 ? `<span class="badge-pill pill-danger">${esc(failed)} ${failed === 1 ? 'file' : 'files'} not backed up</span>` : '');
+              + (pinned ? '<span class="badge-pill pill-safe-soft">Pinned</span>' : '')
+              + `<span class="badge-pill pill-neutral cg-num">${esc(formatBytes(sizeBytes))}</span>`
+              + (failed > 0 ? `<span class="badge-pill pill-danger">${esc(failed)} ${failed === 1 ? 'file' : 'files'} not backed up</span>` : '')
+              + (skippedLarge > 0 ? `<span class="badge-pill pill-warn">${esc(skippedLarge)} large ${skippedLarge === 1 ? 'file' : 'files'} skipped</span>` : '')
+              + (skippedLocked > 0 ? `<span class="badge-pill pill-warn">${esc(skippedLocked)} locked ${skippedLocked === 1 ? 'file' : 'files'} skipped</span>` : '');
 
             const durText = formatDurationShort(snap.duration_sec);
             const noteLabel = snap.note || (isRec ? 'Verified before any alert' : 'Incremental recovery point');
-            const summaryLine = `${snapshotSummary(snap)}${durText ? ` • took ${durText}` : ''} • ${noteLabel}`;
+            const summaryLine = `${snapshotSummary(snap)}${sizeBytes ? ` • ${formatBytes(sizeBytes)} logical` : ''}${durText ? ` • took ${durText}` : ''} • ${noteLabel}`;
             const isRestoring = appState.busyAction === `restore:${snap.name}`;
+            const isPinning = appState.busyAction === `pin:${snap.name}`;
             const btnCls = isSuspect || failed > 0 ? 'btn-warn-outline' : isRec ? 'btn-primary' : 'btn-outline';
             const btnLabel = isSuspect || failed > 0 ? 'Restore flagged' : 'Restore';
+            const deleteDisabled = locked || pinned || isLastUnpinned || isRestoring;
+            const deleteTitle = locked
+              ? 'Backups are locked while a canary incident is active'
+              : pinned
+                ? 'Unpin this snapshot before deleting it'
+                : isLastUnpinned
+                  ? 'The final remaining snapshot cannot be deleted'
+                  : 'Delete this backup';
 
             return `
               <div class="backup-row ${rowCls} ${highlightCls}" data-snapshot-row="${esc(snap.name)}">
@@ -1744,7 +1826,10 @@
                   <button type="button" class="btn ${btnCls} btn-sm" data-action="open-restore" data-snapshot="${esc(snap.name)}" ${isRestoring ? 'aria-busy="true" disabled' : ''}>
                     ${isRestoring ? '<span class="btn-spinner" aria-hidden="true"></span>Restoring...' : esc(btnLabel)}
                   </button>
-                  <button type="button" class="btn btn-outline btn-sm" data-action="open-delete" data-snapshot="${esc(snap.name)}" ${isRestoring ? 'disabled' : ''} title="Delete this backup">
+                  <button type="button" class="btn btn-outline btn-sm" data-action="toggle-pin" data-snapshot="${esc(snap.name)}" ${isPinning ? 'aria-busy="true" disabled' : ''} title="${pinned ? 'Unpin this snapshot' : 'Pin this snapshot to protect it from cleanup'}">
+                    ${isPinning ? '<span class="btn-spinner" aria-hidden="true"></span>' : ''}${pinned ? 'Unpin' : 'Pin'}
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" data-action="open-delete" data-snapshot="${esc(snap.name)}" ${deleteDisabled ? 'disabled' : ''} title="${esc(deleteTitle)}">
                     Delete
                   </button>
                 </div>
@@ -1796,6 +1881,7 @@
     root.innerHTML = `
       <div class="view-stack">
         ${bannerHtml}
+        ${storageHtml}
         <div class="backup-grid">
           <div class="backup-grid-main">
             ${savedCopiesHtml}
@@ -2025,6 +2111,8 @@
       defaultRestoreTarget: s.default_restore_target || appState.prefs.defaultRestoreTarget || 'safe',
       customRestoreFolder: (typeof s.custom_restore_folder === 'string' ? s.custom_restore_folder : appState.prefs.customRestoreFolder) || '',
       backupIntervalMinutes: Number(s.backup_interval_minutes || 5),
+      maxFileSizeMb: Number(s.max_file_size_mb ?? 250),
+      storageSoftCapGb: Math.max(0, Number(s.storage_soft_cap_mb ?? 5120) / 1024),
     };
   }
 
@@ -2037,7 +2125,9 @@
       || Number(d.pollMs) !== saved.pollMs
       || d.defaultRestoreTarget !== saved.defaultRestoreTarget
       || (d.customRestoreFolder || '').trim() !== (saved.customRestoreFolder || '').trim()
-      || Number(d.backupIntervalMinutes) !== saved.backupIntervalMinutes;
+      || Number(d.backupIntervalMinutes) !== saved.backupIntervalMinutes
+      || Number(d.maxFileSizeMb) !== saved.maxFileSizeMb
+      || Number(d.storageSoftCapGb) !== saved.storageSoftCapGb;
   }
 
   function updateSettingsSaveUi() {
@@ -2161,6 +2251,8 @@ async function changeWatchedFolder() {
     const pollMs = Number(d.pollMs) || 3000;
     const targetMode = d.defaultRestoreTarget || 'safe';
     const customFolder = (d.customRestoreFolder || '').trim();
+    const maxFileSizeMb = Math.max(0, Math.round(Number(d.maxFileSizeMb) || 0));
+    const storageSoftCapMb = Math.max(0, Math.round((Number(d.storageSoftCapGb) || 0) * 1024));
 
     if (targetMode === 'custom' && !customFolder) {
       showToast('danger', 'Custom folder required', 'Enter a folder path inside the workspace or choose another restore destination.');
@@ -2189,6 +2281,8 @@ async function changeWatchedFolder() {
         appState.status.poll_ms = pollMs;
         appState.status.default_restore_target = targetMode;
         appState.status.custom_restore_folder = customFolder;
+        appState.status.max_file_size_mb = maxFileSizeMb;
+        appState.status.storage_soft_cap_mb = storageSoftCapMb;
       } else {
         const res = await fetchJson('/api/settings', {
           method: 'POST',
@@ -2197,6 +2291,8 @@ async function changeWatchedFolder() {
             poll_ms: pollMs,
             default_restore_target: targetMode,
             custom_restore_folder: customFolder,
+            max_file_size_mb: maxFileSizeMb,
+            storage_soft_cap_mb: storageSoftCapMb,
           },
         });
         if (!appState.status) appState.status = {};
@@ -2204,6 +2300,8 @@ async function changeWatchedFolder() {
         appState.status.poll_ms = Number(res.poll_ms || pollMs);
         appState.status.default_restore_target = res.default_restore_target || targetMode;
         appState.status.custom_restore_folder = res.custom_restore_folder || '';
+        appState.status.max_file_size_mb = Number(res.max_file_size_mb ?? maxFileSizeMb);
+        appState.status.storage_soft_cap_mb = Number(res.storage_soft_cap_mb ?? storageSoftCapMb);
         await pollLiveBackend({ force: true });
       }
 
@@ -2448,6 +2546,17 @@ async function changeWatchedFolder() {
                     `).join('')}
                   </select>
                 </div>
+                <div class="settings-select-row">
+                  <label for="setting-max-file-size">Max File Size per File (MB)</label>
+                  <input type="number" min="0" step="1" class="cg-input cg-num" id="setting-max-file-size" value="${esc(draft.maxFileSizeMb)}">
+                </div>
+                <div class="settings-select-row">
+                  <label for="setting-storage-cap">Storage Warning Threshold (GB)</label>
+                  <input type="number" min="0" step="0.5" class="cg-input cg-num" id="setting-storage-cap" value="${esc(draft.storageSoftCapGb)}">
+                </div>
+                <p class="helper-caption">
+                  Files larger than the limit are skipped and listed in each snapshot's metadata. Storage warnings are non-destructive — snapshots are only removed after you review and approve them.
+                </p>
               </div>
             </section>
 
@@ -2876,7 +2985,114 @@ async function changeWatchedFolder() {
       bodyHtml: `<p>The snapshot <span class="cg-mono">${esc(snap.name)}</span> will be permanently removed to free space. This cannot be undone.</p>`,
       confirmLabel: 'Delete backup',
       onConfirm: () => {
-        executeAction('delete_snapshot', { snapshot_name: snap.name }, `delete:${snap.name}`);
+        deleteSnapshotViaApi(snap.name);
+      },
+    });
+  }
+
+  async function deleteSnapshotViaApi(snapshotName) {
+    appState.busyAction = `delete:${snapshotName}`;
+    renderBackups();
+    try {
+      await fetchJson(`/api/backups/${encodeURIComponent(snapshotName)}`, { method: 'DELETE' });
+      showToast('safe', 'Backup deleted', `Snapshot ${snapshotName} was removed.`);
+      await pollLiveBackend({ force: true });
+    } catch (err) {
+      showToast('danger', 'Could not delete backup', err && err.message ? err.message : 'Unable to reach local CyberGuard API.');
+    } finally {
+      appState.busyAction = null;
+      renderBackups();
+    }
+  }
+
+  async function toggleSnapshotPin(snapshotName) {
+    const snap = appState.snapshots.find((s) => s.name === snapshotName);
+    if (!snap) return;
+    appState.busyAction = `pin:${snapshotName}`;
+    renderBackups();
+    try {
+      const res = await fetchJson(`/api/backups/${encodeURIComponent(snapshotName)}/pin`, { method: 'POST' });
+      showToast(
+        'safe',
+        res && res.pinned ? 'Snapshot pinned' : 'Snapshot unpinned',
+        res && res.pinned
+          ? 'Pinned snapshots are protected from cleanup and deletion.'
+          : 'This snapshot can now be removed during a cleanup.'
+      );
+      await pollLiveBackend({ force: true });
+    } catch (err) {
+      showToast('danger', 'Could not update snapshot', err && err.message ? err.message : 'Unable to reach local CyberGuard API.');
+    } finally {
+      appState.busyAction = null;
+      renderBackups();
+    }
+  }
+
+  async function cleanupSnapshots(snapshotIds) {
+    appState.busyAction = 'cleanup';
+    renderBackups();
+    try {
+      const res = await fetchJson('/api/backups/cleanup', {
+        method: 'POST',
+        body: { snapshot_ids: snapshotIds },
+      });
+      const count = (res && res.deleted ? res.deleted.length : 0);
+      showToast(
+        'safe',
+        'Old snapshots removed',
+        `${count} ${count === 1 ? 'snapshot was' : 'snapshots were'} deleted. Your remaining recovery points are intact.`
+      );
+      await pollLiveBackend({ force: true });
+    } catch (err) {
+      showToast('danger', 'Could not clean up snapshots', err && err.message ? err.message : 'Unable to reach local CyberGuard API.');
+    } finally {
+      appState.busyAction = null;
+      renderBackups();
+    }
+  }
+
+  function promptCleanupModal() {
+    const meta = appState.backupsMeta || {};
+    const locked = Boolean((appState.canary && appState.canary.backup_locked) || meta.backup_locked);
+    if (locked) {
+      showToast('warn', 'Backups are locked', 'Re-arm the canary tripwire before cleaning up snapshots.');
+      return;
+    }
+    const unpinned = (appState.snapshots || []).filter((snap) => !snap.pinned);
+    if (unpinned.length <= 1) {
+      showToast('warn', 'Nothing to clean up', 'At least one recovery point must always remain.');
+      return;
+    }
+    const oldestFirst = unpinned.slice().sort(
+      (a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))
+    );
+    // Always keep the newest unpinned snapshot so a recovery point remains.
+    const candidates = oldestFirst.slice(0, -1);
+    const rowsHtml = candidates.map((snap) => {
+      const size = Number(snap.logical_bytes ?? snap.total_bytes) || 0;
+      return `
+        <label class="cleanup-row">
+          <input type="checkbox" name="cleanup-snapshot" value="${esc(snap.name)}">
+          <span class="cleanup-row-main">
+            <span class="cleanup-row-title cg-num">${esc(formatClock(snap.created_at))} • ${esc(formatBytes(size))}</span>
+            <span class="helper-caption cg-mono">${esc(snap.name)}</span>
+          </span>
+        </label>`;
+    }).join('');
+    openConfirmationModal({
+      variant: 'danger',
+      title: 'Review and remove old snapshots',
+      bodyHtml: '<p>Select only the snapshots you want to permanently remove. Nothing is deleted until you approve. The newest and pinned snapshots are protected, and at least one recovery point is always kept.</p>',
+      extraHtml: `<div class="cleanup-list">${rowsHtml}</div>`,
+      confirmLabel: 'Delete selected snapshots',
+      onConfirm: () => {
+        const selected = $$('input[name="cleanup-snapshot"]:checked', $('#modal-extra'))
+          .map((el) => el.value);
+        if (!selected.length) {
+          showToast('warn', 'No snapshots selected', 'Choose at least one snapshot to remove.');
+          return;
+        }
+        cleanupSnapshots(selected);
       },
     });
   }
@@ -3290,6 +3506,12 @@ async function changeWatchedFolder() {
         case 'open-delete':
           promptDeleteSnapshotModal(actionBtn.dataset.snapshot);
           break;
+        case 'toggle-pin':
+          toggleSnapshotPin(actionBtn.dataset.snapshot);
+          break;
+        case 'open-cleanup':
+          promptCleanupModal();
+          break;
         case 'backup-now':
           if (appState.demoMode) executeAction('backup_now', {}, 'backup-now');
           break;
@@ -3388,6 +3610,18 @@ async function changeWatchedFolder() {
         if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
         appState.settingsDraft.backupIntervalMinutes = Number(e.target.value);
         updateSettingsSaveUi();
+        return;
+      }
+      if (e.target.id === 'setting-max-file-size') {
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.maxFileSizeMb = Number(e.target.value);
+        updateSettingsSaveUi();
+        return;
+      }
+      if (e.target.id === 'setting-storage-cap') {
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.storageSoftCapGb = Number(e.target.value);
+        updateSettingsSaveUi();
       }
     });
 
@@ -3395,6 +3629,18 @@ async function changeWatchedFolder() {
       if (e.target.id === 'setting-custom-restore-folder') {
         if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
         appState.settingsDraft.customRestoreFolder = e.target.value;
+        updateSettingsSaveUi();
+        return;
+      }
+      if (e.target.id === 'setting-max-file-size') {
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.maxFileSizeMb = Number(e.target.value);
+        updateSettingsSaveUi();
+        return;
+      }
+      if (e.target.id === 'setting-storage-cap') {
+        if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
+        appState.settingsDraft.storageSoftCapGb = Number(e.target.value);
         updateSettingsSaveUi();
       }
     });

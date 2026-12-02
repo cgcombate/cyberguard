@@ -38,6 +38,9 @@ def test_api_status_exact_seven_keys(tmp_path, monkeypatch):
         "components", "active_alerts", "last_backup", "total_snapshots",
         "backup_interval_minutes", "server_time", "canary_armed",
         "watched_folder", "watched_folders", "watched_folder_details",
+        "total_unique_bytes", "total_logical_bytes", "storage_soft_cap_mb",
+        "snapshot_count_soft_cap", "over_storage_cap", "last_checked_at",
+        "last_check_result",
     }
     assert data["backup_interval_minutes"] == state_store.get_backup_interval_minutes(
         str(db), BACKUP_INTERVAL_MINUTES
@@ -240,7 +243,11 @@ def test_command_worker_delete_snapshot(tmp_path):
     snap_dir = backups / "snap_a"
     snap_dir.mkdir()
     (snap_dir / "f.txt").write_text("x")
+    other_dir = backups / "snap_b"
+    other_dir.mkdir()
+    (other_dir / "f.txt").write_text("y")
     state_store.insert_snapshot(str(db), "snap_a", 1, 10, 1.0, 0, str(tmp_path / "src"), str(backups))
+    state_store.insert_snapshot(str(db), "snap_b", 1, 10, 1.0, 0, str(tmp_path / "src"), str(backups))
     cmd_id = state_store.insert_command(str(db), "delete_snapshot", {"snapshot_name": "snap_a"})
     row = state_store.get_command(str(db), cmd_id)
     cw.process_command(row, str(db), str(backups), False)
