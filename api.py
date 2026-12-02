@@ -39,6 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import state_store  # noqa: E402
 import snapshot_meta  # noqa: E402
+import command_worker as cw  # noqa: E402
 from app_paths import (  # noqa: E402
     FINAL_DIR,
     get_backup_destination,
@@ -235,6 +236,8 @@ def status():
         "watched_folder": str(folders[0]) if folders else "",
         "watched_folders": [str(folder) for folder in folders],
         "watched_folder_details": folder_details,
+        # Elevation gate for real network isolation (fails safe to False).
+        "is_admin": bool(cw.is_admin()),
         **_backup_telemetry(),
     })
 
@@ -952,6 +955,11 @@ def resume_protection():
 COMMAND_TYPES = {"dismiss_alert", "resolve_alert", "restore_snapshot",
                  "delete_snapshot", "disconnect_computer", "reconnect_computer"}
 
+# Commands that can change real network state. Manual network isolation is
+# an administrator-only operation; un-elevated callers get a plain 403 with
+# ``requires_admin`` instead of a destructive command ever being queued.
+NETWORK_CONTROL_COMMANDS = {"disconnect_computer", "reconnect_computer"}
+
 
 @app.post("/api/commands")
 def create_command():
@@ -966,6 +974,12 @@ def create_command():
         payload = {}
     if not isinstance(payload, dict):
         return jsonify({"error": "Invalid command payload"}), 400
+    if ctype in NETWORK_CONTROL_COMMANDS and not cw.is_admin():
+        return jsonify({
+            "error": "Administrator rights are required for network isolation. "
+                     "Please run CyberGuard as administrator to perform this action.",
+            "requires_admin": True,
+        }), 403
     cmd_id = state_store.insert_command(DB_PATH, ctype, payload)
     return jsonify({"id": cmd_id, "status": "pending"}), 201
 

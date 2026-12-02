@@ -18,6 +18,7 @@ Exit with Ctrl+C. On startup the worker sweeps stale 'running' commands
 """
 
 import argparse
+import ctypes
 import json
 import os
 import signal
@@ -39,6 +40,7 @@ import snapshot_meta  # noqa: E402
 import config  # noqa: E402
 from app_paths import (  # noqa: E402
     get_backup_destination,
+    get_data_dir,
     get_database_path,
     get_resource_path,
     get_restore_root,
@@ -50,6 +52,30 @@ BACKUP_DESTINATION = get_backup_destination()
 DATABASE_PATH = get_database_path()
 RESTORE_TARGET = get_restore_root() / "restored"
 ADAPTERS_FILE = str(get_resource_path("adapters.json"))
+NETWORK_STATE_FILENAME = "network_state.json"
+
+
+def _detect_admin() -> bool:
+    """Return True only when the current process runs with admin rights.
+
+    Uses the Windows shell elevation check (``IsUserAnAdmin``). Any failure -
+    or a non-Windows platform - fails safe to ``False`` so a detection error
+    can never grant network-control authority.
+    """
+    try:
+        if sys.platform != "win32":
+            return False
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def is_admin() -> bool:
+    """Public elevation check (used by the API, worker, and UI helpers).
+
+    Fails safe to False whenever elevation cannot be confirmed.
+    """
+    return _detect_admin()
 
 
 def _default_failsafe_seconds() -> int:
@@ -72,15 +98,29 @@ def _log(msg: str) -> None:
     print(f"[{_now_ts()}] [worker] {msg}", flush=True)
 
 
+def _netsh_run(args) -> subprocess.CompletedProcess:
+    """Run a netsh subcommand safely.
+
+    Uses an argument *list* (never a shell string) and suppresses the console
+    window on Windows so containment actions never flash a terminal.
+    """
+    kwargs = {
+        "check": False,
+        "capture_output": True,
+        "text": True,
+        "timeout": 10,
+    }
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    return subprocess.run(["netsh", *args], shell=False, **kwargs)
+
+
 def _detect_adapters() -> list:
     """Detect network adapters using netsh (Windows). Returns list of dicts
     with keys: name, status, active."""
     adapters = []
     try:
-        result = subprocess.run(
-            ["netsh", "interface", "show", "interface"],
-            check=False, capture_output=True, text=True, timeout=10,
-        )
+        result = _netsh_run(["interface", "show", "interface"])
         lines = result.stdout.splitlines()
         for line in lines:
             line = line.strip()
@@ -132,6 +172,54 @@ def _publish_adapters() -> None:
         _log(f"Failed to publish adapters: {exc}")
 
 
+def get_disabled_adapters() -> list:
+    """Return the adapters CyberGuard disabled that are pending restore.
+
+    Persisted as JSON under the per-user CyberGuard data directory so a
+    reconnect (or a worker restart) can restore exactly what was disabled.
+    Fails safe to an empty list when the state cannot be read.
+    """
+    path = get_data_dir() / NETWORK_STATE_FILENAME
+    try:
+        if path.is_symlink():
+            return []
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        names = data.get("disabled_adapters") if isinstance(data, dict) else None
+        if not isinstance(names, list):
+            return []
+        return [n for n in names if isinstance(n, str) and n]
+    except Exception:
+        return []
+
+
+def persist_disabled_adapters(disabled) -> list:
+    """Atomically persist the admin-disabled adapter list.
+
+    Returns the newly persisted list (best effort; falls back to the current
+    on-disk value when the write fails).
+    """
+    path = get_data_dir() / NETWORK_STATE_FILENAME
+    names = sorted({n for n in (disabled or []) if isinstance(n, str) and n})
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(path.parent), prefix=".network_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w") as f:
+                json.dump({"disabled_adapters": names}, f)
+            os.chmod(tmp_name, 0o644)
+            os.replace(tmp_name, path)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+    except Exception:
+        return get_disabled_adapters()
+    return names
+
+
 def _netsh_failure_detail(proc) -> str:
     """Return trimmed stderr (preferred) or stdout from a netsh result."""
     return (proc.stderr or "").strip() or (proc.stdout or "").strip()
@@ -162,6 +250,14 @@ def _real_disconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
         return False, ("REAL disconnection refused: --allow-real-disconnect is set but "
                        "no 'interface' was supplied in the payload")
 
+    # Real network changes require elevation; un-elevated processes must fail
+    # safe without touching any adapter.
+    if not is_admin():
+        msg = ("REAL network operation refused: administrator rights are required "
+               f"(interface '{iface}')")
+        _log(msg)
+        return False, msg
+
     # Verify interface exists before asking netsh to change it.
     adapters = _detect_adapters()
     if not any(a["name"] == iface for a in adapters):
@@ -170,9 +266,8 @@ def _real_disconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
 
     try:
         _log(f"REALLY disabling interface '{iface}' (opt-in, dangerous)")
-        proc = subprocess.run(
-            ["netsh", "interface", "set", "interface", f"name={iface}", "admin=disabled"],
-            check=False, capture_output=True, text=True, timeout=10,
+        proc = _netsh_run(
+            ["interface", "set", "interface", f"name={iface}", "admin=disabled"],
         )
     except subprocess.TimeoutExpired:
         _log(f"REAL disconnect timed out while disabling interface '{iface}'")
@@ -206,6 +301,11 @@ def _real_disconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
         _log(msg)
         return False, msg
 
+    # Persist which adapters are now disabled so a later reconnect (even after
+    # a worker restart) restores exactly the set CyberGuard disabled.
+    persist_disabled_adapters(
+        sorted({a["name"] for a in adapters_after if a.get("admin_state") == "disabled"}))
+
     return True, f"REAL: interface '{iface}' disabled (opt-in)"
 
 
@@ -226,6 +326,14 @@ def _real_reconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
         return False, ("REAL reconnect refused: --allow-real-disconnect is set but "
                        "no 'interface' was supplied")
 
+    # Real network changes require elevation; un-elevated processes must fail
+    # safe without touching any adapter.
+    if not is_admin():
+        msg = ("REAL network operation refused: administrator rights are required "
+               f"(interface '{iface}')")
+        _log(msg)
+        return False, msg
+
     # Verify interface exists before asking netsh to change it.
     adapters = _detect_adapters()
     if not any(a["name"] == iface for a in adapters):
@@ -235,9 +343,8 @@ def _real_reconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
 
     try:
         _log(f"REALLY enabling interface '{iface}' (opt-in)")
-        proc = subprocess.run(
-            ["netsh", "interface", "set", "interface", f"name={iface}", "admin=enabled"],
-            check=False, capture_output=True, text=True, timeout=10,
+        proc = _netsh_run(
+            ["interface", "set", "interface", f"name={iface}", "admin=enabled"],
         )
     except subprocess.TimeoutExpired:
         msg = (f"REAL reconnect failed: netsh timed out while enabling "
@@ -269,6 +376,11 @@ def _real_reconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
                f"'{target['admin_state']}' after enable")
         _log(msg)
         return False, msg
+
+    # The interface we just re-enabled is no longer part of the persisted
+    # disabled set, so a later reconnect only restores what is still disabled.
+    persist_disabled_adapters(
+        [n for n in get_disabled_adapters() if n != iface])
 
     return True, f"REAL: interface '{iface}' reconnected (opt-in)"
 

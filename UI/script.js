@@ -111,6 +111,7 @@
     lastVerifiedAt: null,
     prefs: loadPrefs(),
     status: null,
+    isAdmin: false,
     alerts: [],
     snapshots: [],
     backupsMeta: null,
@@ -550,6 +551,7 @@
       appState.demoMode = false;
       appState.bootState = 'ready';
       appState.status = statusData;
+      appState.isAdmin = Boolean(statusData.is_admin);
       appState.errorMsg = null;
       appState.lastVerifiedAt = statusData.server_time || new Date().toISOString();
 
@@ -693,6 +695,12 @@
     try {
       if (appState.demoMode) {
         await executeDemoCommand(type, payload);
+        return;
+      }
+
+      const isNetworkControl = type === 'disconnect_computer' || type === 'reconnect_computer';
+      if (isNetworkControl && !appState.isAdmin) {
+        showToast('danger', 'Administrator rights required', 'CyberGuard must run as administrator to control network isolation. Your safety mode is still active.');
         return;
       }
 
@@ -1901,14 +1909,28 @@
     const isolated = appState.networkIsolated;
     const realMode = appState.liveFirewallMode;
     const isBusy = appState.busyAction === 'disconnect' || appState.busyAction === 'reconnect';
+    const adminReady = Boolean(appState.isAdmin);
 
     const modeBadge = realMode
       ? '<span class="badge-pill pill-danger-solid">LIVE WINDOWS FIREWALL MODE</span>'
       : '<span class="badge-pill pill-warn">SIMULATED MODE</span>';
 
+    const adminBadge = adminReady
+      ? '<span class="badge-pill pill-safe-soft">Admin Ready</span>'
+      : '<span class="badge-pill pill-warn">Administrator rights required for network isolation</span>';
+
     const modeDesc = realMode
       ? 'Active containment — blocks outbound and shared-folder traffic immediately.'
       : 'Safe training/test mode — isolation commands are logged without cutting Windows network adapters.';
+
+    const adminNotice = adminReady
+      ? ''
+      : `
+      <div class="network-admin-notice" data-testid="network-admin-notice">
+        <span class="badge-pill pill-warn">${adminBadge}</span>
+        <p class="network-mode-desc">CyberGuard is running without administrator rights, so network isolation is unavailable. Re-run CyberGuard as administrator to enable live adapter control.</p>
+      </div>
+    `;
 
     const adapters = appState.adapters || [];
     const adapterSelectHtml = adapters.length > 0 ? `
@@ -1942,12 +1964,16 @@
             </div>
           </div>
           <div>
-            ${isolated
-              ? `<button type="button" class="btn btn-primary" data-action="open-reconnect" ${isBusy ? 'aria-busy="true" disabled' : ''}>
-                  ${isBusy ? '<span class="btn-spinner" aria-hidden="true"></span>Reconnecting...' : 'Reconnect to network'}
-                </button>`
-              : `<button type="button" class="btn btn-danger" data-action="open-disconnect" ${isBusy ? 'aria-busy="true" disabled' : ''}>
-                  ${isBusy ? '<span class="btn-spinner" aria-hidden="true"></span>Disconnecting...' : 'Disconnect this computer from network'}
+            ${adminReady
+              ? (isolated
+                ? `<button type="button" class="btn btn-primary" data-action="open-reconnect" ${isBusy ? 'aria-busy="true" disabled' : ''}>
+                      ${isBusy ? '<span class="btn-spinner" aria-hidden="true"></span>Reconnecting...' : 'Reconnect to network'}
+                    </button>`
+                : `<button type="button" class="btn btn-danger" data-action="open-disconnect" ${isBusy ? 'aria-busy="true" disabled' : ''}>
+                      ${isBusy ? '<span class="btn-spinner" aria-hidden="true"></span>Disconnecting...' : 'Disconnect this computer from network'}
+                    </button>`)
+              : `<button type="button" class="btn btn-danger" data-action="open-disconnect" disabled ${isBusy ? 'aria-busy="true"' : ''} title="Administrator rights required for network isolation">
+                  <span class="btn-spinner" aria-hidden="true" style="display:none;"></span>Disconnect this computer from network
                 </button>`
             }
           </div>
@@ -1956,6 +1982,7 @@
           ${modeBadge}
           <span class="network-mode-desc">${esc(modeDesc)}</span>
         </div>
+        ${adminNotice}
         ${adapterSelectHtml}
       </section>
     `;
@@ -2891,6 +2918,10 @@ async function changeWatchedFolder() {
      Modal Triggers
      ------------------------------------------------------------------------ */
   function promptDisconnectModal() {
+    if (!appState.isAdmin) {
+      showToast('danger', 'Administrator rights required', 'CyberGuard must run as administrator to control network isolation.');
+      return;
+    }
     const adapterSelect = $('#network-adapter-select');
     const selectedIface = (adapterSelect && adapterSelect.value)
       || (appState.adapters[0] && appState.adapters[0].name)
@@ -2910,6 +2941,10 @@ async function changeWatchedFolder() {
   }
 
   function promptReconnectModal() {
+    if (!appState.isAdmin) {
+      showToast('danger', 'Administrator rights required', 'CyberGuard must run as administrator to control network isolation.');
+      return;
+    }
     const adapterSelect = $('#network-adapter-select');
     const selectedIface = (adapterSelect && adapterSelect.value)
       || (appState.adapters[0] && appState.adapters[0].name)
