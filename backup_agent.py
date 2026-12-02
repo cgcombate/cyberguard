@@ -33,6 +33,7 @@ How to use:
 
 import argparse
 import csv
+import fnmatch
 import hashlib
 import json
 import os
@@ -44,6 +45,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import snapshot_meta
+
 # Optional shared state store. Imported lazily in main() only when --db is
 # given, so importing this module (e.g. from the test harnesses) pulls in no
 # new dependencies and behaves exactly as before.
@@ -54,6 +57,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_paths import (  # noqa: E402
     existing_watched_folders,
     get_backup_destination,
+    get_backup_guardrails,
     get_database_path,
     get_watched_folder,
     get_watched_folders,
@@ -127,6 +131,209 @@ def read_roots_manifest(snapshot_dir) -> Dict[str, str]:
         elif isinstance(value, dict) and isinstance(value.get("source_root"), str):
             mapping[str(key)] = value["source_root"]
     return mapping
+
+
+# ---------------------------------------------------------------------------
+# Smart-backup guardrails, change detection, and deduplicated metadata
+# ---------------------------------------------------------------------------
+
+SNAPSHOT_META_NAME = snapshot_meta.SNAPSHOT_META_NAME
+EXCLUDED_DIR_NAMES = {".git", "node_modules", "__pycache__"}
+EXCLUDED_FILE_PATTERNS = ("~$*", "*.tmp", "*.part", "*.crdownload")
+CHECK_STATUS_CHECKED_KEY = "backup_last_checked_at"
+CHECK_STATUS_RESULT_KEY = "backup_last_check_result"
+CHECK_STATUS_DETAIL_KEY = "backup_last_check_detail"
+
+
+def _matches_excluded_file(name: str) -> bool:
+    lowered = str(name).lower()
+    return any(fnmatch.fnmatch(lowered, pattern)
+               for pattern in EXCLUDED_FILE_PATTERNS)
+
+
+def _is_excluded_rel(rel_path: Path) -> bool:
+    parts = Path(rel_path).parts
+    if any(part.lower() in EXCLUDED_DIR_NAMES for part in parts[:-1]):
+        return True
+    return bool(parts) and _matches_excluded_file(parts[-1])
+
+
+def _new_snapshot_stats() -> dict:
+    return {
+        "file_count": 0,
+        "logical_bytes": 0,
+        "copied_bytes": 0,
+        "hardlinked_files": 0,
+        "copied_files": 0,
+        "skipped_large_files": 0,
+        "skipped_large_paths": [],
+        "skipped_excluded_files": 0,
+        "skipped_locked_files": 0,
+    }
+
+
+def _record_check_status(db_path, result: str, detail: str = "") -> None:
+    """Persist the latest change-detection/guardrail outcome for the UI."""
+    if not db_path:
+        return
+    try:
+        import state_store  # noqa: WPS433 (optional, only used with --db)
+        state_store.set_setting(db_path, CHECK_STATUS_CHECKED_KEY, _iso_ts())
+        state_store.set_setting(db_path, CHECK_STATUS_RESULT_KEY, result)
+        state_store.set_setting(db_path, CHECK_STATUS_DETAIL_KEY, detail or "")
+    except Exception as exc:
+        print(f"  [!] Could not record backup check status: {exc}")
+
+
+def _low_disk_abort(dest_root: Path, guardrails: dict, db_path) -> bool:
+    """True when free space is below ``min_free_disk_mb`` (never raises)."""
+    min_free_mb = int(guardrails.get("min_free_disk_mb", 0) or 0)
+    if min_free_mb <= 0:
+        return False
+    try:
+        usage = shutil.disk_usage(str(dest_root))
+        free = getattr(usage, "free", None)
+        if free is None:
+            free = usage[2]
+    except (OSError, IndexError, TypeError):
+        return False
+    required = min_free_mb * 1024 * 1024
+    if int(free) >= required:
+        return False
+    message = (
+        f"Low disk space in backup vault: {int(free) / (1024 * 1024):.1f} MB "
+        f"free, need at least {min_free_mb} MB. Snapshot skipped."
+    )
+    print(f"  [{_console_ts()}] WARNING: {message}")
+    _record_check_status(db_path, "low_disk", message)
+    return True
+
+
+def scan_source_details(source_root: Path, max_file_size_bytes: int = None):
+    """Return ``(eligible, skipped_large, excluded_count, locked_count)``.
+
+    ``eligible`` is a list of relative :class:`Path` objects.  Junk/dev-cache
+    entries are excluded, oversized files are listed separately, and files
+    that disappear/are locked while being stat'ed are counted and skipped.
+    """
+    eligible: List[Path] = []
+    skipped_large: List[str] = []
+    excluded_count = 0
+    locked_count = 0
+    source_root = Path(source_root)
+    for root, dirs, filenames in os.walk(source_root):
+        # Prune heavy dev/cache folders in-place so os.walk never descends.
+        dirs[:] = [name for name in dirs if name.lower() not in EXCLUDED_DIR_NAMES]
+        for name in filenames:
+            full = Path(root) / name
+            if is_canary_artifact(full):
+                continue
+            try:
+                rel = full.relative_to(source_root)
+            except ValueError:
+                continue
+            if _is_excluded_rel(rel):
+                excluded_count += 1
+                continue
+            try:
+                size = full.stat().st_size
+            except OSError:
+                locked_count += 1
+                continue
+            if max_file_size_bytes is not None and size > max_file_size_bytes:
+                skipped_large.append(rel.as_posix())
+                continue
+            eligible.append(rel)
+    return eligible, skipped_large, excluded_count, locked_count
+
+
+def build_source_manifest(source_roots, namespaced: bool,
+                          guardrails: dict = None) -> Dict[Tuple[str, str],
+                                                              Tuple[int, int]]:
+    """Build the normalized ``(root_hash, rel, size, mtime_ns)`` manifest."""
+    guardrails = guardrails or {}
+    max_mb = int(guardrails.get("max_file_size_mb", 0) or 0)
+    max_bytes = max_mb * 1024 * 1024 if max_mb > 0 else None
+    manifest: Dict[Tuple[str, str], Tuple[int, int]] = {}
+    for root in source_roots:
+        root = Path(root)
+        if not root.is_dir():
+            continue
+        root_hash = snapshot_namespace(root) if namespaced else ""
+        eligible, _large, _excluded, _locked = scan_source_details(
+            root, max_bytes)
+        for rel in eligible:
+            try:
+                stat = (root / rel).stat()
+            except OSError:
+                continue
+            manifest[(root_hash, rel.as_posix())] = (
+                int(stat.st_size), int(stat.st_mtime_ns))
+    return manifest
+
+
+def build_snapshot_manifest(snapshot_dir) -> Dict[Tuple[str, str],
+                                                  Tuple[int, int]]:
+    """Build the normalized manifest from a snapshot's actual file tree."""
+    manifest: Dict[Tuple[str, str], Tuple[int, int]] = {}
+    for root_hash, rel_path, full in snapshot_meta.iter_snapshot_data_files(
+            snapshot_dir):
+        try:
+            stat = Path(full).stat()
+        except OSError:
+            continue
+        manifest[(root_hash, rel_path)] = (
+            int(stat.st_size), int(stat.st_mtime_ns))
+    return manifest
+
+
+def latest_valid_snapshot(dest_root: Path) -> Optional[Path]:
+    """Return the newest snapshot folder that has a usable index/manifest."""
+    dest_root = Path(dest_root)
+    try:
+        candidates = sorted(dest_root.glob("backup_*"), reverse=True)
+    except OSError:
+        return None
+    for snapshot in candidates:
+        if not snapshot.is_dir():
+            continue
+        if ((snapshot / snapshot_meta.SNAPSHOT_META_NAME).exists()
+                or (snapshot / "index.csv").exists()
+                or (snapshot / ROOTS_MANIFEST).exists()):
+            return snapshot
+    return None
+
+
+def _is_unchanged(source_roots, dest_root: Path, namespaced: bool,
+                  guardrails: dict) -> bool:
+    """True when the current eligible file set matches the latest snapshot."""
+    latest = latest_valid_snapshot(dest_root)
+    if latest is None:
+        return False
+    current = build_source_manifest(source_roots, namespaced, guardrails)
+    previous = build_snapshot_manifest(latest)
+    return current == previous
+
+
+def _write_snapshot_meta(snapshot_dir: Path, stats: dict) -> None:
+    meta = {
+        "created_at": _iso_ts(),
+        "file_count": int(stats.get("file_count", 0)),
+        "logical_bytes": int(stats.get("logical_bytes", 0)),
+        "copied_bytes": int(stats.get("copied_bytes", 0)),
+        "hardlinked_files": int(stats.get("hardlinked_files", 0)),
+        "copied_files": int(stats.get("copied_files", 0)),
+        "skipped_large_files": int(stats.get("skipped_large_files", 0)),
+        "skipped_large_paths": list(stats.get("skipped_large_paths", [])),
+        "skipped_large_file_paths": list(stats.get("skipped_large_paths", [])),
+        "skipped_excluded_files": int(stats.get("skipped_excluded_files", 0)),
+        "skipped_locked_files": int(stats.get("skipped_locked_files", 0)),
+        "pinned": False,
+    }
+    try:
+        snapshot_meta.write_snapshot_meta(snapshot_dir, meta)
+    except OSError as exc:
+        print(f"  [!] Failed to write snapshot metadata: {exc}")
 
 
 class FileIndex:
@@ -266,24 +473,14 @@ class BackupLogger:
 
 
 def scan_source(source_root: Path) -> List[Path]:
-    """Returns all regular files under source_root (recursive), as relative paths.
+    """Returns eligible user files under source_root as relative paths.
 
-    Canary decoy files and their renamed/encrypted variants are excluded:
-    they are tripwires, not user data, so they must never enter a snapshot
-    or its index.csv.
+    Canary decoys, temporary/lock files, and heavy dev/cache folders are
+    excluded: they are not user data and must never enter a snapshot or its
+    index.csv.  Size guardrails are applied later (they depend on config).
     """
-    files = []
-    for root, _, filenames in os.walk(source_root):
-        for name in filenames:
-            full = Path(root) / name
-            if is_canary_artifact(full):
-                continue
-            try:
-                rel = full.relative_to(source_root)
-                files.append(rel)
-            except ValueError:
-                pass  # shouldn't happen
-    return files
+    eligible, _large, _excluded, _locked = scan_source_details(source_root)
+    return eligible
 
 
 def copy_file_with_retry(src: Path, dst: Path, max_attempts: int = 3, delay: float = 0.1) -> bool:
@@ -362,6 +559,8 @@ def _run_backup_into(
     write_hashes: bool = False,
     register_db: bool = True,
     log_run: bool = True,
+    guardrails: dict = None,
+    stats: dict = None,
 ) -> Tuple[FileIndex, int, int, float, List[str]]:
     """Copy one source root into a concrete snapshot directory.
 
@@ -369,18 +568,35 @@ def _run_backup_into(
     (:func:`run_multi_backup_cycle`) paths.  The caller chooses the snapshot
     directory, which lets multi-root runs place each root under its own
     deterministic namespace subdirectory.
+
+    Unchanged files are hard-linked from the immediately preceding snapshot
+    when possible (zero extra disk bytes) and copied otherwise, so every
+    snapshot remains a standalone restore tree.
     """
     start = time.time()
     snapshot_dir.mkdir(parents=True, exist_ok=True)
+    guardrails = guardrails or {}
+    if stats is None:
+        stats = _new_snapshot_stats()
+
+    max_mb = int(guardrails.get("max_file_size_mb", 0) or 0)
+    max_bytes = max_mb * 1024 * 1024 if max_mb > 0 else None
 
     new_index = FileIndex(snapshot_dir)
     if prev_index:
         # Start from previous index to carry forward unchanged files' metadata
         new_index.entries = prev_index.entries.copy()
+    prev_root_dir = Path(prev_index.snapshot_dir) if prev_index else None
 
-    source_files = scan_source(source_root)
-    files_copied = 0
-    total_bytes = 0
+    source_files, skipped_large, excluded_count, locked_scan = (
+        scan_source_details(source_root, max_bytes))
+    stats["skipped_large_files"] += len(skipped_large)
+    stats["skipped_large_paths"].extend(skipped_large)
+    stats["skipped_excluded_files"] += excluded_count
+    stats["skipped_locked_files"] += locked_scan
+
+    files_here = 0
+    total_bytes_here = 0
     failed_files: List[str] = []
     copied_hashes: Dict[str, str] = {}
     source_rel_set = {str(p) for p in source_files}
@@ -388,29 +604,69 @@ def _run_backup_into(
     for rel_path in source_files:
         src = source_root / rel_path
         dst = snapshot_dir / rel_path
+        rel_str = str(rel_path)
 
         try:
             stat = src.stat()
-            size = stat.st_size
+            size = int(stat.st_size)
             mtime = stat.st_mtime
+            mtime_ns = int(stat.st_mtime_ns)
         except OSError:
-            continue  # file vanished between scan and stat
+            # File vanished or is locked between scan and stat.
+            stats["skipped_locked_files"] += 1
+            new_index.remove(rel_str)
+            continue
 
-        prev_info = prev_index.get_file_info(str(rel_path)) if prev_index else None
-        changed = prev_info is None or prev_info != (size, mtime)
+        # An unchanged file is exactly the same path/size/mtime_ns as the
+        # immediately preceding snapshot.  Hard-link it so both snapshots
+        # remain complete while sharing one allocation.
+        unchanged = False
+        prev_file = (prev_root_dir / rel_path) if prev_root_dir else None
+        if prev_file is not None:
+            try:
+                prev_stat = prev_file.stat()
+                unchanged = (
+                    prev_stat.st_size == size
+                    and int(prev_stat.st_mtime_ns) == mtime_ns
+                )
+            except OSError:
+                unchanged = False
 
-        if changed:
+        saved = False
+        linked = False
+        if unchanged:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.link(prev_file, dst)
+                linked = True
+                saved = True
+            except OSError:
+                # Cross-drive, non-NTFS, or a transient sharing violation:
+                # fall back to a normal copy.
+                linked = False
+
+        if not saved:
             if copy_file_with_retry(src, dst):
-                new_index.set_file_info(str(rel_path), size, mtime)
-                files_copied += 1
-                total_bytes += size
-                copied_hashes[str(rel_path)] = sha256_file(dst)
+                saved = True
             else:
-                failed_files.append(str(rel_path))
+                failed_files.append(rel_str)
+                stats["skipped_locked_files"] += 1
+                new_index.remove(rel_str)
                 print(f"  [{_console_ts()}] WARNING: failed to copy {rel_path} (locked?)")
+                continue
+
+        new_index.set_file_info(rel_str, size, mtime)
+        files_here += 1
+        total_bytes_here += size
+        stats["file_count"] += 1
+        stats["logical_bytes"] += size
+        if linked:
+            stats["hardlinked_files"] += 1
         else:
-            # Unchanged: still record in index so restore knows it exists
-            new_index.set_file_info(str(rel_path), size, mtime)
+            stats["copied_files"] += 1
+            stats["copied_bytes"] += size
+            if write_hashes:
+                copied_hashes[rel_str] = sha256_file(dst)
 
     # Handle deletions: files in prev_index but not in current scan
     if prev_index:
@@ -421,7 +677,7 @@ def _run_backup_into(
     new_index.save()
     duration = time.time() - start
     if log_run:
-        logger.log(snapshot_name, files_copied, total_bytes, duration)
+        logger.log(snapshot_name, files_here, total_bytes_here, duration)
 
     # Make failed copies explicit: list them inside the snapshot folder and
     # print one summary line. The snapshot is incomplete when this happens.
@@ -444,8 +700,8 @@ def _run_backup_into(
             state_store.insert_snapshot(
                 db_path,
                 name=snapshot_name,
-                files_copied=files_copied,
-                total_bytes=total_bytes,
+                files_copied=files_here,
+                total_bytes=total_bytes_here,
                 duration_sec=duration,
                 suspect=suspect,
                 source_folder=str(source_root),
@@ -467,6 +723,10 @@ def _run_backup_into(
             if prev_hashes is not None:
                 hashes = dict(prev_hashes)
         failed_set = set(failed_files)
+        for rel_str in failed_set:
+            # Never write hashes for files that failed to copy; drop any
+            # carried-forward or fallback hash for them.
+            hashes.pop(rel_str, None)
         for rel_str in sorted(new_index.entries):
             if rel_str in failed_set:
                 # Never write hashes for files that failed to copy; drop any
@@ -485,7 +745,7 @@ def _run_backup_into(
                     hashes[rel_str] = sha256_file(src_path)
         save_hashes(snapshot_dir, hashes)
 
-    return new_index, files_copied, total_bytes, duration, failed_files
+    return new_index, files_here, total_bytes_here, duration, failed_files
 
 
 def run_backup_cycle(
@@ -497,6 +757,7 @@ def run_backup_cycle(
     db_path: str = None,  # optional shared state store (additive)
     write_hashes: bool = False,  # optional SHA-256 manifest (off by default)
     namespace: str = None,  # optional per-root subdirectory inside snapshot
+    force: bool = False,  # manual "Backup now" bypasses the no-change skip
 ) -> Tuple[FileIndex, int, int, float]:
     """
     Performs one incremental backup cycle.
@@ -507,20 +768,47 @@ def run_backup_cycle(
     watched root is isolated under its own deterministic subdirectory.
     """
     start = time.time()
+    source_root = Path(source_root)
+    dest_root = Path(dest_root)
+    dest_root.mkdir(parents=True, exist_ok=True)
+
     # Canary protection: never create a snapshot while the backup lock is
     # engaged, so encrypted files cannot poison clean recovery points.
     if _backup_locked(db_path):
+        _record_check_status(db_path, "locked",
+                             "Backup lock active; snapshot skipped.")
         return prev_index, 0, 0, 0.0
+
+    guardrails = get_backup_guardrails()
+
+    # Skip-if-unchanged: no new directory, no duplicate recovery point.
+    if not force and not namespace and _is_unchanged(
+            [source_root], dest_root, namespaced=False, guardrails=guardrails):
+        _record_check_status(
+            db_path, "no_changes",
+            "No eligible file changes since the last snapshot.")
+        print(f"  [{_console_ts()}] No changes since last snapshot; skipping.")
+        return prev_index, 0, 0, 0.0
+
+    if _low_disk_abort(dest_root, guardrails, db_path):
+        return prev_index, 0, 0, 0.0
+
     snapshot_name = _snapshot_name(dest_root)
     snapshot_dir = dest_root / snapshot_name
     if namespace:
         snapshot_dir = snapshot_dir / namespace
 
+    stats = _new_snapshot_stats()
     new_index, files_copied, total_bytes, duration, _ = _run_backup_into(
         source_root, snapshot_dir, prev_index, logger, run_number,
         snapshot_name, db_path=db_path, write_hashes=write_hashes,
-        register_db=True, log_run=True,
+        register_db=True, log_run=True, guardrails=guardrails, stats=stats,
     )
+    _write_snapshot_meta(dest_root / snapshot_name, stats)
+    _record_check_status(
+        db_path, "snapshot_created",
+        f"{stats['file_count']} file(s), {stats['copied_files']} copied, "
+        f"{stats['hardlinked_files']} hard-linked.")
     return new_index, files_copied, total_bytes, time.time() - start
 
 
@@ -532,6 +820,7 @@ def run_multi_backup_cycle(
     run_number: int,
     db_path: str = None,
     write_hashes: bool = False,
+    force: bool = False,
 ) -> Tuple[Dict[str, FileIndex], int, int, float]:
     """Back up every watched root into one snapshot with per-root namespaces.
 
@@ -541,8 +830,32 @@ def run_multi_backup_cycle(
     each file back to the matching root.
     """
     start = time.time()
-    source_roots = [Path(root) for root in source_roots]
+    dest_root = Path(dest_root)
+    dest_root.mkdir(parents=True, exist_ok=True)
+    source_roots = [Path(root) for root in source_roots
+                    if Path(root).is_dir()]
+    if not source_roots:
+        _record_check_status(db_path, "no_sources",
+                             "No configured watched folder is available.")
+        print(f"  [{_console_ts()}] No watched folder available; skipping.")
+        return prev_indexes or {}, 0, 0, 0.0
+
     if _backup_locked(db_path):
+        _record_check_status(db_path, "locked",
+                             "Backup lock active; snapshot skipped.")
+        return prev_indexes or {}, 0, 0, 0.0
+
+    guardrails = get_backup_guardrails()
+
+    if not force and _is_unchanged(
+            source_roots, dest_root, namespaced=True, guardrails=guardrails):
+        _record_check_status(
+            db_path, "no_changes",
+            "No eligible file changes since the last snapshot.")
+        print(f"  [{_console_ts()}] No changes since last snapshot; skipping.")
+        return prev_indexes or {}, 0, 0, 0.0
+
+    if _low_disk_abort(dest_root, guardrails, db_path):
         return prev_indexes or {}, 0, 0, 0.0
 
     snapshot_name = _snapshot_name(dest_root)
@@ -552,9 +865,8 @@ def run_multi_backup_cycle(
     prev_indexes = prev_indexes or {}
     new_indexes: Dict[str, FileIndex] = {}
     manifest: Dict[str, Dict[str, str]] = {}
-    total_copied = 0
-    total_bytes = 0
     failed_all: List[str] = []
+    stats = _new_snapshot_stats()
 
     for root in source_roots:
         namespace = snapshot_namespace(root)
@@ -562,18 +874,17 @@ def run_multi_backup_cycle(
         prev_index = (prev_indexes.get(prev_key)
                       or prev_indexes.get(namespace))
         root_snapshot = snapshot_dir / namespace
-        new_index, copied, byte_count, _duration, failed = _run_backup_into(
+        new_index, _copied, _byte_count, _duration, failed = _run_backup_into(
             root, root_snapshot, prev_index, logger, run_number,
             snapshot_name, db_path=db_path, write_hashes=write_hashes,
-            register_db=False, log_run=False,
+            register_db=False, log_run=False, guardrails=guardrails,
+            stats=stats,
         )
         new_indexes[prev_key] = new_index
         manifest[namespace] = {
             "source_root": str(root),
             "index": f"{namespace}/index.csv",
         }
-        total_copied += copied
-        total_bytes += byte_count
         failed_all.extend(
             f"{namespace}/{rel}" for rel in failed
         )
@@ -583,6 +894,8 @@ def run_multi_backup_cycle(
             json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
     except OSError as exc:
         print(f"  [!] Failed to write roots manifest: {exc}")
+
+    _write_snapshot_meta(snapshot_dir, stats)
 
     if failed_all:
         try:
@@ -596,7 +909,8 @@ def run_multi_backup_cycle(
         )
 
     duration = time.time() - start
-    logger.log(snapshot_name, total_copied, total_bytes, duration)
+    logger.log(snapshot_name, stats["file_count"], stats["logical_bytes"],
+               duration)
 
     if db_path:
         try:
@@ -605,8 +919,8 @@ def run_multi_backup_cycle(
             state_store.insert_snapshot(
                 db_path,
                 name=snapshot_name,
-                files_copied=total_copied,
-                total_bytes=total_bytes,
+                files_copied=stats["file_count"],
+                total_bytes=stats["logical_bytes"],
                 duration_sec=duration,
                 suspect=suspect,
                 # "Original folder" in the restore dialog can only show one
@@ -619,7 +933,12 @@ def run_multi_backup_cycle(
         except Exception as exc:
             print(f"  [!] Failed to register snapshot in state store: {exc}")
 
-    return new_indexes, total_copied, total_bytes, duration
+    _record_check_status(
+        db_path, "snapshot_created",
+        f"{stats['file_count']} file(s), {stats['copied_files']} copied, "
+        f"{stats['hardlinked_files']} hard-linked.")
+    return (new_indexes, stats["file_count"], stats["logical_bytes"],
+            duration)
 
 
 def main(argv=None):
@@ -733,6 +1052,7 @@ def main(argv=None):
 
     run_count = 0
     last_backup_nonce = _backup_nonce()
+    force_next = False
     try:
         while True:
             run_count += 1
@@ -751,14 +1071,15 @@ def main(argv=None):
                     run_multi_backup_cycle(
                         source_roots, dest_root, prev_indexes, logger,
                         run_count, db_path=args.db,
-                        write_hashes=sha256_enabled,
+                        write_hashes=sha256_enabled, force=force_next,
                     ))
             else:
                 prev_index, copied, bytes_copied, duration = run_backup_cycle(
                     source_root, dest_root, prev_index, logger, run_count,
                     db_path=args.db,
-                    write_hashes=sha256_enabled,
+                    write_hashes=sha256_enabled, force=force_next,
                 )
+            force_next = False
             if copied:
                 mb = bytes_copied / (1024 * 1024)
                 print(f"  Copied {copied} file(s), {mb:.2f} MB in {duration:.1f}s")
@@ -788,6 +1109,7 @@ def main(argv=None):
                 new_nonce = _backup_nonce()
                 if new_nonce and new_nonce != last_backup_nonce:
                     last_backup_nonce = new_nonce
+                    force_next = True
                     print("  Backup requested via API - running now.")
                     break
                 step = min(1.0, target_sec - waited_sec)

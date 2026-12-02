@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import state_store  # noqa: E402
 import restore      # noqa: E402
+import snapshot_meta  # noqa: E402
 
 # Import shared config for default paths and containment settings.
 import config  # noqa: E402
@@ -453,6 +454,37 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
             if not snapshot_dir.resolve().is_relative_to(backup_root_resolved):
                 result = (f"REJECTED: snapshot directory '{snapshot_dir}' is "
                           f"outside the allowed backup root '{backup_root}'")
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            lock = state_store.get_backup_lock(db_path)
+            if lock.get("backup_locked"):
+                result = ("REJECTED: backups are locked while a canary incident "
+                          "is active; re-arm the canary tripwire first.")
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            meta = snapshot_meta.read_snapshot_meta(snapshot_dir)
+            if bool(meta.get("pinned", False)):
+                result = (f"REJECTED: snapshot '{snapshot_name}' is pinned. "
+                          "Unpin it before deleting.")
+                state_store.update_command(db_path, cmd_id, "failed",
+                                           result_message=result)
+                _log(result)
+                return
+            remaining = [
+                candidate.name
+                for candidate in backup_root_resolved.iterdir()
+                if candidate.is_dir()
+                and candidate.name != snapshot_name
+                and not bool(snapshot_meta.read_snapshot_meta(candidate)
+                             .get("pinned", False))
+            ]
+            if not remaining:
+                result = ("REJECTED: cannot delete the final remaining "
+                          "snapshot.")
                 state_store.update_command(db_path, cmd_id, "failed",
                                            result_message=result)
                 _log(result)

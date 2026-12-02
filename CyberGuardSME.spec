@@ -22,7 +22,8 @@ a = Analysis(
         # Internal CyberGuard modules (worker dispatch + launcher entry).
         'app_paths', 'api', 'backup_agent', 'canary', 'command_worker',
         'config', 'file_monitor', 'normal_activity', 'notifier', 'restore',
-        'seed_demo_data', 'state_store', 'windows_integration', 'start_system',
+        'seed_demo_data', 'snapshot_meta', 'state_store',
+        'windows_integration', 'start_system',
         # Web framework.
         'flask', 'werkzeug', 'jinja2', 'itsdangerous', 'click',
         # File watching.

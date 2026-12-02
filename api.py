@@ -7,9 +7,13 @@ it does NOT call the detector or backup code directly.
 Endpoints:
     GET  /api/status              component heartbeats, active alert count,
                                   last backup time, total snapshots,
-                                  backup interval (minutes)
+                                  backup interval (minutes), storage telemetry
     GET  /api/alerts              list of alerts (newest first)
     GET  /api/snapshots           list of snapshots (newest first)
+    GET  /api/backups             snapshots + deduplicated storage telemetry
+    POST /api/backups/<id>/pin    toggle a snapshot's pinned flag
+    POST /api/backups/cleanup     delete explicitly approved snapshots
+    DELETE /api/backups/<id>      delete one snapshot (never auto-pruned)
     POST /api/commands            create a command  {type, payload?}
     GET  /api/commands/<id>       check a command's status
     GET  /api/commands            list all commands newest first
@@ -21,6 +25,7 @@ Usage:
 import argparse
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -33,14 +38,17 @@ from urllib.parse import urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import state_store  # noqa: E402
+import snapshot_meta  # noqa: E402
 from app_paths import (  # noqa: E402
     FINAL_DIR,
     get_backup_destination,
+    get_backup_guardrails,
     get_database_path,
     get_resource_path,
     get_restore_root,
     get_watched_folder,
     get_watched_folders,
+    set_backup_guardrails,
     set_watched_folders,
     validate_watched_folder,
 )
@@ -153,6 +161,31 @@ def _row_dict(row):
     return dict(row) if row is not None else None
 
 
+def _backup_telemetry():
+    """Deduplicated storage + last-check telemetry shared by status/backups."""
+    guardrails = get_backup_guardrails()
+    dest = Path(get_backup_destination())
+    try:
+        storage = snapshot_meta.compute_backup_storage(dest)
+    except Exception:
+        storage = {"total_unique_bytes": 0, "total_logical_bytes": 0}
+    soft_cap_mb = int(guardrails.get("storage_soft_cap_mb", 0) or 0)
+    total_unique = int(storage.get("total_unique_bytes", 0) or 0)
+    over = soft_cap_mb > 0 and total_unique > soft_cap_mb * 1024 * 1024
+    return {
+        "total_unique_bytes": total_unique,
+        "total_logical_bytes": int(storage.get("total_logical_bytes", 0) or 0),
+        "storage_soft_cap_mb": soft_cap_mb,
+        "snapshot_count_soft_cap": int(
+            guardrails.get("snapshot_count_soft_cap", 0) or 0),
+        "over_storage_cap": over,
+        "last_checked_at": state_store.get_setting(
+            DB_PATH, "backup_last_checked_at", "") or "",
+        "last_check_result": state_store.get_setting(
+            DB_PATH, "backup_last_check_result", "") or "",
+    }
+
+
 @app.get("/api/status")
 def status():
     all_components = state_store.get_component_statuses(DB_PATH)
@@ -202,6 +235,7 @@ def status():
         "watched_folder": str(folders[0]) if folders else "",
         "watched_folders": [str(folder) for folder in folders],
         "watched_folder_details": folder_details,
+        **_backup_telemetry(),
     })
 
 
@@ -220,6 +254,7 @@ def _is_within_restore_root(candidate_path: str) -> bool:
 @app.get("/api/settings")
 def get_settings():
     ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
+    ui_settings.update(get_backup_guardrails())
     ui_settings["restore_root"] = str(CONFIG_RESTORE_ROOT)
     return jsonify(ui_settings)
 
@@ -259,7 +294,26 @@ def update_settings():
             }), 400
         state_store.set_setting(DB_PATH, "custom_restore_folder", cleaned)
 
+    guardrail_updates = {}
+    for key in ("max_file_size_mb", "min_free_disk_mb",
+                "storage_soft_cap_mb", "snapshot_count_soft_cap"):
+        if key not in data:
+            continue
+        raw = data.get(key)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            return jsonify({"error": f"{key} must be a number"}), 400
+        value = int(raw)
+        if value < 0:
+            return jsonify({"error": f"{key} must be zero or greater"}), 400
+        guardrail_updates[key] = value
+    if guardrail_updates:
+        try:
+            set_backup_guardrails(guardrail_updates)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
     ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
+    ui_settings.update(get_backup_guardrails())
     if ui_settings["default_restore_target"] == "custom" and not ui_settings["custom_restore_folder"]:
         return jsonify({"error": "Please enter a custom restore folder path when 'Custom folder' is selected."}), 400
 
@@ -474,6 +528,275 @@ def alerts():
 def snapshots():
     limit = _clamp_limit(request.args.get("limit"), 100)
     return jsonify({"snapshots": state_store.get_snapshots(DB_PATH, limit=limit)})
+
+
+# ---------------------------------------------------------------------------
+# Smart backups: storage telemetry, pinning, explicit cleanup, deletion
+# ---------------------------------------------------------------------------
+
+def _snapshot_backup_root(name):
+    """Resolve the on-disk vault that owns *name* (DB row wins)."""
+    row = state_store.get_snapshot_by_name(DB_PATH, name)
+    if row and row.get("backup_root"):
+        return Path(row["backup_root"])
+    return Path(get_backup_destination())
+
+
+def _resolve_snapshot_dir(name):
+    """Return the snapshot directory for *name*, or None when unsafe/missing.
+
+    Rejects path traversal (``..``, separators, drive letters) and anything
+    that resolves outside the owning backup vault.
+    """
+    if not snapshot_meta.safe_snapshot_name(name):
+        return None
+    root = _snapshot_backup_root(name)
+    try:
+        root_resolved = root.resolve()
+        candidate = (root_resolved / name).resolve()
+    except OSError:
+        return None
+    if candidate.parent != root_resolved:
+        return None
+    return candidate
+
+
+def _list_backup_dirs():
+    """Return snapshot directories in the primary vault, newest first.
+
+    Only ``backup_*`` folders (the naming convention) and folders registered
+    in the state store are listed, so unrelated directories are never exposed.
+    """
+    dest = Path(get_backup_destination())
+    if not dest.is_dir():
+        return []
+    try:
+        dest_resolved = dest.resolve()
+    except OSError:
+        return []
+    names = set()
+    try:
+        for path in dest.glob("backup_*"):
+            if path.is_dir() and snapshot_meta.safe_snapshot_name(path.name):
+                names.add(path.name)
+    except OSError:
+        return []
+    try:
+        rows = state_store.get_snapshots(DB_PATH, limit=1000)
+    except Exception:
+        rows = []
+    for row in rows:
+        name = row.get("name")
+        if not name or not snapshot_meta.safe_snapshot_name(name):
+            continue
+        try:
+            root = Path(row.get("backup_root") or dest).resolve()
+        except OSError:
+            continue
+        if root == dest_resolved and (dest / name).is_dir():
+            names.add(name)
+    dirs = [dest / name for name in names if (dest / name).is_dir()]
+    dirs.sort(key=lambda path: path.name, reverse=True)
+    return dirs
+
+
+def _snapshot_payload(snapshot_dir, row=None):
+    """Merge DB row + on-disk metadata into one API snapshot object."""
+    snapshot_dir = Path(snapshot_dir)
+    meta = snapshot_meta.read_snapshot_meta(snapshot_dir)
+    try:
+        usage = snapshot_meta.compute_snapshot_usage(snapshot_dir)
+    except Exception:
+        usage = {"logical_bytes": 0, "unique_bytes": 0,
+                 "file_count": 0, "hardlinked_files": 0}
+    payload = dict(row) if row else {}
+    payload["name"] = snapshot_dir.name
+    payload["created_at"] = payload.get("created_at") or meta.get("created_at") or ""
+
+    def _meta_int(key, fallback):
+        value = meta.get(key)
+        if value is None:
+            return int(fallback)
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return int(fallback)
+
+    payload["logical_bytes"] = _meta_int(
+        "logical_bytes", usage["logical_bytes"])
+    payload["unique_bytes"] = int(usage["unique_bytes"])
+    payload["file_count"] = _meta_int("file_count", usage["file_count"])
+    payload["hardlinked_files"] = _meta_int(
+        "hardlinked_files", usage["hardlinked_files"])
+    payload["copied_files"] = _meta_int("copied_files", 0)
+    payload["copied_bytes"] = _meta_int("copied_bytes", 0)
+    payload["skipped_large_files"] = _meta_int("skipped_large_files", 0)
+    payload["skipped_large_paths"] = list(
+        meta.get("skipped_large_paths", []) or [])
+    payload["skipped_excluded_files"] = _meta_int(
+        "skipped_excluded_files", 0)
+    payload["skipped_locked_files"] = _meta_int("skipped_locked_files", 0)
+    payload["pinned"] = bool(meta.get("pinned", False))
+    payload["files_copied"] = int(
+        payload.get("files_copied") or payload["file_count"])
+    payload["total_bytes"] = int(
+        payload.get("total_bytes") or payload["logical_bytes"])
+    payload["suspect"] = int(payload.get("suspect") or 0)
+    payload["files_failed"] = int(payload.get("files_failed") or 0)
+    payload["source_folder"] = payload.get("source_folder") or ""
+    payload["backup_root"] = payload.get("backup_root") or str(snapshot_dir.parent)
+    return payload
+
+
+def _lock_payload():
+    lock = state_store.get_backup_lock(DB_PATH)
+    return bool(lock.get("backup_locked")), lock.get("backup_lock_reason") or ""
+
+
+def _unpinned_snapshot_names(root=None):
+    root = Path(root) if root is not None else Path(get_backup_destination())
+    names = []
+    try:
+        candidates = sorted(root.iterdir())
+    except OSError:
+        return names
+    for snapshot_dir in candidates:
+        if not snapshot_dir.is_dir():
+            continue
+        if not snapshot_meta.safe_snapshot_name(snapshot_dir.name):
+            continue
+        meta = snapshot_meta.read_snapshot_meta(snapshot_dir)
+        if not bool(meta.get("pinned", False)):
+            names.append(snapshot_dir.name)
+    return names
+
+
+@app.get("/api/backups")
+def backups():
+    limit = _clamp_limit(request.args.get("limit"), 500)
+    rows = {
+        row["name"]: row
+        for row in state_store.get_snapshots(DB_PATH, limit=1000)
+    }
+    items = [
+        _snapshot_payload(snapshot_dir, rows.get(snapshot_dir.name))
+        for snapshot_dir in _list_backup_dirs()
+    ]
+    telemetry = _backup_telemetry()
+    locked, reason = _lock_payload()
+    return jsonify({
+        "backups": items[:limit],
+        "snapshots": items[:limit],
+        "snapshot_count": len(items),
+        "backup_locked": locked,
+        "backup_lock_reason": reason,
+        **telemetry,
+    })
+
+
+@app.post("/api/backups/<snapshot_id>/pin")
+def pin_backup(snapshot_id):
+    snapshot_dir = _resolve_snapshot_dir(snapshot_id)
+    if snapshot_dir is None:
+        return jsonify({"error": "Invalid snapshot id"}), 400
+    if not snapshot_dir.is_dir():
+        return jsonify({"error": f"Snapshot '{snapshot_id}' not found"}), 404
+    meta = snapshot_meta.read_snapshot_meta(snapshot_dir)
+    meta["pinned"] = not bool(meta.get("pinned", False))
+    meta.setdefault("created_at", "")
+    try:
+        snapshot_meta.write_snapshot_meta(snapshot_dir, meta)
+    except OSError as exc:
+        return jsonify({"error": f"Could not update snapshot: {exc}"}), 500
+    return jsonify({"snapshot_id": snapshot_id, "pinned": meta["pinned"]})
+
+
+def _validate_deletable(snapshot_id, to_delete_names):
+    """Return an (error, status) tuple, or (None, None) when deletion is safe."""
+    locked, reason = _lock_payload()
+    if locked:
+        return ({
+            "error": "Backups are locked while a canary incident is active; "
+                     "re-arm the canary tripwire first.",
+            "backup_lock_reason": reason,
+        }, 423)
+    snapshot_dir = _resolve_snapshot_dir(snapshot_id)
+    if snapshot_dir is None:
+        return ({"error": "Invalid snapshot id"}, 400)
+    if not snapshot_dir.is_dir():
+        return ({"error": f"Snapshot '{snapshot_id}' not found"}, 404)
+    meta = snapshot_meta.read_snapshot_meta(snapshot_dir)
+    if bool(meta.get("pinned", False)):
+        return ({"error": f"Snapshot '{snapshot_id}' is pinned. "
+                          "Unpin it before deleting."}, 409)
+    remaining = [
+        name for name in _unpinned_snapshot_names(snapshot_dir.parent)
+        if name not in set(to_delete_names)
+    ]
+    if not remaining:
+        return ({"error": "Cannot delete the final remaining snapshot."}, 409)
+    return (None, None)
+
+
+def _delete_snapshot_dir(snapshot_id):
+    snapshot_dir = _resolve_snapshot_dir(snapshot_id)
+    if snapshot_dir is None or not snapshot_dir.is_dir():
+        return False
+    try:
+        shutil.rmtree(snapshot_dir)
+    except OSError:
+        return False
+    try:
+        state_store.delete_snapshot(DB_PATH, snapshot_id)
+    except Exception:
+        pass
+    return True
+
+
+@app.post("/api/backups/cleanup")
+def cleanup_backups():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    snapshot_ids = data.get("snapshot_ids")
+    if (not isinstance(snapshot_ids, list) or not snapshot_ids
+            or not all(isinstance(item, str) for item in snapshot_ids)):
+        return jsonify({
+            "error": "snapshot_ids must be a non-empty list of snapshot names"
+        }), 400
+    # De-duplicate while preserving the caller's order.
+    snapshot_ids = list(dict.fromkeys(snapshot_ids))
+    for snapshot_id in snapshot_ids:
+        error, status = _validate_deletable(snapshot_id, snapshot_ids)
+        if error:
+            return jsonify(error), status
+    deleted = []
+    failed = []
+    for snapshot_id in snapshot_ids:
+        if _delete_snapshot_dir(snapshot_id):
+            deleted.append(snapshot_id)
+        else:
+            failed.append(snapshot_id)
+    if failed:
+        return jsonify({
+            "error": "Some snapshots could not be deleted",
+            "deleted": deleted,
+            "failed": failed,
+        }), 500
+    return jsonify({"deleted": deleted, "count": len(deleted)})
+
+
+@app.delete("/api/backups/<snapshot_id>")
+def delete_backup(snapshot_id):
+    error, status = _validate_deletable(snapshot_id, [snapshot_id])
+    if error:
+        return jsonify(error), status
+    if not _delete_snapshot_dir(snapshot_id):
+        return jsonify({
+            "error": f"Could not delete snapshot '{snapshot_id}'"
+        }), 500
+    return jsonify({"deleted": snapshot_id})
+
 
 
 @app.post("/api/backup/now")

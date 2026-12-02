@@ -347,7 +347,10 @@ def restore_snapshot(
         file_list = []
         for root, _, files in os.walk(snapshot_dir):
             for name in files:
-                if name in {"index.csv", "hashes.csv", "failed_files.txt"}:
+                if name in {
+                    "index.csv", "hashes.csv", "hashes.tmp",
+                    "failed_files.txt", "snapshot_meta.json", "roots.json",
+                }:
                     continue
                 if is_canary_artifact(name):
                     continue
