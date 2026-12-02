@@ -253,6 +253,165 @@ def _on_window_shown(*args, **kwargs):
 
 
 # ----------------------------------------------------------------------
+# System tray controller
+# ----------------------------------------------------------------------
+
+TRAY_MINIMIZE_NOTICE = "CyberGuard SME is still protecting your folders in the system tray"
+
+
+def _build_fallback_tray_icon(size: int = 64):
+    """Generate a CyberGuard shield/badge PIL.Image when the .ico is missing."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    pad = max(2, size // 16)
+    shield = [
+        (size // 2, pad),
+        (size - pad, size // 4),
+        (size - pad, int(size * 0.58)),
+        (size // 2, size - pad),
+        (pad, int(size * 0.58)),
+        (pad, size // 4),
+    ]
+    draw.polygon(shield, fill=(17, 47, 38, 255), outline=(52, 211, 153, 255))
+    draw.line(
+        [
+            (int(size * 0.30), int(size * 0.52)),
+            (int(size * 0.45), int(size * 0.67)),
+            (int(size * 0.72), int(size * 0.36)),
+        ],
+        fill=(52, 211, 153, 255),
+        width=max(2, size // 12),
+    )
+    return img
+
+
+def load_tray_icon_image(icon_path: Path = None):
+    """Load the CyberGuard .ico as a PIL.Image, falling back to a generated shield."""
+    from PIL import Image
+
+    if icon_path is None:
+        icon_path = get_resource_path("assets") / "cyberguard.ico"
+    try:
+        if Path(icon_path).is_file():
+            with Image.open(icon_path) as im:
+                return im.convert("RGBA")
+    except Exception:
+        pass
+    return _build_fallback_tray_icon()
+
+
+class TrayController:
+    """Manages the pystray system tray icon and close-to-tray lifecycle."""
+
+    def __init__(
+        self,
+        *,
+        on_open,
+        on_exit,
+        icon_path: Path = None,
+        status_text: str = "Protection Active",
+        pystray_module=None,
+    ):
+        self._on_open = on_open
+        self._on_exit = on_exit
+        self._icon_path = icon_path
+        self._status_text = status_text
+        self._pystray = pystray_module
+        self._icon = None
+        self.active = False
+        self.allow_quit = False
+        self._notified_minimize = False
+
+    def start(self) -> bool:
+        """Start the detached tray icon. Returns False on failure (graceful fallback)."""
+        try:
+            pystray_mod = self._pystray
+            if pystray_mod is None:
+                import pystray as pystray_mod
+            image = load_tray_icon_image(self._icon_path)
+            menu = pystray_mod.Menu(
+                pystray_mod.MenuItem(
+                    "Open CyberGuard SME",
+                    lambda icon, item: self._handle_open(),
+                    default=True,
+                ),
+                pystray_mod.MenuItem(self._status_text, None, enabled=False),
+                pystray_mod.Menu.SEPARATOR,
+                pystray_mod.MenuItem(
+                    "Exit CyberGuard SME",
+                    lambda icon, item: self._handle_exit(),
+                ),
+            )
+            self._icon = pystray_mod.Icon(
+                "CyberGuardSME",
+                image,
+                "CyberGuard SME",
+                menu,
+            )
+            self._icon.run_detached()
+            self.active = True
+            return True
+        except Exception as exc:
+            self._icon = None
+            self.active = False
+            print(f"[launcher] System tray unavailable ({exc}); using standard close.", flush=True)
+            return False
+
+    def stop(self) -> None:
+        """Stop and remove the tray icon if running."""
+        self.active = False
+        icon = self._icon
+        self._icon = None
+        if icon is not None:
+            try:
+                icon.stop()
+            except Exception:
+                pass
+
+    def _notify_minimize(self) -> None:
+        print(f"[launcher] {TRAY_MINIMIZE_NOTICE}", flush=True)
+        icon = self._icon
+        if icon is not None and hasattr(icon, "notify"):
+            try:
+                if getattr(icon, "HAS_NOTIFICATION", True):
+                    icon.notify(TRAY_MINIMIZE_NOTICE, "CyberGuard SME")
+            except Exception:
+                pass
+
+    def handle_window_closing(self, window=None) -> bool:
+        """pywebview closing handler: hide to tray unless allow_quit is True."""
+        if self.allow_quit or not self.active:
+            return True
+        if window is not None:
+            try:
+                window.hide()
+            except Exception:
+                pass
+        if not self._notified_minimize:
+            self._notified_minimize = True
+            self._notify_minimize()
+        return False
+
+    def _handle_open(self) -> None:
+        try:
+            if callable(self._on_open):
+                self._on_open()
+        except Exception as exc:
+            print(f"[launcher] Tray open error: {exc}", flush=True)
+
+    def _handle_exit(self) -> None:
+        self.allow_quit = True
+        self.stop()
+        try:
+            if callable(self._on_exit):
+                self._on_exit()
+        except Exception as exc:
+            print(f"[launcher] Tray exit error: {exc}", flush=True)
+
+
+# ----------------------------------------------------------------------
 # Helpers
 # ----------------------------------------------------------------------
 
@@ -686,6 +845,10 @@ def main(argv=None):
         help="Open the dashboard in the default browser instead of a native window"
     )
     parser.add_argument(
+        "--no-tray", dest="no_tray", action="store_true", default=False,
+        help="Disable system tray icon and close-to-tray persistence"
+    )
+    parser.add_argument(
         "--focus", nargs="?", const=windows_integration.PROTOCOL_URI, default=None,
         help=argparse.SUPPRESS,
     )
@@ -907,6 +1070,34 @@ def main(argv=None):
         os.environ.get("CG_STOP_FLAG", str(get_data_dir() / "stop.flag"))
     )
 
+    tray = None
+
+    def restore_window():
+        if window is None:
+            return
+        try:
+            window.show()
+        except Exception:
+            pass
+        try:
+            hwnd = int(getattr(window, "hwnd", 0) or 0)
+        except Exception:
+            hwnd = 0
+        if not hwnd:
+            try:
+                hwnd = windows_integration.load_window_handle(DATABASE_PATH) or 0
+            except Exception:
+                hwnd = 0
+        try:
+            windows_integration.wake_webview_window(window, hwnd or None)
+        except Exception:
+            pass
+        if hwnd:
+            try:
+                windows_integration.bring_to_front(hwnd)
+            except Exception:
+                pass
+
     def destroy_window():
         if window is not None:
             try:
@@ -925,12 +1116,26 @@ def main(argv=None):
         if shutting_down:
             return
         shutting_down = True
+        if tray is not None:
+            tray.allow_quit = True
+            tray.stop()
         destroy_window()
 
     def on_window_closed():
         request_shutdown()
 
     if window is not None:
+        if not args.no_tray:
+            tray = TrayController(
+                on_open=restore_window,
+                on_exit=request_shutdown,
+                icon_path=icon_path,
+            )
+            if tray.start():
+                if hasattr(window.events, "closing"):
+                    window.events.closing += lambda *a, **kw: tray.handle_window_closing(window)
+            else:
+                tray = None
         window.events.closed += on_window_closed
 
     def supervision_loop():
@@ -961,6 +1166,16 @@ def main(argv=None):
                     reload_watched_folders()
                 except Exception as exc:
                     print(f"\n[launcher] Watched-folder reload failed: {exc}")
+
+            # Restore a tray-hidden window when a toast deep-link (--focus) arrives.
+            if window is not None:
+                try:
+                    import state_store as _ss
+                    if (_ss.get_setting(DATABASE_PATH, "pending_window_show", "") or "") == "1":
+                        _ss.set_setting(DATABASE_PATH, "pending_window_show", "")
+                        restore_window()
+                except Exception:
+                    pass
 
             for comp in COMPONENTS:
                 name = comp["name"]

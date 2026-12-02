@@ -91,6 +91,7 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
 1. Run the installer: `dist\CyberGuardSME-Setup.exe` (Inno Setup 6 build) or launch the PyInstaller binary `dist\CyberGuardSME\CyberGuardSME.exe`.
 2. On first run, choose / confirm the **initial watched folder** (multi-folder supported via Settings).
 3. Keep the app running; the dashboard opens at `http://127.0.0.1:5000/`.
+4. **System tray persistence**: clicking `X` on the dashboard window minimizes CyberGuard SME to the Windows system tray so folder monitoring, backups, and alerts remain active in the background. Click the tray icon (or **Open CyberGuard SME**) to restore the window, or right-click the tray icon → **Exit CyberGuard SME** to stop the app completely.
 
 ### 3.2 First run and initial watched folder
 
@@ -166,6 +167,7 @@ node --check UI/script.js
 - **Enhanced network isolation controls**: per-adapter manual selection in the UI, smart working-adapter auto-selection (active physical/VPN vs. virtual/VMware), automatic `--allow-real-disconnect` enablement when launched elevated from the Start Menu.
 - **Eradication handoff & incident forensics**: guided post-trip recovery checklist, one-click Microsoft Defender scan launch, read-only process/connection snapshot capture at trip time.
 - **Installer & storage enhancements**: multi-folder selection in the Inno Setup wizard, configurable secondary-drive backup vault locations.
+- **Windows Service / Auto-Start on Boot**: optional background Windows Service registration or user login auto-start so protection starts automatically before opening the dashboard.
 
 ---
 
@@ -377,6 +379,7 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
 1. Run the installer: `dist\CyberGuardSME-Setup.exe` (Inno Setup 6 build), or launch the PyInstaller binary `dist\CyberGuardSME\CyberGuardSME.exe`.
 2. On first run, confirm / choose the **initial watched folder** (multi-folder supported via Settings).
 3. Keep the app running; the dashboard opens at `http://127.0.0.1:5000/`.
+4. **System tray persistence**: clicking `X` on the dashboard window minimizes CyberGuard SME to the Windows system tray so folder monitoring, backups, and alerts remain active in the background. Click the tray icon (or **Open CyberGuard SME**) to restore the window, or right-click the tray icon → **Exit CyberGuard SME** to stop the app completely.
 
 ### 3.2 First run and initial watched folder
 
@@ -477,6 +480,7 @@ Produces the PyInstaller bundle under `dist\CyberGuardSME\` and the Inno Setup i
 - **Enhanced Network Isolation Controls**: per-adapter manual selection in the UI, smart working-adapter auto-selection (distinguishing active physical/VPN vs. virtual/VMware adapters), automatic `--allow-real-disconnect` enablement when launched elevated from the Start Menu.
 - **Eradication handoff & incident forensics**: guided post-trip recovery checklist, one-click Microsoft Defender scan launch, read-only process/connection snapshot capture at trip time.
 - **Installer & storage enhancements**: multi-folder selection directly inside the Inno Setup wizard and configurable secondary-drive backup vault locations.
+- **Windows Service / Auto-Start on Boot**: optional background Windows Service registration or user login auto-start so protection starts automatically on boot.
 
 ---
 

@@ -948,13 +948,16 @@ def handle_focus_request(argv=None) -> int:
     """
     argv = list(sys.argv[1:] if argv is None else argv)
     tab = parse_focus_tab(argv)
-    if tab:
-        try:
-            import state_store
-            from config import DATABASE_PATH
+    saved_hwnd = None
+    try:
+        import state_store
+        from config import DATABASE_PATH
+        if tab:
             state_store.set_setting(DATABASE_PATH, "pending_focus_tab", tab)
-        except Exception:
-            pass
+        state_store.set_setting(DATABASE_PATH, "pending_window_show", "1")
+        saved_hwnd = load_window_handle(DATABASE_PATH)
+    except Exception:
+        pass
     force_browser = "--browser" in argv or "--no-window" in argv
     target = dashboard_url()
 
@@ -965,7 +968,7 @@ def handle_focus_request(argv=None) -> int:
         except Exception:
             return 1
 
-    if focus_existing_window():
+    if focus_existing_window(saved_hwnd=saved_hwnd):
         return 0
     # ``focus_existing_window`` already ran the browser fallback above when the
     # API was reachable; nothing left to do here.

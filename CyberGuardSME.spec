@@ -34,8 +34,10 @@ a = Analysis(
         'windows_toasts.events', 'windows_toasts.exceptions', 'windows_toasts.toast_audio',
         'windows_toasts.toast_document', 'windows_toasts.wrappers', 'windows_toasts._version',
         'winrt', 'winrt.windows', 'winrt.windows.ui', 'winrt.windows.ui.notifications',
-        # Native desktop dashboard window.
+        # Native desktop dashboard window & system tray.
         'webview', *webview_hiddenimports,
+        'pystray', 'pystray._win32',
+        'PIL', 'PIL.Image', 'PIL.ImageDraw',
     ],
     hookspath=[],
     hooksconfig={},
