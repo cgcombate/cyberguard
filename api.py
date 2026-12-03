@@ -45,11 +45,13 @@ from app_paths import (  # noqa: E402
     get_backup_destination,
     get_backup_guardrails,
     get_database_path,
+    get_network_config,
     get_resource_path,
     get_restore_root,
     get_watched_folder,
     get_watched_folders,
     set_backup_guardrails,
+    set_network_config,
     set_watched_folders,
     validate_watched_folder,
 )
@@ -162,6 +164,54 @@ def _row_dict(row):
     return dict(row) if row is not None else None
 
 
+def _read_adapters():
+    """Read the adapter snapshot published by the command worker.
+
+    Raises on malformed state so callers can decide whether to degrade or
+    surface a 500; a missing file is handled by callers as "no adapters yet".
+    """
+    with open(ADAPTERS_FILE, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    return data if isinstance(data, list) else []
+
+
+def _network_status_payload():
+    """Shared network containment status for the Network tab and Settings."""
+    config = get_network_config()
+    disabled = cw.get_disabled_adapters()
+    try:
+        adapters = _read_adapters()
+    except Exception:
+        adapters = []
+    return {
+        "network_isolation_mode": config["network_isolation_mode"],
+        "auto_isolate_network": config["auto_isolate_network"],
+        "is_admin": bool(cw.is_admin()),
+        "adapters": adapters,
+        "disabled_adapters": disabled,
+        "isolated": bool(disabled),
+    }
+
+
+def _apply_network_updates(data):
+    """Validate and persist network settings, returning the status payload."""
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    updates = {}
+    for key in ("network_isolation_mode", "auto_isolate_network"):
+        if key in data:
+            updates[key] = data[key]
+    if not updates:
+        return jsonify({
+            "error": "network_isolation_mode or auto_isolate_network is required"
+        }), 400
+    try:
+        set_network_config(updates)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(_network_status_payload())
+
+
 def _backup_telemetry():
     """Deduplicated storage + last-check telemetry shared by status/backups."""
     guardrails = get_backup_guardrails()
@@ -258,6 +308,7 @@ def _is_within_restore_root(candidate_path: str) -> bool:
 def get_settings():
     ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
     ui_settings.update(get_backup_guardrails())
+    ui_settings.update(get_network_config())
     ui_settings["restore_root"] = str(CONFIG_RESTORE_ROOT)
     return jsonify(ui_settings)
 
@@ -315,8 +366,19 @@ def update_settings():
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 
+    network_updates = {}
+    for key in ("network_isolation_mode", "auto_isolate_network"):
+        if key in data:
+            network_updates[key] = data[key]
+    if network_updates:
+        try:
+            set_network_config(network_updates)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
     ui_settings = state_store.get_ui_settings(DB_PATH, BACKUP_INTERVAL_MINUTES)
     ui_settings.update(get_backup_guardrails())
+    ui_settings.update(get_network_config())
     if ui_settings["default_restore_target"] == "custom" and not ui_settings["custom_restore_folder"]:
         return jsonify({"error": "Please enter a custom restore folder path when 'Custom folder' is selected."}), 400
 
@@ -834,6 +896,7 @@ def _canary_status_payload():
         if row.get("path")
     ))
     lock = state_store.get_backup_lock(DB_PATH)
+    network_config = get_network_config()
     statuses = state_store.get_component_statuses(DB_PATH)
     canary_row = next(
         (c for c in statuses if c.get("component") == CANARY_COMPONENT), None)
@@ -855,6 +918,8 @@ def _canary_status_payload():
         "backup_locked": bool(lock.get("backup_locked")),
         "backup_lock_reason": lock.get("backup_lock_reason") or "",
         "auto_isolate_on_canary": state_store.get_auto_isolate_on_canary(DB_PATH),
+        "auto_isolate_network": network_config["auto_isolate_network"],
+        "network_isolation_mode": network_config["network_isolation_mode"],
         "last_trip_at": last_trip,
     }
 
@@ -914,6 +979,12 @@ def canary_settings():
     if not isinstance(value, bool):
         return jsonify({"error": "auto_isolate_on_canary must be a boolean"}), 400
     state_store.set_auto_isolate_on_canary(DB_PATH, value)
+    # Mirror into install_config so the worker/monitor see one consistent
+    # automatic-isolation permission alongside the live/simulated mode.
+    try:
+        set_network_config({"auto_isolate_network": value})
+    except Exception:
+        app.logger.exception("Failed to persist auto_isolate_network")
     return jsonify(_canary_status_payload())
 
 
@@ -974,10 +1045,12 @@ def create_command():
         payload = {}
     if not isinstance(payload, dict):
         return jsonify({"error": "Invalid command payload"}), 400
-    if ctype in NETWORK_CONTROL_COMMANDS and not cw.is_admin():
+    if (ctype in NETWORK_CONTROL_COMMANDS and not cw.is_admin()
+            and get_network_config()["network_isolation_mode"] == "live"):
         return jsonify({
-            "error": "Administrator rights are required for network isolation. "
-                     "Please run CyberGuard as administrator to perform this action.",
+            "error": "Administrator privileges required to modify network "
+                     "adapters. Restart CyberGuard as administrator, or switch "
+                     "Network Isolation to Simulated (Dry-Run) mode.",
             "requires_admin": True,
         }), 403
     cmd_id = state_store.insert_command(DB_PATH, ctype, payload)
@@ -999,15 +1072,33 @@ def list_commands():
     return jsonify({"commands": state_store.list_commands(DB_PATH, limit=limit)})
 
 
+@app.get("/api/network/status")
+def network_status():
+    """Return persisted containment mode, elevation, and adapter state."""
+    return jsonify(_network_status_payload())
+
+
+@app.route("/api/network", methods=["GET", "POST", "PATCH"])
+def network_config_endpoint():
+    """Read or update persisted network containment settings."""
+    if request.method == "GET":
+        return jsonify(_network_status_payload())
+    return _apply_network_updates(request.get_json(silent=True))
+
+
+@app.route("/api/network/mode", methods=["POST", "PATCH"])
+def network_mode_endpoint():
+    """Update the live/simulated enforcement mode (and optional auto flag)."""
+    return _apply_network_updates(request.get_json(silent=True))
+
+
 @app.get("/api/adapters")
 def get_adapters():
     """Return detected network adapters (published by the command worker)."""
-    try:
-        with open(ADAPTERS_FILE, "r") as f:
-            adapters = json.load(f)
-        return jsonify({"adapters": adapters})
-    except FileNotFoundError:
+    if not os.path.exists(ADAPTERS_FILE):
         return jsonify({"adapters": []})
+    try:
+        return jsonify({"adapters": _read_adapters()})
     except Exception:
         app.logger.exception("Failed to read adapter state")
         return jsonify({"error": "Failed to read adapter state"}), 500

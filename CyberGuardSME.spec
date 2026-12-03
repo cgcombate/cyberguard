@@ -59,6 +59,7 @@ exe = EXE(
     strip=False,
     upx=False,  # --noupx
     console=False,  # --windowed
+    uac_admin=True,  # Live adapter enforcement needs an elevated process.
     icon='assets/cyberguard.ico',
 )
 

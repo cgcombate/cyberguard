@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_paths import (  # noqa: E402
     existing_watched_folders,
     get_database_path,
+    get_network_config,
     get_watched_folder,
     get_watched_folders,
 )
@@ -582,14 +583,23 @@ class WatchedFolderHandler(FileSystemEventHandler):
                     self.db_path, CANARY_COMPONENT, "tripped")
                 if state_store.get_auto_isolate_on_canary(self.db_path):
                     import command_worker as cw
-                    if cw.is_admin():
+                    network_config = get_network_config()
+                    mode = network_config.get("network_isolation_mode", "live")
+                    auto_allowed = bool(
+                        network_config.get("auto_isolate_network", True))
+                    if not auto_allowed:
+                        print(f"[{_console_ts()}] [CANARY] auto-isolate "
+                              f"disabled by network policy")
+                    elif mode == "simulated" or cw.is_admin():
+                        # Simulated mode is safe without elevation: the worker
+                        # records a dry-run command and never touches netsh.
                         state_store.insert_command(
                             self.db_path, "disconnect_computer",
                             {"reason": "canary_tripwire"})
                     else:
-                        # Un-elevated: never queue a destructive isolation for a
-                        # process that could not perform it. Record the
-                        # admin-required warning instead of acting.
+                        # Live mode without elevation: never queue a
+                        # destructive isolation for a process that could not
+                        # perform it. Record the admin-required warning.
                         try:
                             state_store.set_setting(
                                 self.db_path,

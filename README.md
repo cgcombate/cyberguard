@@ -19,7 +19,7 @@ CyberGuard SME is a local-first ransomware-resilience desktop companion for smal
 | Runtime | Local Python 3.11 stack (stdlib + `watchdog`, `flask`, `windows-toasts`, `pywebview`) |
 | Deployment | PyInstaller desktop bundle (`dist\CyberGuardSME\CyberGuardSME.exe`) + Inno Setup installer (`dist\CyberGuardSME-Setup.exe`) |
 | Data | Local SQLite state store + plain snapshot folders + `%LOCALAPPDATA%\CyberGuardSME\` runtime state |
-| Network control | Admin-gated, opt-in real isolation (`--allow-real-disconnect`); simulated by default |
+| Network control | Admin-gated live adapter isolation (default) or Simulated (Dry-Run), persisted per install |
 
 ### What the system does
 
@@ -56,10 +56,11 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
 - Alerts persisted; owner dismiss/resolve; suspect snapshots during alert; restore to safe/original target.
 - **Backup Lock** while a canary incident is active.
 - **Network isolation** (implemented this iteration):
-  - Elevation detection via `ctypes.windll.shell32.IsUserAnAdmin()` (`fails safe to False`), exposed as `is_admin` in `GET /api/status` and surfaced in the UI ("Admin Ready" vs. admin-required notice).
-  - Un-elevated manual isolate/restore → `POST /api/commands` returns **HTTP 403** with `requires_admin: true` and an explanatory error; no destructive command is queued.
-  - Worker real path refuses to run without elevation; all netsh calls use list args, `shell=False`, `creationflags=subprocess.CREATE_NO_WINDOW`.
-  - Real disconnect is opt-in via `--allow-real-disconnect` on `command_worker.py`; disabled-adapter state persisted to `network_state.json` under the per-user data dir; reconnect restores persisted adapters; failsafe auto-reconnect (default via `CYBERGUARD_FAILSAFE_SECONDS` / `config.CONTAINMENT_FAILSAFE_SECONDS`).
+  - Persisted `network_isolation_mode` (`live` by default, or `simulated`) and `auto_isolate_network` in `install_config.json`; switchable from the Network tab or `PATCH /api/network/mode`.
+  - Adapters are discovered from `netsh interface show interface` and filtered to **Dedicated** interfaces only; loopback/internal/virtual adapters are never touched.
+  - Elevation detection via `ctypes.windll.shell32.IsUserAnAdmin()` (`fails safe to False`), exposed as `is_admin` in `GET /api/status` and `GET /api/network/status` and surfaced in the UI ("Admin Ready" vs. admin-required notice).
+  - In live mode, un-elevated manual isolate/restore → `POST /api/commands` returns **HTTP 403** with `requires_admin: true`; the worker also refuses with `Administrator privileges required to modify network adapters`. Simulated mode never needs elevation.
+  - All netsh calls use list args, `shell=False`, `creationflags=subprocess.CREATE_NO_WINDOW`; disabled-adapter state persisted to `network_state.json`; reconnect restores persisted adapters (falling back to currently disabled Dedicated adapters); failsafe auto-reconnect (default via `CYBERGUARD_FAILSAFE_SECONDS` / `config.CONTAINMENT_FAILSAFE_SECONDS`).
 
 ### 2.4 Objective 4 — Measurement (implemented / in progress)
 
@@ -69,7 +70,7 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
 
 - PyInstaller spec (`CyberGuardSME.spec`) bundles UI + hidden imports (incl. `snapshot_meta`).
 - Build: `.\build_exe.ps1`; installer: `installer.iss` → `dist\CyberGuardSME-Setup.exe`.
-- Verification: `.\.venv\Scripts\python.exe -m pytest -q` → **295 passed**; `node --check UI/script.js`.
+- Verification: `.\.venv\Scripts\python.exe -m pytest -q` → **318 passed**; `node --check UI/script.js`.
 
 ### Adviser quick-status table
 
@@ -308,7 +309,7 @@ CyberGuard SME is a local-first ransomware-resilience desktop companion for smal
 | Runtime | Local Python 3.11 stack (stdlib + `watchdog`, `flask`, `windows-toasts`, `pywebview`) |
 | Deployment | PyInstaller desktop bundle (`dist\CyberGuardSME\CyberGuardSME.exe`) + Inno Setup installer (`dist\CyberGuardSME-Setup.exe`) |
 | Data | Local SQLite state store + plain snapshot folders + `%LOCALAPPDATA%\CyberGuardSME\` runtime state |
-| Network control | Admin-gated, opt-in real isolation (`--allow-real-disconnect`); simulated by default |
+| Network control | Admin-gated live adapter isolation (default) or Simulated (Dry-Run), persisted per install |
 
 CyberGuard SME delivers four objectives:
 
@@ -498,7 +499,7 @@ Produces the PyInstaller bundle under `dist\CyberGuardSME\` and the Inno Setup i
 | `DELETE /api/backups/<snapshot_id>` | Delete single snapshot (safety rules) |
 | `POST /api/backup/now` | Force immediate snapshot |
 | `GET /api/commands`, `GET /api/commands/<id>` | Command history / one command |
-| `POST /api/commands` | Create command; network control types → `403 {requires_admin: true}` when un-elevated |
+| `POST /api/commands` | Create command; network control types → `403 {requires_admin: true}` when live mode runs un-elevated |
 | `GET /api/adapters` | Detected network adapters |
 | `GET /api/canary/status`, `POST /api/canary/rearm`, `POST /api/canary/settings` | Canary state, re-arm, auto-isolate setting |
 | `GET /api/protection`, `POST /api/protection/pause`, `POST /api/protection/resume` | Protection pause/resume |

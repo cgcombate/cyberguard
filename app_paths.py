@@ -335,6 +335,85 @@ def set_backup_guardrails(updates) -> dict:
     return get_backup_guardrails()
 
 
+# ----------------------------------------------------------------------
+# Network isolation configuration (persisted in install_config.json)
+# ----------------------------------------------------------------------
+
+DEFAULT_NETWORK_ISOLATION_MODE = "live"
+NETWORK_ISOLATION_MODES = ("live", "simulated")
+NETWORK_CONFIG_DEFAULTS = {
+    "network_isolation_mode": DEFAULT_NETWORK_ISOLATION_MODE,
+    "auto_isolate_network": True,
+}
+
+
+def _coerce_bool(raw, default: bool) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return bool(raw)
+    if isinstance(raw, str):
+        return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return default
+
+
+def get_network_config() -> dict:
+    """Return persisted network containment settings with safe defaults.
+
+    ``network_isolation_mode`` is ``"live"`` (default) or ``"simulated"``.
+    ``auto_isolate_network`` is the master permission for automatic
+    isolation triggered by detections such as a canary tripwire.  Missing or
+    malformed values fall back to the defaults so upgrades stay predictable.
+    """
+    payload = _read_install_config() or {}
+    mode_raw = payload.get("network_isolation_mode",
+                           DEFAULT_NETWORK_ISOLATION_MODE)
+    mode = str(mode_raw).strip().lower() if mode_raw is not None else ""
+    if mode not in NETWORK_ISOLATION_MODES:
+        mode = DEFAULT_NETWORK_ISOLATION_MODE
+    return {
+        "network_isolation_mode": mode,
+        "auto_isolate_network": _coerce_bool(
+            payload.get("auto_isolate_network"),
+            NETWORK_CONFIG_DEFAULTS["auto_isolate_network"],
+        ),
+    }
+
+
+def set_network_config(updates) -> dict:
+    """Persist network containment settings, preserving every other key.
+
+    Only known keys are written. Invalid values raise ``ValueError`` so the
+    API can return a clean 400 instead of silently persisting junk.
+    """
+    if not isinstance(updates, dict):
+        raise ValueError("network updates must be an object")
+    payload = dict(_read_install_config() or {})
+    changed = False
+    if "network_isolation_mode" in updates:
+        raw_mode = updates["network_isolation_mode"]
+        if not isinstance(raw_mode, str):
+            raise ValueError("network_isolation_mode must be a string")
+        mode = raw_mode.strip().lower()
+        if mode not in NETWORK_ISOLATION_MODES:
+            allowed = " or ".join(f"'{item}'" for item in NETWORK_ISOLATION_MODES)
+            raise ValueError(f"network_isolation_mode must be {allowed}")
+        payload["network_isolation_mode"] = mode
+        changed = True
+    if "auto_isolate_network" in updates:
+        raw_auto = updates["auto_isolate_network"]
+        if not isinstance(raw_auto, bool):
+            raise ValueError("auto_isolate_network must be a boolean")
+        payload["auto_isolate_network"] = raw_auto
+        changed = True
+    if changed:
+        config_path = _install_config_path()
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(config_path, "w", encoding="utf-8-sig") as handle:
+            json.dump(payload, handle)
+    return get_network_config()
+
+
 def get_watched_folder() -> Path:
     """Backward-compatible singular accessor (first configured folder)."""
     return get_watched_folders()[0]

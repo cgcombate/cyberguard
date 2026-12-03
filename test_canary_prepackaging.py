@@ -53,6 +53,8 @@ def test_canary_settings_http_round_trip(tmp_path, monkeypatch):
     import api
     db = _db(tmp_path)
     monkeypatch.setattr(api, "DB_PATH", db)
+    # Keep the mirrored auto_isolate_network setting inside the test sandbox.
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
     api.app.config.update(TESTING=True)
     client = api.app.test_client()
 

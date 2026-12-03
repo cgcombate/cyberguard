@@ -42,6 +42,7 @@ from app_paths import (  # noqa: E402
     get_backup_destination,
     get_data_dir,
     get_database_path,
+    get_network_config,
     get_resource_path,
     get_restore_root,
     get_watched_folder,
@@ -116,28 +117,41 @@ def _netsh_run(args) -> subprocess.CompletedProcess:
 
 
 def _detect_adapters() -> list:
-    """Detect network adapters using netsh (Windows). Returns list of dicts
-    with keys: name, status, active."""
+    """Detect real (Dedicated) network adapters using netsh on Windows.
+
+    Returns a list of dicts with keys ``name``, ``admin_state``,
+    ``connection_state``, ``type`` and ``active``.  Only ``Dedicated``
+    interfaces are returned: virtual switches, loopback and other internal
+    adapters are never candidates for containment.
+    """
     adapters = []
     try:
         result = _netsh_run(["interface", "show", "interface"])
         lines = result.stdout.splitlines()
         for line in lines:
             line = line.strip()
-            # Skip header lines
-            if not line or line.startswith("Admin") or line.startswith("----"):
+            # Skip header lines.
+            lowered = line.lower()
+            if (not line or lowered.startswith("admin")
+                    or set(line) <= {"-", " "}):
                 continue
-            # Format: Admin State    State          Type             Interface Name
-            # Example:  Enabled      Connected      Dedicated        Ethernet
+            # Format: Admin State  State  Type  Interface Name
+            # Example:  Enabled  Connected  Dedicated  Ethernet
             parts = line.split(None, 3)
-            if len(parts) >= 4:
-                admin_state, conn_state, _, name = parts
-                adapters.append({
-                    "name": name,
-                    "admin_state": admin_state.lower(),
-                    "connection_state": conn_state.lower(),
-                    "active": conn_state.lower() == "connected",
-                })
+            if len(parts) < 4:
+                continue
+            admin_state, conn_state, iface_type, name = parts
+            if iface_type.strip().lower() != "dedicated":
+                continue
+            if "loopback" in name.lower():
+                continue
+            adapters.append({
+                "name": name,
+                "admin_state": admin_state.lower(),
+                "connection_state": conn_state.lower(),
+                "type": iface_type.lower(),
+                "active": conn_state.lower() == "connected",
+            })
     except subprocess.TimeoutExpired:
         _log("netsh adapter detection timed out")
         return []
@@ -225,164 +239,274 @@ def _netsh_failure_detail(proc) -> str:
     return (proc.stderr or "").strip() or (proc.stdout or "").strip()
 
 
-def _real_disconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
-    """
-    Handle disconnect_computer.
+ADMIN_REQUIRED_MESSAGE = (
+    "Administrator privileges required to modify network adapters")
 
-    Returns (ok, message). Simulated mode is reported as ok=True so the
-    command row stays 'done' and existing behaviour is preserved.
+# Backwards-compatible flag names kept for older call sites/tests. New code
+# reads the persisted mode from ``install_config.json`` instead.
+NETWORK_MODE_LIVE = "live"
+NETWORK_MODE_SIMULATED = "simulated"
 
-    Real network disconnection is only attempted when --allow-real-disconnect
-    is passed AND the payload names a specific interface (we refuse to act
-    blindly, because a real disconnect can lock you out of your own machine
-    during a demo).
+
+def get_network_isolation_mode() -> str:
+    """Return the persisted containment mode: ``live`` or ``simulated``."""
+    try:
+        mode = get_network_config().get("network_isolation_mode")
+    except Exception:
+        mode = None
+    return mode if mode in (NETWORK_MODE_LIVE, NETWORK_MODE_SIMULATED) \
+        else NETWORK_MODE_LIVE
+
+
+def is_network_auto_isolate_enabled() -> bool:
+    """Return whether detections are allowed to enqueue automatic isolation."""
+    try:
+        return bool(get_network_config().get("auto_isolate_network", True))
+    except Exception:
+        return True
+
+
+def _select_disconnect_targets(payload, adapters, legacy):
+    """Choose which adapters to disable, or return a clear error string."""
+    iface = payload.get("interface")
+    if iface:
+        target = next((a for a in adapters if a["name"] == iface), None)
+        if target is None:
+            return [], f"interface '{iface}' not found"
+        return [target], None
+    # The legacy --allow-real-disconnect path deliberately refuses to act
+    # blindly. The persisted live mode is allowed to target every active
+    # Dedicated adapter so automatic canary containment can work without a
+    # caller-supplied interface.
+    if legacy:
+        return [], "no 'interface' was supplied in the payload"
+    targets = [a for a in adapters
+               if str(a.get("admin_state", "")).lower() != "disabled"]
+    if not targets:
+        targets = list(adapters)
+    if not targets:
+        return [], "no dedicated network adapters found"
+    return targets, None
+
+
+def isolate_network(payload: dict, mode: str = None,
+                    legacy: bool = False) -> tuple[bool, str]:
+    """Disable the selected (or all active Dedicated) network adapters.
+
+    ``mode`` defaults to the persisted ``network_isolation_mode``. In
+    simulated mode no ``netsh`` state change is made. In live mode the
+    process must be elevated; otherwise it fails with the exact
+    administrator-privileges message the UI surfaces.
     """
+    payload = payload or {}
+    mode = mode or get_network_isolation_mode()
     reason = payload.get("reason", "dashboard command")
     iface = payload.get("interface")
 
-    if not allow_real:
+    if mode == NETWORK_MODE_SIMULATED:
+        label = iface or "all dedicated adapters"
         _log(f"SIMULATED disconnect ({reason}) - no network change made")
-        return True, f"SIMULATED: would disconnect ({reason}); no network change made"
+        return True, (f"SIMULATED: would disconnect {label} ({reason}); "
+                      "no network change made")
 
-    # Real path: explicit opt-in + explicit interface required.
-    if not iface:
-        _log("REAL disconnect requested but no interface named; refusing to act blindly")
-        return False, ("REAL disconnection refused: --allow-real-disconnect is set but "
-                       "no 'interface' was supplied in the payload")
+    # Legacy callers must name an interface. Refuse before detection so a
+    # blind disconnect never touches netsh or enumerates adapters.
+    if legacy and not iface:
+        msg = ("Network isolation failed: no 'interface' was supplied in "
+               "the payload")
+        _log(msg)
+        return False, msg
 
-    # Real network changes require elevation; un-elevated processes must fail
-    # safe without touching any adapter.
     if not is_admin():
-        msg = ("REAL network operation refused: administrator rights are required "
-               f"(interface '{iface}')")
-        _log(msg)
-        return False, msg
+        _log(ADMIN_REQUIRED_MESSAGE)
+        return False, ADMIN_REQUIRED_MESSAGE
 
-    # Verify interface exists before asking netsh to change it.
     adapters = _detect_adapters()
-    if not any(a["name"] == iface for a in adapters):
-        _log(f"REAL disconnect: interface '{iface}' not found")
-        return False, f"REAL disconnect failed: interface '{iface}' not found"
-
-    try:
-        _log(f"REALLY disabling interface '{iface}' (opt-in, dangerous)")
-        proc = _netsh_run(
-            ["interface", "set", "interface", f"name={iface}", "admin=disabled"],
-        )
-    except subprocess.TimeoutExpired:
-        _log(f"REAL disconnect timed out while disabling interface '{iface}'")
-        return False, (f"REAL disconnect failed: netsh timed out while disabling "
-                       f"interface '{iface}'")
-    except Exception as exc:
-        _log(f"REAL disconnect failed: {exc}")
-        return False, f"REAL disconnect failed: {exc}"
-
-    if proc.returncode != 0:
-        detail = _netsh_failure_detail(proc)
-        msg = f"REAL disconnect failed: netsh exited {proc.returncode}"
-        if detail:
-            msg = f"{msg}: {detail}"
+    targets, error = _select_disconnect_targets(payload, adapters, legacy)
+    if error:
+        msg = f"Network isolation failed: {error}"
         _log(msg)
         return False, msg
 
-    # Strict post-check: the interface must still be listed AND must actually
-    # be admin-disabled / not connected. Never report success by absence.
+    disabled_names = []
+    for target in targets:
+        name = target["name"]
+        try:
+            _log(f"Disabling network adapter '{name}'")
+            proc = _netsh_run(
+                ["interface", "set", "interface", f"name={name}",
+                 "admin=disabled"],
+            )
+        except subprocess.TimeoutExpired:
+            msg = (f"Network isolation failed: netsh timed out while "
+                   f"disabling interface '{name}'")
+            _log(msg)
+            return False, msg
+        except Exception as exc:
+            msg = f"Network isolation failed: {exc}"
+            _log(msg)
+            return False, msg
+
+        if proc.returncode != 0:
+            detail = _netsh_failure_detail(proc)
+            msg = f"Network isolation failed: netsh exited {proc.returncode}"
+            if detail:
+                msg = f"{msg}: {detail}"
+            _log(msg)
+            return False, msg
+        disabled_names.append(name)
+
+    # Strict post-check: every target must still be listed and actually
+    # admin-disabled / not connected. Never report success by absence.
     adapters_after = _detect_adapters()
-    target = next((a for a in adapters_after if a["name"] == iface), None)
-    if target is None:
-        msg = f"REAL disconnect failed: interface '{iface}' missing after disable"
-        _log(msg)
-        return False, msg
-    if (target["admin_state"] != "disabled"
-            or target["connection_state"] == "connected"
-            or target["active"]):
-        msg = (f"REAL disconnect failed: interface '{iface}' still "
-               f"admin={target['admin_state']} state={target['connection_state']}")
+    for name in disabled_names:
+        target = next((a for a in adapters_after if a["name"] == name), None)
+        if target is None:
+            msg = (f"Network isolation failed: interface '{name}' missing "
+                   "after disable")
+            _log(msg)
+            return False, msg
+        if (str(target.get("admin_state", "")).lower() != "disabled"
+                or str(target.get("connection_state", "")).lower() == "connected"
+                or target.get("active")):
+            msg = (f"Network isolation failed: interface '{name}' still "
+                   f"admin={target.get('admin_state')} "
+                   f"state={target.get('connection_state')}")
+            _log(msg)
+            return False, msg
+
+    # Persist every currently disabled Dedicated adapter so a later reconnect
+    # (even after a worker restart) restores exactly what CyberGuard changed.
+    persist_disabled_adapters(sorted({
+        a["name"] for a in adapters_after
+        if str(a.get("admin_state", "")).lower() == "disabled"
+    }))
+
+    label = ", ".join(disabled_names)
+    result = f"Network isolated: disabled {label}"
+    _log(result)
+    return True, result
+
+
+def reconnect_network(payload: dict, mode: str = None,
+                      legacy: bool = False) -> tuple[bool, str]:
+    """Re-enable adapters previously disabled by CyberGuard.
+
+    With no explicit interface the persisted disabled-adapter set is used,
+    falling back to any Dedicated adapter that is currently admin-disabled.
+    """
+    payload = payload or {}
+    mode = mode or get_network_isolation_mode()
+    iface = payload.get("interface")
+    persisted = get_disabled_adapters()
+
+    if mode == NETWORK_MODE_SIMULATED:
+        if iface:
+            label = iface
+        elif persisted:
+            label = ", ".join(persisted)
+        else:
+            label = "all dedicated adapters"
+        return True, (f"SIMULATED: would reconnect {label}; "
+                      "no network change made")
+
+    if not is_admin():
+        _log(ADMIN_REQUIRED_MESSAGE)
+        return False, ADMIN_REQUIRED_MESSAGE
+
+    if legacy and not iface:
+        msg = "Network restore failed: no 'interface' was supplied"
         _log(msg)
         return False, msg
 
-    # Persist which adapters are now disabled so a later reconnect (even after
-    # a worker restart) restores exactly the set CyberGuard disabled.
-    persist_disabled_adapters(
-        sorted({a["name"] for a in adapters_after if a.get("admin_state") == "disabled"}))
+    adapters = _detect_adapters()
+    if iface:
+        if not any(a["name"] == iface for a in adapters):
+            msg = f"Network restore failed: interface '{iface}' not found"
+            _log(msg)
+            return False, msg
+        names = [iface]
+    else:
+        names = list(dict.fromkeys(persisted))
+        if not names:
+            names = [a["name"] for a in adapters
+                     if str(a.get("admin_state", "")).lower() == "disabled"]
+        if not names:
+            result = "Network restored: no adapters were disabled by CyberGuard"
+            _log(result)
+            return True, result
 
-    return True, f"REAL: interface '{iface}' disabled (opt-in)"
+    for name in names:
+        if not any(a["name"] == name for a in adapters):
+            msg = f"Network restore failed: interface '{name}' not found"
+            _log(msg)
+            return False, msg
+        try:
+            _log(f"Enabling network adapter '{name}'")
+            proc = _netsh_run(
+                ["interface", "set", "interface", f"name={name}",
+                 "admin=enabled"],
+            )
+        except subprocess.TimeoutExpired:
+            msg = (f"Network restore failed: netsh timed out while enabling "
+                   f"interface '{name}'")
+            _log(msg)
+            return False, msg
+        except Exception as exc:
+            msg = f"Network restore failed: {exc}"
+            _log(msg)
+            return False, msg
+
+        if proc.returncode != 0:
+            detail = _netsh_failure_detail(proc)
+            msg = f"Network restore failed: netsh exited {proc.returncode}"
+            if detail:
+                msg = f"{msg}: {detail}"
+            _log(msg)
+            return False, msg
+
+    adapters_after = _detect_adapters()
+    for name in names:
+        target = next((a for a in adapters_after if a["name"] == name), None)
+        if target is None:
+            msg = (f"Network restore failed: interface '{name}' missing "
+                   "after enable")
+            _log(msg)
+            return False, msg
+        if str(target.get("admin_state", "")).lower() != "enabled":
+            msg = (f"Network restore failed: interface '{name}' admin state "
+                   f"is '{target.get('admin_state')}' after enable")
+            _log(msg)
+            return False, msg
+
+    remaining = [n for n in persisted if n not in set(names)]
+    persist_disabled_adapters(remaining)
+    result = f"Network restored: enabled {', '.join(names)} (reconnected)"
+    _log(result)
+    return True, result
+
+
+def _real_disconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
+    """Legacy entry point kept for earlier callers and tests.
+
+    ``allow_real=False`` simulates; ``True`` uses the legacy explicit
+    interface-required live path. New code should call ``isolate_network``
+    with the persisted mode.
+    """
+    return isolate_network(
+        payload,
+        mode=NETWORK_MODE_LIVE if allow_real else NETWORK_MODE_SIMULATED,
+        legacy=True,
+    )
 
 
 def _real_reconnect(payload: dict, allow_real: bool) -> tuple[bool, str]:
-    """
-    Handle reconnect_computer.
-
-    Returns (ok, message). Mirrors _real_disconnect's strict validation:
-    netsh must exit 0 and the interface must be found and admin-enabled.
-    """
-    iface = payload.get("interface")
-
-    if not allow_real:
-        return True, (f"SIMULATED: would reconnect "
-                      f"({iface or 'default interface'}); no network change made")
-
-    if not iface:
-        return False, ("REAL reconnect refused: --allow-real-disconnect is set but "
-                       "no 'interface' was supplied")
-
-    # Real network changes require elevation; un-elevated processes must fail
-    # safe without touching any adapter.
-    if not is_admin():
-        msg = ("REAL network operation refused: administrator rights are required "
-               f"(interface '{iface}')")
-        _log(msg)
-        return False, msg
-
-    # Verify interface exists before asking netsh to change it.
-    adapters = _detect_adapters()
-    if not any(a["name"] == iface for a in adapters):
-        msg = f"REAL reconnect failed: interface '{iface}' not found"
-        _log(msg)
-        return False, msg
-
-    try:
-        _log(f"REALLY enabling interface '{iface}' (opt-in)")
-        proc = _netsh_run(
-            ["interface", "set", "interface", f"name={iface}", "admin=enabled"],
-        )
-    except subprocess.TimeoutExpired:
-        msg = (f"REAL reconnect failed: netsh timed out while enabling "
-               f"interface '{iface}'")
-        _log(msg)
-        return False, msg
-    except Exception as exc:
-        msg = f"REAL reconnect failed: {exc}"
-        _log(msg)
-        return False, msg
-
-    if proc.returncode != 0:
-        detail = _netsh_failure_detail(proc)
-        msg = f"REAL reconnect failed: netsh exited {proc.returncode}"
-        if detail:
-            msg = f"{msg}: {detail}"
-        _log(msg)
-        return False, msg
-
-    # Strict post-check: the interface must be listed and admin-enabled.
-    adapters_after = _detect_adapters()
-    target = next((a for a in adapters_after if a["name"] == iface), None)
-    if target is None:
-        msg = f"REAL reconnect failed: interface '{iface}' missing after enable"
-        _log(msg)
-        return False, msg
-    if target["admin_state"] != "enabled":
-        msg = (f"REAL reconnect failed: interface '{iface}' admin state is "
-               f"'{target['admin_state']}' after enable")
-        _log(msg)
-        return False, msg
-
-    # The interface we just re-enabled is no longer part of the persisted
-    # disabled set, so a later reconnect only restores what is still disabled.
-    persist_disabled_adapters(
-        [n for n in get_disabled_adapters() if n != iface])
-
-    return True, f"REAL: interface '{iface}' reconnected (opt-in)"
+    """Legacy reconnect entry point (see ``_real_disconnect``)."""
+    return reconnect_network(
+        payload,
+        mode=NETWORK_MODE_LIVE if allow_real else NETWORK_MODE_SIMULATED,
+        legacy=True,
+    )
 
 
 def _is_within_root(path: Path, root: Path) -> bool:
@@ -415,7 +539,8 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                     allow_real_disconnect: bool,
                     restore_root: str = None,
                     failsafe_seconds: int = 0,
-                    failsafe_deadlines: dict = None) -> None:
+                    failsafe_deadlines: dict = None,
+                    network_mode: str = None) -> None:
     """Execute a single command and record its status/result.
 
     restore_root (from --restore-root) bounds where restore_snapshot may
@@ -425,6 +550,10 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
     failsafe_seconds/failsafe_deadlines implement the optional poll-loop
     auto-reconnect: a successful real disconnect arms one deadline keyed by
     interface name, and a successful manual reconnect cancels it.
+
+    network_mode is the persisted ``live``/``simulated`` containment mode.
+    When omitted, the legacy ``allow_real_disconnect`` flag selects the mode
+    (kept for older callers and tests).
     """
     if failsafe_deadlines is None:
         failsafe_deadlines = {}
@@ -624,12 +753,25 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
             _log(result)
 
         elif ctype == "disconnect_computer":
-            ok, result = _real_disconnect(payload, allow_real_disconnect)
-            if allow_real_disconnect:
+            if network_mode is None:
+                ok, result = _real_disconnect(payload, allow_real_disconnect)
+                attempted_live = bool(allow_real_disconnect)
+            else:
+                ok, result = isolate_network(payload, mode=network_mode)
+                attempted_live = network_mode == NETWORK_MODE_LIVE
+            if attempted_live:
                 _publish_adapters()
-                iface = payload.get("interface")
-                if ok and failsafe_seconds > 0 and iface:
-                    failsafe_deadlines[iface] = time.monotonic() + failsafe_seconds
+                if ok and failsafe_seconds > 0:
+                    if network_mode is None:
+                        iface = payload.get("interface")
+                        affected = [iface] if iface else []
+                    else:
+                        iface = payload.get("interface")
+                        affected = get_disabled_adapters() or (
+                            [iface] if iface else [])
+                    for name in affected:
+                        failsafe_deadlines[name] = (
+                            time.monotonic() + failsafe_seconds)
             state_store.update_command(db_path, cmd_id,
                                        "done" if ok else "failed",
                                        result_message=result)
@@ -650,11 +792,19 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
 
         elif ctype == "reconnect_computer":
             iface = payload.get("interface")
-            ok, result = _real_reconnect(payload, allow_real_disconnect)
-            if allow_real_disconnect:
+            if network_mode is None:
+                ok, result = _real_reconnect(payload, allow_real_disconnect)
+                attempted_live = bool(allow_real_disconnect)
+            else:
+                ok, result = reconnect_network(payload, mode=network_mode)
+                attempted_live = network_mode == NETWORK_MODE_LIVE
+            if attempted_live:
                 _publish_adapters()
-            if ok and iface:
-                failsafe_deadlines.pop(iface, None)
+            if ok:
+                if iface:
+                    failsafe_deadlines.pop(iface, None)
+                else:
+                    failsafe_deadlines.clear()
             state_store.update_command(db_path, cmd_id,
                                        "done" if ok else "failed",
                                        result_message=result)
@@ -674,7 +824,8 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
 
 
 def _process_failsafe_reconnects(db_path: str, deadlines: dict,
-                                 allow_real_disconnect: bool) -> None:
+                                 allow_real_disconnect: bool,
+                                 network_mode: str = None) -> None:
     """Fire any expired failsafe auto-reconnect deadlines exactly once.
 
     The deadline is removed before the reconnect attempt so a failed
@@ -689,7 +840,10 @@ def _process_failsafe_reconnects(db_path: str, deadlines: dict,
     for iface in expired:
         deadlines.pop(iface, None)
         payload = {"interface": iface, "reason": "failsafe_timeout"}
-        ok, message = _real_reconnect(payload, allow_real_disconnect)
+        if network_mode is None:
+            ok, message = _real_reconnect(payload, allow_real_disconnect)
+        else:
+            ok, message = reconnect_network(payload, mode=network_mode)
         _publish_adapters()
 
         # Surface the automatic reconnect in the normal command/activity feed
@@ -713,8 +867,14 @@ def main(argv=None) -> int:
     parser.add_argument("--backups-root", default=str(BACKUP_DESTINATION),
                         help=f"Default backup root used to locate snapshots (default: {BACKUP_DESTINATION})")
     parser.add_argument("--allow-real-disconnect", action="store_true",
-                        help="DANGEROUS: permit real network disconnection "
-                             "(default: simulated only)")
+                        help="DEPRECATED: network mode is now persisted in "
+                             "install_config.json (live by default). Kept for "
+                             "backwards compatibility with older scripts.")
+    parser.add_argument("--network-mode", choices=["live", "simulated"],
+                        default=None,
+                        help="Override the persisted network containment mode "
+                             "(default: read network_isolation_mode from "
+                             "install_config.json for every command).")
     parser.add_argument("--stale-seconds", type=int, default=300,
                         help="Age (seconds) at which a 'running' command is "
                              "treated as abandoned on startup")
@@ -772,9 +932,13 @@ def main(argv=None) -> int:
                                 args.allow_real_disconnect,
                                 restore_root=args.restore_root,
                                 failsafe_seconds=args.failsafe_seconds,
-                                failsafe_deadlines=failsafe_deadlines)
+                                failsafe_deadlines=failsafe_deadlines,
+                                network_mode=(args.network_mode
+                                              or get_network_isolation_mode()))
             _process_failsafe_reconnects(args.db, failsafe_deadlines,
-                                         args.allow_real_disconnect)
+                                         args.allow_real_disconnect,
+                                         network_mode=(args.network_mode
+                                                       or get_network_isolation_mode()))
             if not cmds:
                 state_store.heartbeat(args.db, "command_worker", "idle")
             time.sleep(args.poll_interval)
