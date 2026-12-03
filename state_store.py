@@ -487,6 +487,26 @@ def get_snapshot_by_name(db_path, name):
     return dict(row) if row else None
 
 
+def retarget_snapshot_backup_roots(db_path, old_root, new_root):
+    """Point every snapshot row's ``backup_root`` at the new vault location.
+
+    Returns the number of rows updated.  Only rows whose ``backup_root``
+    currently points at *old_root* are touched, so rows recorded for other
+    vaults (should the vault ever be split) keep their own root.
+    """
+    import json as _json
+
+    def _do(conn):
+        cur = conn.execute(
+            "UPDATE snapshots SET backup_root=? "
+            "WHERE backup_root=?",
+            (str(new_root), str(old_root)),
+        )
+        return cur.rowcount
+
+    return _execute(db_path, _do)
+
+
 # ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------

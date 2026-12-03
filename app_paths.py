@@ -14,12 +14,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_NAME = "CyberGuardSME"
 _DATA_DIR_NAME = APP_NAME
+
+# Default name of the runtime hand-off file written beside the live API port.
+RUNTIME_FILENAME = "runtime.json"
 
 
 def get_resource_root() -> Path:
@@ -175,6 +179,147 @@ def _is_within(child: Path, parent: Path) -> bool:
         return False
 
 
+def get_desktop_dir() -> Path:
+    """Return the current user's desktop folder.
+
+    Uses the standard Windows profile layout and never hardcodes a username
+    such as ``C:\\Users\\Admin``.  When a Desktop folder cannot be determined
+    the user's home directory is used as a safe fallback.
+    """
+    home = Path(os.environ.get("USERPROFILE") or Path.home())
+    desktop = home / "Desktop"
+    if desktop.is_dir():
+        return desktop
+    # OneDrive-redirected desktops are still common; fall back to the
+    # standard per-user Desktop path so the value is always deterministic.
+    return desktop
+
+
+def get_safe_restore_root() -> Path:
+    """Root for the recommended separate-folder restore destination."""
+    return get_desktop_dir()
+
+
+def _safe_restore_label(snapshot_id) -> str:
+    """Sanitize a snapshot id for use in a restore folder name."""
+    label = re.sub(r"[^A-Za-z0-9._-]+", "_", str(snapshot_id or "").strip())
+    label = label.strip("._")
+    return label or "snapshot"
+
+
+def get_default_restore_target(snapshot_id) -> Path:
+    """Return the dynamic per-user default safe restore folder.
+
+    Format: ``<CurrentUserDesktop>\\CyberGuard_Restored_Backup_<snapshot_id>``.
+    """
+    return get_safe_restore_root() / (
+        f"CyberGuard_Restored_Backup_{_safe_restore_label(snapshot_id)}"
+    )
+
+
+def _windows_program_dirs() -> list[Path]:
+    """Directories that must never be used as a vault or restore target."""
+    candidates = []
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
+    if windir:
+        candidates.append(Path(windir))
+    for env_name, fallback in (
+        ("ProgramFiles", r"C:\Program Files"),
+        ("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+    ):
+        raw = os.environ.get(env_name) or fallback
+        if raw:
+            candidates.append(Path(raw))
+    return candidates
+
+
+def _is_blocked_system_path(path: Path) -> bool:
+    """True for Windows / Program Files trees (and descendants)."""
+    resolved = _normalize_entry(str(path))
+    if resolved is None:
+        return False
+    for blocked in _windows_program_dirs():
+        blocked_path = _normalize_entry(str(blocked))
+        if blocked_path is None:
+            continue
+        if _is_same_path(resolved, blocked_path) or _is_within(resolved, blocked_path):
+            return True
+    return False
+
+
+def validate_restore_target(path, snapshot_id=None,
+                            allow_original: bool = True,
+                            original_roots=None,
+                            allowed_roots=None) -> Path:
+    """Validate a separate-folder restore destination.
+
+    Rejects filesystem roots, Windows/Program Files, the private CyberGuard
+    data directory, and the active backup vault.  An original watched folder
+    (when *allow_original*) and its descendants are permitted so the existing
+    "restore to original location" flow keeps working.  Explicit *allowed_roots*
+    (for example the internal recovery root) are permitted targets.  Raises
+    ``ValueError`` with a user-facing message for unsafe paths.
+    """
+    resolved = _normalize_entry(str(path))
+    if resolved is None:
+        raise ValueError("Restore destination must be a non-empty path")
+
+    if _is_drive_root(resolved):
+        raise ValueError(
+            f"Refusing to restore to the filesystem drive root '{resolved}'. "
+            "Choose a dedicated folder instead."
+        )
+    if _is_blocked_system_path(resolved):
+        raise ValueError(
+            f"Refusing to restore into a Windows/Program Files location "
+            f"('{resolved}'). Choose a business or desktop folder instead."
+        )
+
+    data_root = _normalize_entry(str(get_data_dir()))
+    if data_root is not None and _is_same_path(resolved, data_root):
+        raise ValueError(
+            f"Refusing to restore directly into CyberGuard's private data "
+            f"directory ({data_root}). Choose a subfolder or the Desktop."
+        )
+
+    vault = get_backup_vault_dir()
+    if vault is not None and (
+            _is_same_path(resolved, vault) or _is_within(resolved, vault)):
+        raise ValueError(
+            f"Refusing to restore into the active backup vault ({vault}). "
+            "Restoring into the vault could overwrite clean recovery points."
+        )
+
+    if allow_original:
+        for root in original_roots or []:
+            root_path = _normalize_entry(str(root))
+            if root_path is not None and (
+                    _is_same_path(resolved, root_path)
+                    or _is_within(resolved, root_path)):
+                return resolved
+
+    if allowed_roots:
+        for root in allowed_roots:
+            root_path = _normalize_entry(str(root))
+            if root_path is None:
+                continue
+            if _is_same_path(resolved, root_path) or _is_within(resolved, root_path):
+                return resolved
+            # Allow relative paths resolved against an allowed root (legacy setting behavior).
+            if not os.path.isabs(str(path)):
+                try:
+                    rel_resolved = (Path(root_path) / os.path.expandvars(os.path.expanduser(str(path).strip().strip('"').strip("'")))).resolve()
+                except (OSError, ValueError):
+                    rel_resolved = None
+                if rel_resolved is not None and (_is_same_path(rel_resolved, root_path) or _is_within(rel_resolved, root_path)):
+                    return rel_resolved
+        allowed_display = ", ".join(str(r) for r in allowed_roots if r)
+        raise ValueError(
+            f"Restore destination must stay inside an allowed restore location ({allowed_display})."
+        )
+    return resolved
+
+
 def validate_watched_folder(path, existing=None,
                             allow_internal: bool = False) -> Path:
     """Validate one watched folder and return its resolved path.
@@ -205,6 +350,22 @@ def validate_watched_folder(path, existing=None,
             f"Refusing to watch '{resolved}' because it is inside CyberGuard's "
             f"private data directory ({data_root}). Backups, logs, and the "
             "database live there and must never be monitored."
+        )
+
+    # A watched folder must never overlap the active backup vault in either
+    # direction: monitoring the vault would create snapshots of snapshots and
+    # could corrupt recovery points.
+    try:
+        vault = get_backup_vault_dir()
+    except Exception:
+        vault = None
+    if vault is not None and (
+            _is_same_path(resolved, vault)
+            or _is_within(resolved, vault)
+            or _is_within(vault, resolved)):
+        raise ValueError(
+            f"Refusing to watch '{resolved}' because it overlaps the backup "
+            f"vault '{vault}'. Watched folders and the vault must be separate."
         )
 
     for other in existing or []:
@@ -441,12 +602,103 @@ def existing_watched_folders(paths=None, announce: bool = True) -> list[Path]:
     return existing
 
 
-def get_backup_destination() -> Path:
-    """Backup snapshot destination root (frozen: per-user data subdir)."""
+def get_default_backup_vault_dir() -> Path:
+    """Default snapshot vault (frozen: per-user data subdir)."""
     if FROZEN:
         return get_data_dir() / "backups"
     from config import BACKUP_DESTINATION
     return Path(BACKUP_DESTINATION)
+
+
+def get_backup_vault_dir() -> Path:
+    """Return the configured snapshot vault, falling back to the default.
+
+    ``backup_vault_dir`` is persisted in ``install_config.json``.  Installs
+    from before this setting existed (or a malformed value) transparently use
+    the default vault, so upgrades never lose access to existing snapshots.
+    """
+    payload = _read_install_config() or {}
+    raw = payload.get("backup_vault_dir")
+    if isinstance(raw, str) and raw.strip():
+        normalized = _normalize_entry(raw)
+        if normalized is not None:
+            return normalized
+    return get_default_backup_vault_dir()
+
+
+def validate_backup_vault_path(path, watched_folders=None) -> Path:
+    """Validate a snapshot vault path and return its resolved form.
+
+    Rejects filesystem drive roots, Windows/Program Files, the private data
+    directory itself, and any overlap with a watched folder in either
+    direction.  Raises ``ValueError`` for unsafe locations.
+    """
+    resolved = _normalize_entry(str(path))
+    if resolved is None:
+        raise ValueError("Backup vault path must be a non-empty string")
+
+    if _is_drive_root(resolved):
+        raise ValueError(
+            f"Refusing to use the filesystem drive root '{resolved}' as the "
+            "backup vault. Choose a dedicated folder such as D:\\CyberGuardVault."
+        )
+    if _is_blocked_system_path(resolved):
+        raise ValueError(
+            f"Refusing to use a Windows/Program Files location "
+            f"('{resolved}') as the backup vault."
+        )
+
+    data_root = _normalize_entry(str(get_data_dir()))
+    if data_root is not None and _is_same_path(resolved, data_root):
+        raise ValueError(
+            f"Refusing to use CyberGuard's private data directory "
+            f"({data_root}) directly as the vault. Choose a subfolder."
+        )
+
+    folders = list(watched_folders) if watched_folders is not None \
+        else get_watched_folders()
+    for folder in folders:
+        folder_path = _normalize_entry(str(folder))
+        if folder_path is None:
+            continue
+        if _is_same_path(resolved, folder_path):
+            raise ValueError(
+                f"The backup vault cannot be the watched folder "
+                f"'{folder_path}'. Choose a separate location."
+            )
+        if _is_within(resolved, folder_path):
+            raise ValueError(
+                f"The backup vault '{resolved}' is inside the watched folder "
+                f"'{folder_path}'. Choose a separate location."
+            )
+        if _is_within(folder_path, resolved):
+            raise ValueError(
+                f"The backup vault '{resolved}' contains the watched folder "
+                f"'{folder_path}'. Choose a separate location."
+            )
+    return resolved
+
+
+def set_backup_vault_dir(path, watched_folders=None) -> Path:
+    """Validate and persist the snapshot vault path, preserving other keys."""
+    resolved = validate_backup_vault_path(path, watched_folders=watched_folders)
+    config_path = _install_config_path()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = dict(_read_install_config() or {})
+    payload["backup_vault_dir"] = str(resolved)
+    with open(config_path, "w", encoding="utf-8-sig") as handle:
+        json.dump(payload, handle)
+    return resolved
+
+
+def get_backup_destination() -> Path:
+    """Backup snapshot destination root (configured vault or default)."""
+    return get_backup_vault_dir()
+
+
+def get_runtime_path() -> Path:
+    """Path of the per-user runtime hand-off file (port + focus token)."""
+    return get_data_dir() / RUNTIME_FILENAME
 
 
 def get_database_path() -> Path:

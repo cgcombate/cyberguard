@@ -273,6 +273,8 @@ def test_api_status_armed_true_and_components_unchanged(tmp_path, monkeypatch):
         "last_checked_at",
         "last_check_result",
         "is_admin",
+        "backup_vault_dir",
+        "default_restore_root",
     }
     assert data["backup_interval_minutes"] == BACKUP_INTERVAL_MINUTES
     assert data["active_alerts"] == 0

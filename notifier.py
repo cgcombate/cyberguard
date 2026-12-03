@@ -71,6 +71,9 @@ APP_NAME = windows_integration.APP_NAME
 AUMID = windows_integration.AUMID
 FOCUS_URI = windows_integration.PROTOCOL_URI
 ALERTS_FOCUS_URI = f"{FOCUS_URI}?tab=alerts"
+NETWORK_FOCUS_URI = f"{FOCUS_URI}?tab=network"
+DEFAULT_FOCUS_URI = FOCUS_URI
+DEFAULT_FOCUS_TAB = "alerts"
 ALERT_TITLE = "Possible ransomware activity"
 CANARY_ALERT_TITLE = "Canary decoy tripped (CRITICAL)"
 PROTECTION_OFF_TITLE = "CyberGuard: protection is off"
@@ -157,6 +160,17 @@ def attach_icon(toast, kind, assets_dir=None) -> bool:
         return False
 
 
+def focus_uri_for_kind(kind) -> str:
+    """Return the deep-link launch URI matching a toast kind."""
+    if kind in ("alert", "alert_canary"):
+        # Canary / behavioral threat toasts deep-link to the Alerts tab.
+        return ALERTS_FOCUS_URI
+    if kind in ("network", "network_isolated", "network_reconnected"):
+        # Network isolation toasts deep-link to the Network tab.
+        return NETWORK_FOCUS_URI
+    return DEFAULT_FOCUS_URI
+
+
 def _toast_actions(launch_uri=FOCUS_URI):
     """Return the branded action row, or an empty tuple when unsupported."""
     if ToastButton is None or ToastSystemButton is None:
@@ -176,9 +190,9 @@ def build_windows_toast_sender(assets_dir=None):
 
     Every toast is sent under the per-user ``CyberGuard.SME.Desktop`` AUMID
     so the header shows the CyberGuard name and shield.  Severity selects the
-    PNG logo, attribution text, and scenario/duration.  Buttons use the
-    ``cyberguard://focus`` protocol so clicks focus the pywebview window
-    instead of opening a browser tab.
+    PNG logo, attribution text, and scenario/duration.  Threat alerts deep-link
+    to the Alerts tab via the ``cyberguardsme://open?tab=...`` protocol; network
+    isolation toasts deep-link to the Network tab.
     """
     if _TOAST_IMPORT_ERROR is not None:
         raise RuntimeError(
@@ -243,8 +257,15 @@ def build_windows_toast_sender(assets_dir=None):
     }
     def send(title, body, url=None, kind="test"):
         style = styles.get(kind, styles["test"])
-        actions = _toast_actions(
-            ALERTS_FOCUS_URI if kind == "alert_canary" else FOCUS_URI)
+        if kind in ("alert", "alert_canary"):
+            # Canary / behavioral threat toasts deep-link to the Alerts tab.
+            launch_uri = ALERTS_FOCUS_URI
+        elif kind in ("network", "network_isolated", "network_reconnected"):
+            # Network isolation toasts deep-link to the Network tab.
+            launch_uri = NETWORK_FOCUS_URI
+        else:
+            launch_uri = url or DEFAULT_FOCUS_URI
+        actions = _toast_actions(launch_uri=launch_uri)
         kwargs = {
             "text_fields": [title, body],
             "scenario": style["scenario"],
@@ -254,9 +275,7 @@ def build_windows_toast_sender(assets_dir=None):
         if style["attribution_text"] is not None:
             kwargs["attribution_text"] = style["attribution_text"]
         if supports_launch_action:
-            kwargs["launch_action"] = (
-                ALERTS_FOCUS_URI if kind == "alert_canary"
-                else (url or FOCUS_URI))
+            kwargs["launch_action"] = launch_uri
         if supports_actions and actions:
             kwargs["actions"] = actions
 

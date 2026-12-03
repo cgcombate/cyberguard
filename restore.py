@@ -314,16 +314,26 @@ def restore_snapshot(
             _resolved(source) == resolved_target
             for source in manifest.values()
         )
+        labels_used = set()
         for namespace in sorted(manifest):
             sub_snapshot = snapshot_dir / namespace
             if not sub_snapshot.is_dir():
                 continue
             source_root = resolve_source_root(snapshot_dir, namespace)
             label = (source_root.name if source_root else namespace) or namespace
+            # Collision-safe per-namespace labels: identical source folder
+            # names in different roots must never overwrite each other.
+            base_label = label
+            candidate_label = label
+            suffix = 2
+            while candidate_label in labels_used:
+                candidate_label = f"{base_label}_{suffix}"
+                suffix += 1
+            labels_used.add(candidate_label)
             if restore_to_sources and source_root is not None:
                 sub_target = source_root
             else:
-                sub_target = target_root / label
+                sub_target = target_root / candidate_label
             sub_index = load_index(sub_snapshot)
             r, f, b = restore_snapshot(
                 sub_snapshot, sub_target, sub_index, dry_run=dry_run,

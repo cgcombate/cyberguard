@@ -40,7 +40,8 @@ def test_api_status_exact_seven_keys(tmp_path, monkeypatch):
         "watched_folder", "watched_folders", "watched_folder_details",
         "total_unique_bytes", "total_logical_bytes", "storage_soft_cap_mb",
         "snapshot_count_soft_cap", "over_storage_cap", "last_checked_at",
-        "last_check_result", "is_admin",
+        "last_check_result", "is_admin", "backup_vault_dir",
+        "default_restore_root",
     }
     assert data["backup_interval_minutes"] == state_store.get_backup_interval_minutes(
         str(db), BACKUP_INTERVAL_MINUTES

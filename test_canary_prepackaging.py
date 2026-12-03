@@ -42,11 +42,14 @@ def test_rearm_clears_baselines(tmp_path):
 
 def test_focus_tab_parse():
     assert windows_integration.parse_focus_tab(
-        ["--focus", "cyberguard://focus?tab=alerts"]) == "alerts"
+        ["--focus", "cyberguardsme://open?tab=alerts"]) == "alerts"
     assert windows_integration.parse_focus_tab(
-        ["--focus", "cyberguard://focus"]) is None
+        ["--focus", "cyberguardsme://open?tab=network"]) == "network"
+    # A deep link without an explicit tab falls back to the Alerts default.
     assert windows_integration.parse_focus_tab(
-        ["--focus", "cyberguard://focus?tab=bogus"]) is None
+        ["--focus", "cyberguardsme://open"]) == "alerts"
+    assert windows_integration.parse_focus_tab(
+        ["--focus", "cyberguardsme://open?tab=bogus"]) is None
 
 
 def test_canary_settings_http_round_trip(tmp_path, monkeypatch):

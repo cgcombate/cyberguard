@@ -25,6 +25,7 @@ Usage:
 import argparse
 import json
 import os
+import secrets
 import shutil
 import sys
 import threading
@@ -44,15 +45,22 @@ from app_paths import (  # noqa: E402
     FINAL_DIR,
     get_backup_destination,
     get_backup_guardrails,
+    get_backup_vault_dir,
+    get_data_dir,
     get_database_path,
+    get_default_restore_target,
     get_network_config,
     get_resource_path,
     get_restore_root,
+    get_runtime_path,
+    get_safe_restore_root,
     get_watched_folder,
     get_watched_folders,
     set_backup_guardrails,
+    set_backup_vault_dir,
     set_network_config,
     set_watched_folders,
+    validate_restore_target,
     validate_watched_folder,
 )
 
@@ -116,6 +124,51 @@ ADAPTERS_FILE = str(get_resource_path("adapters.json"))
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SAFE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+
+# Toast/protocol deep-link targets. Anything outside this list is rejected.
+ALLOWED_FOCUS_TABS = {
+    "alerts", "overview", "backups", "network", "activity", "settings",
+}
+
+
+def _read_runtime_token():
+    """Return the current focus token from runtime.json, or '' when absent."""
+    try:
+        with open(get_runtime_path(), "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except Exception:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    token = payload.get("token")
+    return token if isinstance(token, str) else ""
+
+
+def write_runtime_file(port: int, token: str = None) -> str:
+    """Atomically write the loopback port + focus token beside the API.
+
+    The non-elevated protocol helper reads this file so it never has to
+    discover the port or hold a privileged process open.
+    """
+    token = token or secrets.token_urlsafe(24)
+    path = get_runtime_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(
+                {"port": int(port), "token": token, "pid": os.getpid()},
+                handle,
+            )
+        os.replace(tmp, path)
+    except OSError:
+        app.logger.exception("Failed to write runtime hand-off file")
+    return token
+
+
+def get_runtime_token() -> str:
+    """Return the live focus token from the runtime hand-off file."""
+    return _read_runtime_token()
 
 
 @app.before_request
@@ -288,6 +341,8 @@ def status():
         "watched_folder_details": folder_details,
         # Elevation gate for real network isolation (fails safe to False).
         "is_admin": bool(cw.is_admin()),
+        "backup_vault_dir": str(get_backup_vault_dir()),
+        "default_restore_root": str(get_safe_restore_root()),
         **_backup_telemetry(),
     })
 
@@ -310,6 +365,10 @@ def get_settings():
     ui_settings.update(get_backup_guardrails())
     ui_settings.update(get_network_config())
     ui_settings["restore_root"] = str(CONFIG_RESTORE_ROOT)
+    ui_settings["backup_vault_dir"] = str(get_backup_vault_dir())
+    _lock = state_store.get_backup_lock(DB_PATH)
+    ui_settings["backup_locked"] = bool(_lock.get("backup_locked"))
+    ui_settings["backup_lock_reason"] = _lock.get("backup_lock_reason") or ""
     return jsonify(ui_settings)
 
 
@@ -342,10 +401,12 @@ def update_settings():
         if not isinstance(raw_custom, str):
             return jsonify({"error": "custom_restore_folder must be a string"}), 400
         cleaned = raw_custom.strip()
-        if cleaned and not _is_within_restore_root(cleaned):
-            return jsonify({
-                "error": f"Custom restore folder must stay inside the allowed restore root ({CONFIG_RESTORE_ROOT})"
-            }), 400
+        if cleaned:
+            try:
+                validate_restore_target(
+                    cleaned, allowed_roots=[CONFIG_RESTORE_ROOT, get_safe_restore_root()])
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
         state_store.set_setting(DB_PATH, "custom_restore_folder", cleaned)
 
     guardrail_updates = {}
@@ -383,7 +444,59 @@ def update_settings():
         return jsonify({"error": "Please enter a custom restore folder path when 'Custom folder' is selected."}), 400
 
     ui_settings["restore_root"] = str(CONFIG_RESTORE_ROOT)
+    ui_settings["backup_vault_dir"] = str(get_backup_vault_dir())
+    _lock = state_store.get_backup_lock(DB_PATH)
+    ui_settings["backup_locked"] = bool(_lock.get("backup_locked"))
+    ui_settings["backup_lock_reason"] = _lock.get("backup_lock_reason") or ""
     return jsonify(ui_settings)
+
+
+@app.post("/api/settings/vault")
+def update_backup_vault():
+    """Move the snapshot vault to a new location, migrating all snapshots.
+
+    Rejected with HTTP 423 while the backup lock is engaged (a canary incident
+    means clean recovery points must not move).
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    new_vault = data.get("backup_vault_dir") or data.get("path")
+    if not isinstance(new_vault, str) or not new_vault.strip():
+        return jsonify({"error": "backup_vault_dir must be a non-empty string"}), 400
+    locked, _reason = _lock_payload()
+    if locked:
+        return jsonify({
+            "error": "Backups are locked while a canary incident is active; "
+                     "re-arm the canary tripwire before moving the vault.",
+            "backup_locked": True,
+            "backup_lock_reason": _reason,
+        }), 423
+
+    current = get_backup_vault_dir()
+    if str(new_vault) == str(current):
+        return jsonify({"backup_vault_dir": str(current), "migrated": 0})
+
+    try:
+        new_dir = set_backup_vault_dir(new_vault, watched_folders=get_watched_folders())
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        app.logger.exception("Failed to update backup vault")
+        return jsonify({"error": "Could not update the backup vault"}), 500
+
+    migration = snapshot_meta.migrate_backup_vault(
+        str(current), str(new_dir), db_path=str(DB_PATH))
+    if not migration.get("ok"):
+        return jsonify({
+            "error": migration.get("error") or "Vault migration failed",
+        }), 500
+
+    state_store.set_setting(DB_PATH, "backup_vault_reload_nonce", str(time.time()))
+    return jsonify({
+        "backup_vault_dir": str(new_dir),
+        "migrated": int(migration.get("migrated") or 0),
+    })
 
 
 def _notify_watched_folders_changed() -> None:
@@ -924,6 +1037,57 @@ def _canary_status_payload():
     }
 
 
+_RUNTIME_TOKEN = ""
+_RUNTIME_INITIALIZED = False
+
+
+@app.before_request
+def _init_runtime_file_once():
+    """Write runtime.json (port + focus token) beside the per-user data dir.
+
+    Written once per process from the port the Flask app is about to listen on
+    and never contains the token before this point, so the non-elevated
+    protocol helper can always validate before sending the focus request.
+    Implemented as a lazy ``before_request`` hook because the deprecated
+    ``before_app_first_request`` hook is no longer available in Flask 2.3+.
+    """
+    global _RUNTIME_TOKEN, _RUNTIME_INITIALIZED
+    if _RUNTIME_INITIALIZED:
+        return None
+    _RUNTIME_INITIALIZED = True
+    _RUNTIME_TOKEN = write_runtime_file(PORT)
+    return None
+
+
+@app.post("/api/ui/focus")
+def ui_focus():
+    """Local-only deep-link endpoint for toast/touch-to-focus actions.
+
+    Called by the non-elevated ``CyberGuardFocus.exe`` protocol helper (and its
+    dev-mode ``pythonw`` counterpart) right after a toast button (or OS-level
+    activation) names a dashboard tab.  Runs on the loopback interface only, so
+    it can never be used from the network.
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+    tab = data.get("tab")
+    if not isinstance(tab, str) or tab.strip().lower() not in ALLOWED_FOCUS_TABS:
+        return jsonify({
+            "error": "tab must be one of: "
+                     + ", ".join(sorted(ALLOWED_FOCUS_TABS)),
+        }), 400
+    tab = tab.strip().lower()
+    expected_token = _read_runtime_token()
+    supplied_token = data.get("token")
+    if expected_token and (not isinstance(supplied_token, str)
+                            or supplied_token != expected_token):
+        return jsonify({"error": "Invalid focus token"}), 403
+    state_store.set_setting(DB_PATH, "pending_focus_tab", tab)
+    state_store.set_setting(DB_PATH, "pending_window_show", "1")
+    return jsonify({"ok": True, "tab": tab})
+
+
 @app.get("/api/focus-tab")
 def get_focus_tab():
     return jsonify({"tab": state_store.get_setting(
@@ -1053,6 +1217,34 @@ def create_command():
                      "Network Isolation to Simulated (Dry-Run) mode.",
             "requires_admin": True,
         }), 403
+
+    if ctype == "restore_snapshot":
+        payload_snapshot = payload.get("snapshot_name")
+        if not isinstance(payload_snapshot, str) or not payload_snapshot.strip():
+            return jsonify({"error": "snapshot_name is required for restore_snapshot"}), 400
+        mode = payload.get("mode") or "safe"
+        if mode not in ("safe", "original", "custom"):
+            return jsonify({"error": "mode must be 'safe', 'original', or 'custom'"}), 400
+        target_folder = payload.get("target_folder")
+        if not isinstance(target_folder, str) or not target_folder.strip():
+            return jsonify({"error": "target_folder must be a non-empty string for restore_snapshot"}), 400
+        if mode != "original":
+            # Safe / custom destinations may land either in the app's internal
+            # restore root or in the per-user recommended safe folder
+            # (<Desktop>\CyberGuard_Restored_Backup_<snapshot>).
+            try:
+                validate_restore_target(
+                    target_folder, snapshot_id=payload_snapshot,
+                    allowed_roots=[CONFIG_RESTORE_ROOT, get_safe_restore_root()])
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+        else:
+            try:
+                validate_restore_target(
+                    target_folder, allow_original=True, original_roots=get_watched_folders())
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+
     cmd_id = state_store.insert_command(DB_PATH, ctype, payload)
     return jsonify({"id": cmd_id, "status": "pending"}), 201
 
@@ -1136,6 +1328,16 @@ def _heartbeat_loop(db_path: str, interval: float = 5.0):
         time.sleep(interval)
 
 
+def _remove_runtime_file() -> None:
+    """Drop the loopback runtime hand-off file on clean API shutdown."""
+    try:
+        path = get_runtime_path()
+        if path.exists():
+            path.unlink()
+    except Exception:
+        pass
+
+
 def main(argv=None):
     global DB_PATH, HOST, PORT
     parser = argparse.ArgumentParser(
@@ -1155,6 +1357,12 @@ def main(argv=None):
 
     state_store.init_db(DB_PATH)
     state_store.heartbeat(DB_PATH, "api", "starting")
+
+    # Per-user loopback runtime hand-off (port + focus token) for the
+    # non-elevated protocol helper that wakes the dashboard on toast clicks.
+    write_runtime_file(PORT)
+    import atexit
+    atexit.register(_remove_runtime_file)
 
     # Start periodic heartbeat thread so the api component shows "running"
     # instead of being stuck at "starting" forever.

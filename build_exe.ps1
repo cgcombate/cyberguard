@@ -22,6 +22,21 @@ if ($pyinstallerExit -ne 0) {
 }
 Write-Host "PyInstaller build complete: dist\CyberGuardSME\CyberGuardSME.exe"
 
+# Build the non-elevated protocol helper used by cyberguardsme:// toast deep links.
+# It must never be launched with UAC elevation; Windows protocol activations
+# from a non-elevated context cannot spawn an elevated handler.
+$ErrorActionPreference = "Continue"
+& ".venv\Scripts\python.exe" -m PyInstaller `
+    --noconfirm --distpath dist\focus --workpath build\CyberGuardFocus CyberGuardFocus.spec 2>&1 | ForEach-Object { Write-Host $_ }
+$focusExit = $LASTEXITCODE
+$ErrorActionPreference = $nativePreference
+if ($focusExit -ne 0) {
+    Write-Host "CyberGuardFocus build failed with exit code $focusExit"
+    exit $focusExit
+}
+Copy-Item "dist\focus\CyberGuardFocus.exe" "dist\CyberGuardSME\CyberGuardFocus.exe" -Force
+Write-Host "PyInstaller build complete: dist\CyberGuardSME\CyberGuardFocus.exe"
+
 $iscc = @(
     "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
     "$env:ProgramFiles\Inno Setup 6\ISCC.exe"

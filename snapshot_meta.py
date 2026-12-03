@@ -30,6 +30,10 @@ METADATA_FILENAMES = {
     "failed_files.txt",
 }
 
+# Optional shared state store.  Imported lazily inside the migration helper so
+# importing this module stays dependency-free for storage-only callers.
+state_store = None
+
 
 def is_metadata_file(name: str) -> bool:
     return str(name) in METADATA_FILENAMES
@@ -198,3 +202,79 @@ def compute_backup_storage(dest_root) -> dict:
         "total_logical_bytes": total_logical,
         "snapshots": per_snapshot,
     }
+
+
+def migrate_backup_vault(old_root, new_root, db_path=None) -> dict:
+    """Move every snapshot from *old_root* into the new *new_root*.
+
+    The move is verified before it is committed: snapshot folders are copied,
+    ``snapshot_meta.json`` + ``index.csv`` must be present in each copy, and
+    only when every copy verified is the database retargeted and the old vault
+    cleaned.  On any failure the new vault is rolled back and the source is left
+    untouched, so a migration error can never destroy snapshots.
+    """
+    import shutil
+
+    old = Path(old_root).resolve()
+    new = Path(new_root).resolve()
+    result = {"ok": True, "migrated": 0, "source": str(old), "target": str(new)}
+    if old == new:
+        return result
+    if not old.is_dir():
+        result["ok"] = True
+        result["migrated"] = 0
+        return result
+
+    names = sorted(
+        p.name for p in old.glob("backup_*")
+        if p.is_dir() and safe_snapshot_name(p.name)
+    )
+    if not names:
+        return result
+
+    try:
+        new.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return {"ok": False, "error": f"Could not create new vault: {exc}"}
+
+    copied: list[str] = []
+    for name in names:
+        src = old / name
+        dst = new / name
+        if dst.exists():
+            continue
+        try:
+            shutil.copytree(src, dst)
+            copied.append(name)
+        except OSError as exc:
+            shutil.rmtree(new, ignore_errors=True)
+            return {"ok": False, "error": f"Could not copy snapshot {name}: {exc}"}
+
+    failed: list[str] = []
+    for name in copied:
+        dst = new / name
+        if not (dst / SNAPSHOT_META_NAME).exists() or not (dst / "index.csv").exists():
+            failed.append(name)
+    if failed:
+        shutil.rmtree(new, ignore_errors=True)
+        return {
+            "ok": False,
+            "error": "Migration verification failed for: " + ", ".join(sorted(failed)),
+        }
+
+    if db_path:
+        try:
+            import state_store  # noqa: WPS433 (optional, only used with --db)
+            state_store.retarget_snapshot_backup_roots(db_path, str(old), str(new))
+        except Exception as exc:
+            shutil.rmtree(new, ignore_errors=True)
+            return {"ok": False, "error": f"Could not retarget snapshot database rows: {exc}"}
+
+    for name in copied:
+        try:
+            shutil.rmtree(old / name, ignore_errors=True)
+        except OSError:
+            pass
+
+    result["migrated"] = len(copied)
+    return result

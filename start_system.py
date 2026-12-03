@@ -21,6 +21,7 @@ Press Ctrl+C to stop all components cleanly.
 import argparse
 import importlib
 import io
+import json
 import math
 import multiprocessing
 import os
@@ -42,8 +43,8 @@ from app_paths import (  # noqa: E402
     get_resource_path,
     existing_watched_folders,
     get_restore_root,
-    get_watched_folder,
     get_watched_folders,
+    get_watched_folder,
 )
 from config import (  # noqa: E402
     BASE_DIR,
@@ -102,6 +103,18 @@ BACKUP_DESTINATION = get_backup_destination()
 DATABASE_PATH = get_database_path()
 RESTORE_ROOT = get_restore_root()
 RESTORE_TARGET = get_restore_root() / "restored"
+
+
+def _refresh_runtime_globals() -> None:
+    """Re-read persisted paths from install_config.json (vault / watched).
+
+    Called after a backup-vault or watched-folder reload nonce is observed so
+    the supervised component processes pick up the latest configuration.
+    """
+    global BACKUP_DESTINATION, WATCHED_FOLDERS, WATCHED_FOLDER
+    BACKUP_DESTINATION = get_backup_destination()
+    WATCHED_FOLDERS = get_watched_folders()
+    WATCHED_FOLDER = WATCHED_FOLDERS[0] if WATCHED_FOLDERS else WATCHED_FOLDER
 
 # Set in main() from --enable-canary / CG_ENABLE_CANARY; the monitor's args
 # lambda reads it when the component is started.
@@ -201,9 +214,37 @@ class _WatchedFolderPicker:
             pass
         return None
 
-    # Backward-compatible camelCase alias used by older dashboards.
+    def pick_restore_folder(self):
+        """Open the native folder picker for a restore destination.
+
+        Uses the same GUI-thread ``create_file_dialog`` bridge as the watched
+        folder / backup vault pickers, so the dialog always runs on the window's
+        thread.
+        """
+        try:
+            import webview as _wv
+            win = _WINDOW
+            if win is not None and hasattr(win, "create_file_dialog"):
+                result = win.create_file_dialog(_wv.FOLDER_DIALOG)
+                if result:
+                    folder = result[0] if isinstance(result, (list, tuple)) else result
+                    if folder:
+                        return os.path.expandvars(os.path.expanduser(str(folder)))
+        except Exception:
+            pass
+        return None
+
+    def pick_backup_vault_folder(self):
+        """Open the native folder picker for the snapshot vault location."""
+        return self.pick_restore_folder()
+
+    # Backward-compatible camelCase aliases used by older dashboards.
     def pickWatchedFolder(self):
         return self.pick_watched_folder()
+
+    # camelCase alias for the restore picker.
+    def pickRestoreFolder(self):
+        return self.pick_restore_folder()
 
 _api = _WatchedFolderPicker()
 _WINDOW = None
@@ -905,12 +946,17 @@ def main(argv=None):
     print("[launcher] Config validation passed.")
 
     # Per-user Windows branding: AUMID (toast header + shield icon) and the
-    # cyberguard:// protocol used by the toast's Open Dashboard button.
+    # cyberguardsme:// protocol used by the toast's Open Dashboard button.
+    # The frozen build registers the non-elevated CyberGuardFocus.exe helper;
+    # source checkouts fall back to the pythonw launcher beside the interpreter.
     if sys.platform == "win32":
         try:
-            registered = windows_integration.register_all()
+            helper_exe = None
+            if getattr(sys, "frozen", False):
+                helper_exe = str(FINAL_DIR / "CyberGuardFocus.exe")
+            registered = windows_integration.register_all(helper_executable=helper_exe)
             if registered.get("aumid") or registered.get("protocol"):
-                print("[launcher] Windows toast branding + cyberguard:// "
+                print("[launcher] Windows toast branding + cyberguardsme:// "
                       "protocol registered for this user.")
         except Exception as exc:
             print(f"[launcher] Windows branding registration skipped: {exc}")
@@ -1079,6 +1125,14 @@ def main(argv=None):
             window.show()
         except Exception:
             pass
+        # Restore the pywebview Form state (minimized -> normal) so a
+        # tray-hidden / minimized window wakes correctly from a toast deep-link.
+        try:
+            restore_fn = getattr(window, "restore", None)
+            if callable(restore_fn):
+                restore_fn()
+        except Exception:
+            pass
         try:
             hwnd = int(getattr(window, "hwnd", 0) or 0)
         except Exception:
@@ -1097,6 +1151,28 @@ def main(argv=None):
                 windows_integration.bring_to_front(hwnd)
             except Exception:
                 pass
+        # Brief "on top" toggle to win the foreground race for a toast-driven
+        # activation; reverts immediately so the window keeps normal focus.
+        try:
+            window.on_top = True
+        except Exception:
+            pass
+        try:
+            window.on_top = False
+        except Exception:
+            pass
+
+    def invoke_focus_tab(win, tab: str) -> None:
+        """Ask the loaded pywebview frontend to switch to *tab*."""
+        try:
+            if win is None or not hasattr(win, "evaluate_js"):
+                return
+            win.evaluate_js(
+                "window.cyberguardFocusTab && window.cyberguardFocusTab("
+                + json.dumps(tab) + ")"
+            )
+        except Exception:
+            pass
 
     def destroy_window():
         if window is not None:
@@ -1140,10 +1216,13 @@ def main(argv=None):
 
     def supervision_loop():
         reload_nonce = {"seen": ""}
+        vault_nonce = {"seen": ""}
         try:
             import state_store as _ss
             reload_nonce["seen"] = _ss.get_setting(
                 DATABASE_PATH, "watched_folders_reload_nonce", "") or ""
+            vault_nonce["seen"] = _ss.get_setting(
+                DATABASE_PATH, "backup_vault_reload_nonce", "") or ""
         except Exception:
             pass
 
@@ -1167,15 +1246,43 @@ def main(argv=None):
                 except Exception as exc:
                     print(f"\n[launcher] Watched-folder reload failed: {exc}")
 
-            # Restore a tray-hidden window when a toast deep-link (--focus) arrives.
-            if window is not None:
+            # A backup-vault move publishes its own nonce so the supervised
+            # backup agent + command worker pick up the new location.
+            try:
+                import state_store as _ss
+                vault_nonce_now = _ss.get_setting(
+                    DATABASE_PATH, "backup_vault_reload_nonce", "") or ""
+            except Exception:
+                vault_nonce_now = ""
+            if vault_nonce_now and vault_nonce_now != vault_nonce["seen"]:
+                vault_nonce["seen"] = vault_nonce_now
+                _refresh_runtime_globals()
                 try:
-                    import state_store as _ss
-                    if (_ss.get_setting(DATABASE_PATH, "pending_window_show", "") or "") == "1":
-                        _ss.set_setting(DATABASE_PATH, "pending_window_show", "")
-                        restore_window()
-                except Exception:
-                    pass
+                    restart_component("backup")
+                except Exception as exc:
+                    print(f"\n[launcher] Backup vault restart failed: {exc}")
+                try:
+                    restart_component("worker")
+                except Exception as exc:
+                    print(f"\n[launcher] Worker vault restart failed: {exc}")
+
+            # Restore a tray-hidden window when a toast deep-link (--focus) arrives.
+            pending_focus_tab = ""
+            try:
+                import state_store as _ss
+                if (_ss.get_setting(DATABASE_PATH, "pending_window_show", "") or "") == "1":
+                    _ss.set_setting(DATABASE_PATH, "pending_window_show", "")
+                    restore_window()
+                pending_focus_tab = _ss.get_setting(
+                    DATABASE_PATH, "pending_focus_tab", "") or ""
+                if pending_focus_tab:
+                    _ss.set_setting(DATABASE_PATH, "pending_focus_tab", "")
+            except Exception:
+                pending_focus_tab = ""
+
+            if pending_focus_tab and window is not None and pending_focus_tab in (
+                    "alerts", "overview", "backups", "network", "activity", "settings"):
+                invoke_focus_tab(window, pending_focus_tab)
 
             for comp in COMPONENTS:
                 name = comp["name"]

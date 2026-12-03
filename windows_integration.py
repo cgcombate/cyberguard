@@ -32,8 +32,8 @@ _APP_KERNEL32: "object | None" = None
 
 APP_NAME = "CyberGuard SME"
 AUMID = "CyberGuard.SME.Desktop"
-PROTOCOL_SCHEME = "cyberguard"
-PROTOCOL_URI = f"{PROTOCOL_SCHEME}://focus"
+PROTOCOL_SCHEME = "cyberguardsme"
+PROTOCOL_URI = f"{PROTOCOL_SCHEME}://open"
 WINDOW_TITLE = "CyberGuard SME"
 # Windows expects the AUMID tile background as 8-digit ARGB (no '#').
 ICON_BACKGROUND_COLOR = "FF112F26"
@@ -147,26 +147,37 @@ def protocol_command(
     frozen: Optional[bool] = None,
     executable=None,
     script_path=None,
+    helper_executable=None,
 ) -> str:
-    """Build the silent command registered for ``cyberguard://``.
+    """Build the silent command registered for the ``cyberguardsme://`` URI.
 
-    Source checkouts use ``pythonw.exe`` (no console flash) beside the
-    running interpreter when it exists; frozen builds point straight at the
-    packaged executable.  ``"%1"`` is the URI Windows passes to the handler.
+    The registered handler must never point directly at the elevated
+    ``CyberGuardSME.exe``: OS protocol activations inherit the caller's
+    (typically non-elevated) token, so the helper is a separate, non-elevated
+    process that speaks to the already-running service.  Source checkouts use
+    ``pythonw.exe`` (no console flash) beside the running interpreter; frozen
+    builds point at the bundled non-elevated helper executable.
+
+    ``"%1"`` is the URI Windows passes to the handler.
     """
     if frozen is None:
         frozen = bool(getattr(sys, "frozen", False))
 
-    exe = Path(executable) if executable is not None else Path(sys.executable)
+    if helper_executable is not None:
+        helper = Path(helper_executable)
+        return f'"{helper}" "%1"'
 
     if frozen:
-        return f'"{exe}" --focus "%1"'
+        exe = Path(executable) if executable is not None else Path(sys.executable)
+        helper = exe.with_name("CyberGuardFocus.exe")
+        return f'"{helper}" "%1"'
 
     script = (
         Path(script_path)
         if script_path is not None
         else Path(__file__).resolve().parent / "start_system.py"
     )
+    exe = Path(executable) if executable is not None else Path(sys.executable)
     pythonw = exe.with_name("pythonw.exe")
     launcher = pythonw if pythonw.is_file() else exe
     return f'"{launcher}" "{script}" --focus "%1"'
@@ -923,19 +934,26 @@ def clear_window_handle(db_path) -> None:
 
 
 def parse_focus_tab(argv=None):
-    """Return a requested dashboard tab from a ``cyberguard://focus?tab=...``."""
+    """Return a requested dashboard tab from a ``cyberguardsme://open?tab=...`` deep link."""
+    allowed_tabs = (
+        "alerts", "overview", "backups", "network", "activity", "settings",
+    )
     argv = list(sys.argv[1:] if argv is None else argv)
     for item in argv:
-        if not isinstance(item, str) or not item.startswith("cyberguard://"):
+        if not isinstance(item, str) or not item.lower().startswith("cyberguard"):
             continue
         try:
             from urllib.parse import urlsplit, parse_qs
-            query = parse_qs(urlsplit(item).query)
+            parts = urlsplit(item)
+            query = parse_qs(parts.query)
             tab = (query.get("tab") or [""])[0].strip().lower()
+            if not tab:
+                tab = "alerts"
+            if tab not in allowed_tabs:
+                return None
         except Exception:
             return None
-        if tab in ("alerts", "overview", "backups", "network", "activity", "settings"):
-            return tab
+        return tab
     return None
 
 

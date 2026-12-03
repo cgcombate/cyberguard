@@ -42,9 +42,11 @@ from app_paths import (  # noqa: E402
     get_backup_destination,
     get_data_dir,
     get_database_path,
+    get_default_restore_target,
     get_network_config,
     get_resource_path,
     get_restore_root,
+    get_safe_restore_root,
     get_watched_folder,
 )
 from config import BACKUP_DESTINATION, DATABASE_PATH, RESTORE_TARGET, WATCHED_FOLDER  # noqa: E402
@@ -586,13 +588,14 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
             _log(result)
 
         elif ctype == "restore_snapshot":
-            snapshot_name = payload["snapshot_name"]
-            target_folder = payload["target_folder"]
+            snapshot_name = payload.get("snapshot_name")
+            mode = payload.get("mode") or "safe"
+            target_folder = payload.get("target_folder") or ""
 
             try:
-                target_resolved = Path(target_folder).resolve()
+                target_resolved = Path(target_folder).resolve() if str(target_folder).strip() else Path(get_default_restore_target(snapshot_name))
             except Exception:
-                target_resolved = Path(target_folder)
+                target_resolved = Path(get_default_restore_target(snapshot_name))
 
             row = state_store.get_snapshot_by_name(db_path, snapshot_name)
             if row is None:
@@ -641,6 +644,12 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
             if restore_root:
                 root_resolved = Path(restore_root).resolve()
                 target_allowed = _is_within_root(target_resolved, root_resolved)
+                if not target_allowed and mode in ("safe", "custom"):
+                    # Separate-folder restores may also land in the per-user
+                    # safe desktop folder (or any explicitly chosen custom
+                    # destination) while staying out of the watched originals.
+                    safe_root = get_safe_restore_root()
+                    target_allowed = _is_within_root(target_resolved, safe_root)
                 if not target_allowed:
                     for source in restore.read_roots_manifest(snapshot_dir).values():
                         try:
@@ -652,6 +661,20 @@ def process_command(cmd: dict, db_path: str, backups_root: str,
                 if not target_allowed:
                     result = (f"REJECTED: target_folder '{target_folder}' is "
                               f"outside the allowed restore root '{restore_root}'")
+                    state_store.update_command(db_path, cmd_id, "failed",
+                                               result_message=result)
+                    _log(result)
+                    return
+
+            # Separate-folder restore (safe / custom): auto-create the
+            # destination and write only clean snapshots there.  The original
+            # watched folders are never touched.
+            if mode in ("safe", "custom") and not target_resolved.exists():
+                try:
+                    os.makedirs(target_resolved, exist_ok=True)
+                except OSError as exc:
+                    result = (f"Restore failed: could not create destination "
+                              f"'{target_resolved}': {exc}")
                     state_store.update_command(db_path, cmd_id, "failed",
                                                result_message=result)
                     _log(result)

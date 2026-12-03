@@ -317,12 +317,12 @@ def test_critical_canary_toast_is_branded_and_focuses_window(monkeypatch):
     assert toast.kwargs["attribution_text"] == "Canary Tripwire"
     assert toast.kwargs["scenario"] == notifier.ToastScenario.Important
     assert toast.kwargs["duration"] == notifier.ToastDuration.Long
-    assert toast.kwargs["launch_action"] == "cyberguard://focus?tab=alerts"
+    assert toast.kwargs["launch_action"] == "cyberguardsme://open?tab=alerts"
     assert "http://127.0.0.1" not in toast.kwargs["launch_action"]
 
     open_button, dismiss_button = toast.kwargs["actions"]
     assert open_button.content == "Open Dashboard"
-    assert open_button.launch == "cyberguard://focus?tab=alerts"
+    assert open_button.launch == "cyberguardsme://open?tab=alerts"
     assert dismiss_button.content == "Dismiss"
     assert dismiss_button.action == notifier.ToastSystemButtonAction.Dismiss
 
@@ -341,7 +341,7 @@ def test_behavioral_toast_uses_warning_tier(monkeypatch):
     assert toast.kwargs["attribution_text"] == "Behavioral Monitor"
     assert toast.kwargs["scenario"] == notifier.ToastScenario.Reminder
     assert toast.kwargs["duration"] == notifier.ToastDuration.Long
-    assert toast.kwargs["launch_action"] == "cyberguard://focus"
+    assert toast.kwargs["launch_action"] == "cyberguardsme://open?tab=alerts"
     assert toast.images[0].image.path.endswith(
         "cyberguard_toast_warning.png"
     )

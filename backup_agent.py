@@ -952,14 +952,14 @@ def main(argv=None):
                         metavar="FOLDER",
                         help="Source folder to back up. Repeat for multiple "
                              "folders (default: all configured watched folders).")
-    parser.add_argument("--dest", default=str(BACKUP_DESTINATION),
-                        help=f"Destination root for snapshots (default: {BACKUP_DESTINATION})")
+    parser.add_argument("--dest", default=None,
+                        help=f"Destination root for snapshots (default: configured backup vault)")
     parser.add_argument("--interval", type=int, default=60,
                         help="Minutes between backups (default 60; use small value for testing)")
     parser.add_argument("--runs", type=int, default=0,
                         help="Number of backup runs to perform (0 = run forever)")
-    parser.add_argument("--log", default=str(BACKUP_DESTINATION.parent / "backup_log.csv"),
-                        help=f"CSV file to write backup run logs to (default: {BACKUP_DESTINATION.parent / 'backup_log.csv'})")
+    parser.add_argument("--log", default=None,
+                        help="CSV file to write backup run logs to (default: <vault>/../backup_log.csv)")
     parser.add_argument("--db", default=str(DATABASE_PATH),
                         help=f"SQLite state store path (default: {DATABASE_PATH})")
     parser.add_argument("--sha256", action="store_true", default=False,
@@ -997,11 +997,15 @@ def main(argv=None):
 
     source_root = source_roots[0]
     multi_root = len(source_roots) > 1
-    dest_root = Path(args.dest).resolve()
+    dest_root = Path(args.dest).resolve() if args.dest else get_backup_destination()
+    if args.log:
+        log_path = Path(args.log).resolve()
+    else:
+        log_path = dest_root.parent / "backup_log.csv"
 
     dest_root.mkdir(parents=True, exist_ok=True)
 
-    logger = BackupLogger(Path(args.log).resolve())
+    logger = BackupLogger(log_path)
 
     # Load the most recent snapshot's index to continue incrementally.
     prev_index = None

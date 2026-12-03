@@ -76,9 +76,19 @@ def test_protocol_registration_source_uses_pythonw(tmp_path):
 
 
 def test_protocol_command_frozen_points_at_packaged_exe(tmp_path):
-    exe = tmp_path / "CyberGuard.exe"
+    exe = tmp_path / "CyberGuardSME.exe"
     command = wi.protocol_command(frozen=True, executable=exe)
-    assert command == f'"{exe}" --focus "%1"'
+    # Frozen builds must register the non-elevated CyberGuardFocus.exe helper,
+    # never the elevated CyberGuardSME.exe directly.
+    helper = exe.with_name("CyberGuardFocus.exe")
+    assert command == f'"{helper}" "%1"'
+
+
+def test_protocol_command_frozen_never_points_at_elevated_exe(tmp_path):
+    exe = tmp_path / "CyberGuardSME.exe"
+    command = wi.protocol_command(frozen=True, executable=exe)
+    assert "CyberGuardFocus.exe" in command
+    assert "CyberGuardSME.exe" not in command
 
 
 def test_protocol_command_falls_back_without_pythonw(tmp_path):

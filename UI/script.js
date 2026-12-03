@@ -131,6 +131,8 @@
   let modalContext = null;
   let lastFocusedElement = null;
   let settingsRenderedSig = null;
+  let restoreModalSnapshot = null;
+  let restoreModalPaths = { safe: '', original: '', custom: '' };
 
   /* ------------------------------------------------------------------------
      Formatting Helpers
@@ -713,7 +715,9 @@
           showToast(
             'danger',
             'Unusual file activity detected',
-            `${a.source === 'canary' ? 'Canary decoy touched' : `${a.event_count} rapid file changes`} in ${a.folder}.`
+            `${a.source === 'canary' ? 'Canary decoy touched' : `${a.event_count} rapid file changes`} in ${a.folder}.`,
+            4500,
+            'alerts'
           );
         }
       });
@@ -897,7 +901,9 @@
         'Computer isolated from network',
         appState.networkMode === 'live'
           ? 'Shared folders and internet traffic are blocked.'
-          : 'Simulated containment active. Your local files remain accessible.'
+          : 'Simulated containment active. Your local files remain accessible.',
+        4500,
+        'network'
       );
       return;
     }
@@ -919,7 +925,7 @@
           ? 'REAL: normal network access restored'
           : 'SIMULATED: would reconnect (Ethernet); no network change made',
       });
-      showToast('safe', 'Network reconnected', 'Normal network connections are active again.');
+      showToast('safe', 'Network reconnected', 'Normal network connections are active again.', 4500, 'network');
     }
   }
 
@@ -1163,6 +1169,16 @@
       : isPaused
         ? 'Dashboard auto-refresh is paused. Resume live updates to see real-time telemetry from your protection engines.'
         : `CyberGuard is monitoring ${watchedFolder} and saving incremental backups in real time.`;
+    const netEffectivelyIsolated = Boolean(appState.networkIsolated) || Boolean(
+      (appState.adapters || []).length > 0
+      && (appState.adapters || []).every((a) => String(a.admin_state || '').toLowerCase() === 'disabled')
+    );
+    const heroIsolationNote = (hasThreat && netEffectivelyIsolated)
+      ? ' Network isolated — Threat alert remains active until you review and click Re-arm Decoys.'
+      : '';
+    const heroLeadText = hasThreat
+      ? `${heroLead}${heroIsolationNote}`.trim()
+      : heroLead;
 
     const meta1Text = hasThreat
       ? `${primaryAlert
@@ -1206,7 +1222,7 @@
               <span>${esc(heroBadgeText)}</span>
             </div>
             <h1 class="display-headline">${esc(heroTitle)}</h1>
-            <p class="hero-lead">${esc(heroLead)}</p>
+            <p class="hero-lead">${esc(heroLeadText)}</p>
             <div class="hero-meta-strip">
               <span class="hero-meta-item">${ICONS.lock}<span>${esc(meta1Text)}</span></span>
               <span class="hero-meta-sep" aria-hidden="true"></span>
@@ -1986,6 +2002,10 @@
 
     const isolated = appState.networkIsolated;
     const realMode = appState.networkMode === 'live';
+    const effectiveIsolated = Boolean(isolated) || Boolean(
+      (appState.adapters || []).length > 0
+      && (appState.adapters || []).every((a) => String(a.admin_state || '').toLowerCase() === 'disabled')
+    );
     const isBusy = appState.busyAction === 'disconnect'
       || appState.busyAction === 'reconnect'
       || appState.busyAction === 'network-mode';
@@ -2060,36 +2080,46 @@
 
     const actionTitle = canControl ? '' : 'Administrator privileges required to modify network adapters';
     const spinnerHidden = isBusy ? '' : 'style="display:none;"';
-    const heroButtonHtml = isolated
-      ? `<button type="button" class="btn btn-primary" data-action="open-reconnect" ${!canControl || isBusy ? 'aria-busy="true" disabled' : ''} title="${esc(actionTitle)}">
+    const reconnectTitle = canControl ? '' : actionTitle;
+    const isolatedTitle = canControl
+      ? 'Network isolation is already active. Use Reconnect to restore network access.'
+      : actionTitle;
+    const heroButtonHtml = effectiveIsolated
+      ? `<button type="button" class="btn btn-primary" data-action="open-reconnect" ${!canControl || isBusy ? 'aria-busy="true" disabled' : ''} title="${esc(reconnectTitle)}">
            <span class="btn-spinner" aria-hidden="true" ${spinnerHidden}></span>${isBusy ? 'Reconnecting...' : 'Reconnect to network'}
          </button>`
       : `<button type="button" class="btn btn-danger" data-action="open-disconnect" ${!canControl || isBusy ? 'aria-busy="true" disabled' : ''} title="${esc(actionTitle)}">
            <span class="btn-spinner" aria-hidden="true" ${spinnerHidden}></span>${isBusy ? 'Disconnecting...' : 'Disconnect this computer from network'}
          </button>`;
+    const isolatedActionHtml = effectiveIsolated
+      ? `<button type="button" class="btn btn-danger" disabled title="${esc(isolatedTitle)}">Network Isolated</button>`
+      : '';
 
     const heroHtml = `
-      <section class="cg-card network-hero-card ${isolated ? 'is-isolated' : ''}" aria-label="Network containment status">
+      <section class="cg-card network-hero-card ${effectiveIsolated ? 'is-isolated' : ''}" aria-label="Network containment status">
         <div class="network-hero-top">
           <div class="network-status-wrap">
-            <span class="network-icon-box ${isolated ? 'row-icon-danger' : 'row-icon-safe'}" aria-hidden="true">
-              ${isolated ? ICONS.shieldOff : ICONS.networkPlug}
+            <span class="network-icon-box ${effectiveIsolated ? 'row-icon-danger' : 'row-icon-safe'}" aria-hidden="true">
+              ${effectiveIsolated ? ICONS.shieldOff : ICONS.networkPlug}
             </span>
             <div class="row-text">
-              <span class="status-pill ${isolated ? 'pill-danger' : 'pill-safe-soft'}">
-                ${isolated ? 'Isolated for Safety' : 'Connected Normally'}
+              <span class="status-pill ${effectiveIsolated ? 'pill-danger' : 'pill-safe-soft'}">
+                ${effectiveIsolated ? 'Isolated for Safety' : 'Connected Normally'}
               </span>
               <h1 class="h1-headline" style="margin-top: 8px;">
-                ${isolated ? 'This computer is isolated from the network' : 'Your computer is connected normally'}
+                ${effectiveIsolated ? 'This computer is isolated from the network' : 'Your computer is connected normally'}
               </h1>
               <p class="lead-copy" style="margin-top: 4px;">
-                ${isolated
+                ${effectiveIsolated
                   ? 'Shared network drives and outbound network spread are blocked while your local files and backups remain safe.'
                   : 'Use emergency network isolation if ransomware activity appears so it cannot spread to shared business folders or other PCs.'}
               </p>
             </div>
           </div>
-          <div>${heroButtonHtml}</div>
+          <div>
+            ${heroButtonHtml}
+            ${isolatedActionHtml}
+          </div>
         </div>
         <div class="network-mode-strip">
           ${modeBadge}
@@ -2388,6 +2418,121 @@ async function changeWatchedFolder() {
     renderSettings({ force: true });
   }
 
+  async function pickRestoreFolder() {
+    let selected = null;
+    try {
+      const apiAny = window.pywebview && window.pywebview.api;
+      if (apiAny) {
+        const candidate =
+          typeof apiAny.pick_restore_folder === 'function'
+            ? apiAny.pick_restore_folder.bind(apiAny)
+            : (typeof apiAny.pickRestoreFolder === 'function'
+                ? apiAny.pickRestoreFolder.bind(apiAny)
+                : null);
+        if (candidate) {
+          selected = await candidate();
+        } else {
+          const fallback =
+            typeof apiAny.pick_watched_folder === 'function'
+              ? apiAny.pick_watched_folder.bind(apiAny)
+              : (typeof apiAny.pickWatchedFolder === 'function'
+                  ? apiAny.pickWatchedFolder.bind(apiAny)
+                  : null);
+          if (fallback) selected = await fallback();
+        }
+      }
+    } catch (e) {
+      selected = null;
+    }
+    if (typeof selected === 'string') {
+      const trimmed = selected.trim();
+      return trimmed || null;
+    }
+    if (selected && typeof selected === 'object' && typeof selected[0] === 'string') {
+      const first = selected[0];
+      return first ? first.trim() : null;
+    }
+    if (Array.isArray(selected)) {
+      const first = selected.map((v) => String(v || '')).find((v) => v.trim());
+      return first ? first.trim() : null;
+    }
+    if (selected) return String(selected).trim() || null;
+    return null;
+  }
+
+  async function browseRestoreFolder() {
+    const errEl = $('#restore-target-error');
+    const pathInput = $('#restore-target-path');
+    const hasPywebview = Boolean(window.pywebview && window.pywebview.api);
+    if (!hasPywebview) {
+      if (errEl) {
+        errEl.textContent = 'Folder browsing is available in the CyberGuard desktop app. Type a destination path manually.';
+        errEl.hidden = false;
+      }
+      return;
+    }
+    const folder = await pickRestoreFolder();
+    // Cancel is a no-op: a valid path must never be cleared on cancel.
+    if (!folder) return;
+    if (pathInput) pathInput.value = folder;
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  }
+
+  async function changeVaultFolder() {
+    if (appState.status && appState.status.backup_locked) {
+      showToast('danger', 'Backup vault locked', 'Backups are locked while a canary incident is active. Re-arm the canary tripwire before moving the vault.');
+      return;
+    }
+    let selected = null;
+    try {
+      const apiAny = window.pywebview && window.pywebview.api;
+      if (apiAny) {
+        const candidate =
+          typeof apiAny.pick_backup_vault_folder === 'function'
+            ? apiAny.pick_backup_vault_folder.bind(apiAny)
+            : (typeof apiAny.pickBackupVaultFolder === 'function'
+                ? apiAny.pickBackupVaultFolder.bind(apiAny)
+                : null);
+        if (candidate) {
+          selected = await candidate();
+        } else {
+          const fallback =
+            typeof apiAny.pick_watched_folder === 'function'
+              ? apiAny.pick_watched_folder.bind(apiAny)
+              : (typeof apiAny.pickWatchedFolder === 'function'
+                  ? apiAny.pickWatchedFolder.bind(apiAny)
+                  : null);
+          if (fallback) selected = await fallback();
+        }
+      }
+    } catch (e) {
+      selected = null;
+    }
+    if (!selected) return;
+    try {
+      const res = await fetchJson('/api/settings/vault', {
+        method: 'POST',
+        body: { backup_vault_dir: selected },
+      });
+      if (res && res.backup_vault_dir) {
+        appState.status.backup_vault_dir = res.backup_vault_dir;
+        appState.status.backup_locked = false;
+        if (appState.snapshots[0]) appState.snapshots[0].backup_root = res.backup_vault_dir;
+        showToast('safe', 'Backup vault updated', `Snapshots now stored in ${res.backup_vault_dir}.`);
+      }
+    } catch (e) {
+      const message = String((e && e.message) || e);
+      const locked = /locked/i.test(message);
+      showToast(
+        'danger',
+        locked ? 'Backup vault locked' : 'Could not update backup vault',
+        locked
+          ? 'Backups are locked while a canary incident is active; re-arm the canary tripwire before moving the vault.'
+          : 'The backup vault could not be moved.'
+      );
+    }
+  }
+
   async function saveSettingsChanges() {
     const d = appState.settingsDraft || getSavedSettingsSnapshot();
     const intervalMin = Math.min(1440, Math.max(1, Math.round(Number(d.backupIntervalMinutes) || 5)));
@@ -2518,7 +2663,11 @@ async function changeWatchedFolder() {
           ${watchedFolders.length > 1 ? `<button type="button" class="btn btn-outline btn-sm" data-action="remove-watched-folder" data-path="${esc(folderPath)}">Remove</button>` : ''}
         </div>`;
     }).join('');
-    const backupVault = (appState.snapshots[0] && appState.snapshots[0].backup_root) || (appState.demoMode ? 'D:\\CyberGuardVault\\Backups' : 'backups');
+    const backupVault = (appState.status && appState.status.backup_vault_dir)
+      || (appState.snapshots[0] && appState.snapshots[0].backup_root)
+      || (appState.demoMode ? 'D:\\CyberGuardVault\\Backups' : 'backups');
+    const backupLocked = Boolean((appState.status && appState.status.backup_locked)
+      || (appState.backupsMeta && appState.backupsMeta.backup_locked));
     const interval = Number(draft.backupIntervalMinutes || s.backup_interval_minutes || 5);
     const intervalPresets = [1, 2, 5, 10, 15, 30, 60];
     const intervalOptions = intervalPresets.includes(interval)
@@ -2685,6 +2834,9 @@ async function changeWatchedFolder() {
                 <div class="settings-path-item">
                   <span class="diag-kv-label">Backup Snapshot Vault</span>
                   <span class="diag-kv-val path-text cg-mono">${esc(backupVault)}</span>
+                  <div class="settings-path-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-action="change-vault-folder" ${backupLocked ? 'disabled' : ''} title="${esc(backupLocked ? 'Backups are locked while a canary incident is active; re-arm the canary tripwire before moving the vault.' : '')}">Change Folder...</button>
+                  </div>
                 </div>
                 <div class="settings-select-row">
                   <label for="setting-backup-interval">Automatic snapshot interval</label>
@@ -2995,6 +3147,16 @@ async function changeWatchedFolder() {
     announceScreenReader(`${target.charAt(0).toUpperCase() + target.slice(1)} view selected`);
   }
 
+  // Deep-link entry point used by toast buttons / native focus hand-offs:
+  // the launcher calls back into the loaded webview with
+  // `window.cyberguardFocusTab('<tab>')`.
+  window.cyberguardFocusTab = function (tabName) {
+    const normalized = TAB_ALIASES && TAB_ALIASES[tabName] ? TAB_ALIASES[tabName] : tabName;
+    const target = TABS.includes(normalized) ? normalized : 'overview';
+    setActiveTab(target, { focusTab: true });
+    return Promise.resolve();
+  };
+
   /* ------------------------------------------------------------------------
      Accessible Modal Dialog with Focus Trap & Restoration
      ------------------------------------------------------------------------ */
@@ -3058,9 +3220,16 @@ async function changeWatchedFolder() {
 
     const handleConfirm = () => {
       confirmBtn.disabled = true;
+      let keepOpen = false;
       try {
-        if (onConfirm) onConfirm();
+        if (onConfirm) {
+          keepOpen = onConfirm() === false;
+        }
       } finally {
+        if (keepOpen) {
+          confirmBtn.disabled = false;
+          return;
+        }
         closeConfirmationModal();
       }
     };
@@ -3152,6 +3321,19 @@ async function changeWatchedFolder() {
     });
   }
 
+  function setRestoreTargetMode(value) {
+    const next = ['safe', 'original', 'custom'].includes(value) ? value : 'safe';
+    const pathInput = $('#restore-target-path');
+    const map = restoreModalPaths || {};
+    if (pathInput) {
+      if (next === 'safe') pathInput.value = map.safe || '';
+      else if (next === 'original') pathInput.value = map.original || '';
+      else pathInput.value = map.custom || '';
+    }
+    const errEl = $('#restore-target-error');
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  }
+
   function promptRestoreModal(snapshotName) {
     const snap = appState.snapshots.find((s) => s.name === snapshotName);
     if (!snap) return;
@@ -3171,18 +3353,45 @@ async function changeWatchedFolder() {
     const targetPref = appState.prefs.defaultRestoreTarget;
     const customFolder = (appState.prefs.customRestoreFolder || '').trim();
     const hasCustom = Boolean(customFolder);
-    const safeSelected = targetPref === 'safe' || (targetPref === 'custom' && !hasCustom) ? 'selected' : '';
-    const origSelected = targetPref === 'original' ? 'selected' : '';
-    const customSelected = targetPref === 'custom' && hasCustom ? 'selected' : '';
+
+    // Dynamic per-user safe restore default: <Desktop>\CyberGuard_Restored_Backup_<snapshot>
+    const safeRoot = (appState.status && appState.status.default_restore_root) || '';
+    const safeFolder = safeRoot
+      ? `${safeRoot.replace(/\\/g, '/')}/CyberGuard_Restored_Backup_${snap.name}`
+      : `restored/${snap.name}`;
+    const mode = targetPref === 'original'
+      ? 'original'
+      : (targetPref === 'custom' && hasCustom ? 'custom' : 'safe');
+    const initialPath = mode === 'safe'
+      ? safeFolder
+      : mode === 'original'
+        ? defaultFolder
+        : customFolder;
+
+    restoreModalPaths = { safe: safeFolder, original: defaultFolder, custom: customFolder };
+    const clearRestoreTargetError = () => {
+      const errEl = $('#restore-target-error');
+      if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    };
 
     const extraHtml = `
-      <label for="restore-target-select">Where should CyberGuard restore these files?</label>
-      <select class="cg-select" id="restore-target-select">
-        <option value="${esc(`restored/${snap.name}`)}" ${safeSelected}>A separate safe folder (leaves current files untouched — recommended)</option>
-        <option value="${esc(defaultFolder)}" ${origSelected}>Original folder (${esc(defaultFolder)})</option>
-        ${hasCustom ? `<option value="${esc(customFolder)}" ${customSelected}>Custom folder (${esc(customFolder)})</option>` : ''}
-      </select>
+      <div class="cg-field">
+        <label for="restore-target-path">Where should CyberGuard restore these files?</label>
+        <div class="restore-target-row">
+          <input type="text" class="cg-input cg-mono" id="restore-target-path" value="${esc(initialPath)}" placeholder="${esc('C:\\Users\\You\\CyberGuard_Restored_Backup_backup_xxx')}">
+          <button type="button" class="btn btn-outline btn-sm" data-action="browse-restore-folder">Browse...</button>
+        </div>
+        <div class="restore-target-modes" role="radiogroup" aria-label="Restore destination mode">
+          <label><input type="radio" name="restore-mode" value="safe" ${mode === 'safe' ? 'checked' : ''}> Separate safe folder (recommended)</label>
+          <label><input type="radio" name="restore-mode" value="original" ${mode === 'original' ? 'checked' : ''}> Original folder</label>
+          <label><input type="radio" name="restore-mode" value="custom" ${mode === 'custom' ? 'checked' : ''}> Custom folder</label>
+        </div>
+        <p class="helper-caption" id="restore-target-error" hidden></p>
+      </div>
     `;
+
+    restoreModalSnapshot = snapshotName;
+    clearRestoreTargetError();
 
     openConfirmationModal({
       variant: isSuspect ? 'danger' : 'safe',
@@ -3193,13 +3402,25 @@ async function changeWatchedFolder() {
       extraHtml,
       confirmLabel: isSuspect ? 'Restore flagged copy' : 'Restore files now',
       onConfirm: () => {
-        const selectEl = $('#restore-target-select');
-        const targetFolder = (selectEl && selectEl.value) || `restored/${snap.name}`;
+        const modeEl = document.querySelector('#modal-extra input[name="restore-mode"]:checked');
+        const modeValue = modeEl ? modeEl.value : 'safe';
+        const pathInput = $('#restore-target-path');
+        const targetFolder = ((pathInput && pathInput.value) || safeFolder).trim();
+        if ((modeValue === 'safe' || modeValue === 'custom') && !targetFolder) {
+          const errEl = $('#restore-target-error');
+          if (errEl) {
+            errEl.textContent = 'Choose a restore destination before continuing.';
+            errEl.hidden = false;
+          }
+          if (pathInput) pathInput.focus();
+          return false;
+        }
         executeAction(
           'restore_snapshot',
-          { snapshot_name: snap.name, target_folder: targetFolder },
+          { snapshot_name: snap.name, target_folder: targetFolder, mode: modeValue },
           `restore:${snap.name}`
         );
+        return undefined;
       },
     });
   }
@@ -3338,9 +3559,18 @@ async function changeWatchedFolder() {
   /* ------------------------------------------------------------------------
      Toasts, Announcer & Polling Controls
      ------------------------------------------------------------------------ */
-  function showToast(kind, title, message, durationMs = 4500) {
+  function showToast(kind, title, message, durationMs = 4500, focusTab = null) {
     const region = $('#toast-region');
     if (!region) return;
+
+    // Toast deep-links: threat alerts hand off to the Alerts tab, network
+    // containment toasts hand off to the Network tab (both via the
+    // cyberguardsme://open?tab=... protocol / focus bridge).
+    if (focusTab) {
+      try {
+        if (window.cyberguardFocusTab) window.cyberguardFocusTab(focusTab);
+      } catch (e) { /* deep-link is best-effort */ }
+    }
 
     const el = document.createElement('div');
     el.className = `toast-item is-${kind === 'danger' ? 'danger' : kind === 'warn' ? 'warn' : 'safe'}`;
@@ -3795,6 +4025,12 @@ async function changeWatchedFolder() {
         case 'remove-watched-folder':
           removeWatchedFolder(actionBtn.dataset.path);
           break;
+        case 'change-vault-folder':
+          changeVaultFolder();
+          break;
+        case 'browse-restore-folder':
+          void browseRestoreFolder();
+          break;
         case 'save-settings':
           saveSettingsChanges();
           break;
@@ -3859,6 +4095,9 @@ async function changeWatchedFolder() {
         if (!appState.settingsDraft) appState.settingsDraft = getSavedSettingsSnapshot();
         appState.settingsDraft.storageSoftCapGb = Number(e.target.value);
         updateSettingsSaveUi();
+      }
+      if (e.target && e.target.name === 'restore-mode') {
+        setRestoreTargetMode(e.target.value);
       }
     });
 
