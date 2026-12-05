@@ -25,6 +25,10 @@ _DATA_DIR_NAME = APP_NAME
 # Default name of the runtime hand-off file written beside the live API port.
 RUNTIME_FILENAME = "runtime.json"
 
+# Probe file used to prove a newly selected backup vault is writable.  It is
+# created only after the directory itself exists and is removed again.
+BACKUP_VAULT_WRITE_TEST = ".cg_write_test"
+
 
 def get_resource_root() -> Path:
     """Base directory for bundled read-only assets."""
@@ -93,15 +97,40 @@ def _dedupe(paths) -> list[Path]:
     return unique
 
 
+def _decode_install_config(raw: bytes) -> "dict | None":
+    """Decode installer/app-written JSON regardless of text encoding.
+
+    Inno Setup's ``SaveStringToFile`` writes an ``AnsiString`` (system code
+    page) while the app writes UTF-8 with a BOM.  Older installers or
+    non-English Windows builds can therefore leave the file in a different
+    encoding.  Trying the common encodings in order means a valid config is
+    never silently ignored (which used to drop the user back to the default
+    watched folder).
+    """
+    if not raw.strip():
+        return {}
+    for encoding in ("utf-8-sig", "utf-16", "utf-8", "cp1252", "latin-1"):
+        try:
+            text = raw.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            continue
+        try:
+            payload = json.loads(text.lstrip("\ufeff"))
+        except Exception:
+            continue
+        if isinstance(payload, dict):
+            return payload
+    return None
+
+
 def _read_install_config() -> "dict | None":
-    """Read install_config.json (tolerating a UTF-8 BOM)."""
+    """Read install_config.json, tolerating BOMs and non-UTF-8 encodings."""
     config_path = _install_config_path()
     try:
-        with open(config_path, "r", encoding="utf-8-sig") as handle:
-            payload = json.load(handle)
+        raw = config_path.read_bytes()
     except Exception:
         return None
-    return payload if isinstance(payload, dict) else None
+    return _decode_install_config(raw)
 
 
 def _configured_watched_strings() -> "list[str] | None":
@@ -126,6 +155,21 @@ def _configured_watched_strings() -> "list[str] | None":
     if isinstance(legacy, str) and legacy.strip():
         return [legacy]
     return None
+
+
+def has_configured_watched_folders() -> bool:
+    """True when install_config.json explicitly lists watched folders.
+
+    Used at first launch to decide whether the default fallback folder is a
+    real install choice (create it so the monitor/canary can bind) or simply
+    a missing user-selected folder (never auto-create it).
+    """
+    return bool(_configured_watched_strings())
+
+
+def get_default_watched_folders() -> list[Path]:
+    """Public accessor for the fallback folder(s) used when unconfigured."""
+    return _dedupe(_default_watched_folders())
 
 
 def _default_watched_folders() -> list[Path]:
@@ -626,12 +670,14 @@ def get_backup_vault_dir() -> Path:
     return get_default_backup_vault_dir()
 
 
-def validate_backup_vault_path(path, watched_folders=None) -> Path:
+def validate_backup_vault_path(path, watched_folders=None,
+                               current_vault=None) -> Path:
     """Validate a snapshot vault path and return its resolved form.
 
     Rejects filesystem drive roots, Windows/Program Files, the private data
-    directory itself, and any overlap with a watched folder in either
-    direction.  Raises ``ValueError`` for unsafe locations.
+    directory itself, any overlap with a watched folder in either direction,
+    and moving the vault onto/into/around the currently active vault.  Raises
+    ``ValueError`` for unsafe locations before anything is written.
     """
     resolved = _normalize_entry(str(path))
     if resolved is None:
@@ -654,6 +700,28 @@ def validate_backup_vault_path(path, watched_folders=None) -> Path:
             f"Refusing to use CyberGuard's private data directory "
             f"({data_root}) directly as the vault. Choose a subfolder."
         )
+
+    # Reject re-selecting the active vault, a folder inside it, or an ancestor
+    # of it *before* the migration/write probe runs.  Doing this first avoids
+    # probing a path that is already the live vault (and avoids copying the
+    # vault into itself).
+    active = _normalize_entry(str(current_vault)) if current_vault else None
+    if active is not None:
+        if _is_same_path(resolved, active):
+            raise ValueError(
+                f"The backup vault is already located at '{active}'. "
+                "Choose a different folder to migrate it to."
+            )
+        if _is_within(resolved, active):
+            raise ValueError(
+                f"The new backup vault '{resolved}' is inside the active "
+                f"vault '{active}'. Choose a folder outside it."
+            )
+        if _is_within(active, resolved):
+            raise ValueError(
+                f"The new backup vault '{resolved}' contains the active "
+                f"vault '{active}'. Choose a folder outside it."
+            )
 
     folders = list(watched_folders) if watched_folders is not None \
         else get_watched_folders()
@@ -679,9 +747,61 @@ def validate_backup_vault_path(path, watched_folders=None) -> Path:
     return resolved
 
 
+def prepare_backup_vault_dir(path, watched_folders=None,
+                             current_vault=None) -> Path:
+    """Validate, create, and write-probe a snapshot vault directory.
+
+    The directory is created *before* the ``.cg_write_test`` probe is written,
+    which fixes the ``[Errno 2] ... \\.cg_write_test`` failure seen when a
+    brand-new vault folder was selected.  Nothing is persisted here; callers
+    that only need a safe destination (for example the migration step) can use
+    this without retargeting the live config yet.  On any probe failure the
+    probe file and any directory we created are removed again.
+    """
+    resolved = validate_backup_vault_path(
+        path, watched_folders=watched_folders, current_vault=current_vault)
+
+    existed = resolved.exists()
+    if existed and not resolved.is_dir():
+        raise ValueError(
+            f"The backup vault path '{resolved}' exists but is not a folder."
+        )
+    try:
+        os.makedirs(resolved, exist_ok=True)
+    except OSError as exc:
+        raise ValueError(
+            f"Could not create the backup vault '{resolved}': {exc}"
+        ) from exc
+
+    probe = resolved / BACKUP_VAULT_WRITE_TEST
+    try:
+        with open(probe, "w", encoding="utf-8") as handle:
+            handle.write("cyberguard write probe")
+        os.remove(probe)
+    except OSError as exc:
+        try:
+            if probe.exists():
+                os.remove(probe)
+        except OSError:
+            pass
+        if not existed:
+            try:
+                os.rmdir(resolved)
+            except OSError:
+                pass
+        raise ValueError(
+            f"The destination folder must be writable: '{resolved}' ({exc})"
+        ) from exc
+    return resolved
+
+
 def set_backup_vault_dir(path, watched_folders=None) -> Path:
-    """Validate and persist the snapshot vault path, preserving other keys."""
-    resolved = validate_backup_vault_path(path, watched_folders=watched_folders)
+    """Validate, create/probe, and persist the snapshot vault path."""
+    resolved = prepare_backup_vault_dir(
+        path,
+        watched_folders=watched_folders,
+        current_vault=get_backup_vault_dir(),
+    )
     config_path = _install_config_path()
     config_path.parent.mkdir(parents=True, exist_ok=True)
     payload = dict(_read_install_config() or {})

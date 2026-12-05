@@ -100,6 +100,7 @@ def test_canary_rearm_never_doubles_decoy_count(tmp_path, monkeypatch):
     watch.mkdir()
     db = _db(tmp_path)
     monkeypatch.setattr(api, "DB_PATH", db)
+    monkeypatch.setattr(api, "CONFIG_WATCHED_FOLDERS", [watch])
     monkeypatch.setattr(api, "CONFIG_WATCHED_FOLDER", str(watch))
     monkeypatch.setattr(fm, "state_store", state_store)
     api.app.config.update(TESTING=True)

@@ -458,10 +458,19 @@ class WatchedFolderHandler(FileSystemEventHandler):
             except Exception:
                 rows = []
         if rows:
+            root_key = Path(os.path.normcase(self._norm_path(self.folder)))
             for row in rows:
                 key = canonical_path(row.get("path") or "")
-                if key and row.get("sha256"):
-                    self._canary_baseline[key] = row["sha256"]
+                if not key or not row.get("sha256"):
+                    continue
+                # Only re-arm decoys that belong to *this* watched root; a
+                # folder removed in Settings must not keep the tripwire armed
+                # from a location that is no longer protected.
+                try:
+                    Path(os.path.normcase(key)).relative_to(root_key)
+                except (ValueError, OSError):
+                    continue
+                self._canary_baseline[key] = row["sha256"]
             print(f"Canary baselines reloaded: {len(self._canary_baseline)} "
                   f"decoy file(s)")
             return

@@ -232,10 +232,22 @@ def migrate_backup_vault(old_root, new_root, db_path=None) -> dict:
     if not names:
         return result
 
+    created_new_root = not new.exists()
     try:
         new.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         return {"ok": False, "error": f"Could not create new vault: {exc}"}
+
+    def _rollback(names_to_drop):
+        # Only remove directories this migration created.  Never wipe an
+        # existing destination folder the user chose (it may hold other files).
+        for drop in names_to_drop:
+            shutil.rmtree(new / drop, ignore_errors=True)
+        if created_new_root:
+            try:
+                new.rmdir()
+            except OSError:
+                pass
 
     copied: list[str] = []
     for name in names:
@@ -247,7 +259,8 @@ def migrate_backup_vault(old_root, new_root, db_path=None) -> dict:
             shutil.copytree(src, dst)
             copied.append(name)
         except OSError as exc:
-            shutil.rmtree(new, ignore_errors=True)
+            shutil.rmtree(dst, ignore_errors=True)
+            _rollback(copied)
             return {"ok": False, "error": f"Could not copy snapshot {name}: {exc}"}
 
     failed: list[str] = []
@@ -256,7 +269,7 @@ def migrate_backup_vault(old_root, new_root, db_path=None) -> dict:
         if not (dst / SNAPSHOT_META_NAME).exists() or not (dst / "index.csv").exists():
             failed.append(name)
     if failed:
-        shutil.rmtree(new, ignore_errors=True)
+        _rollback(copied)
         return {
             "ok": False,
             "error": "Migration verification failed for: " + ", ".join(sorted(failed)),
@@ -267,7 +280,7 @@ def migrate_backup_vault(old_root, new_root, db_path=None) -> dict:
             import state_store  # noqa: WPS433 (optional, only used with --db)
             state_store.retarget_snapshot_backup_roots(db_path, str(old), str(new))
         except Exception as exc:
-            shutil.rmtree(new, ignore_errors=True)
+            _rollback(copied)
             return {"ok": False, "error": f"Could not retarget snapshot database rows: {exc}"}
 
     for name in copied:

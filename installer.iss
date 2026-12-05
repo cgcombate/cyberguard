@@ -30,6 +30,12 @@ Name: startupicon; Description: "Launch CyberGuard SME automatically when Window
 [Files]
 Source: "dist\CyberGuardSME\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Dirs]
+; The default watched folder is pre-filled by the wizard; create it so the
+; monitor/canary can bind even if the user accepts the default (configured
+; folders chosen via Browse already exist).
+Name: "{localappdata}\CyberGuardSME\watched"
+
 [Icons]
 Name: "{autoprograms}\CyberGuard SME"; Filename: "{app}\CyberGuardSME.exe"
 Name: "{autodesktop}\CyberGuard SME"; Filename: "{app}\CyberGuardSME.exe"; Tasks: desktopicon
@@ -98,6 +104,15 @@ begin
   Result := PathWithin(PathStr, ExpandConstant('{localappdata}\CyberGuardSME'));
 end;
 
+function IsDefaultWatchedFolder(const PathStr: string): Boolean;
+begin
+  // The wizard pre-fills this safe fallback, which lives under the app's data
+  // directory.  Allow exactly that folder while still rejecting the data
+  // directory itself (and the vault inside it).
+  Result := NormalizePathForCompare(PathStr) =
+    NormalizePathForCompare(ExpandConstant('{localappdata}\CyberGuardSME\watched'));
+end;
+
 function ValidateWatchedFolder(const PathStr: string; ExistingIndex: Integer): string;
 var
   I: Integer;
@@ -119,7 +134,7 @@ begin
     Result := 'Refusing to watch a Windows/Program Files location ("' + PathStr + '"). Choose a business folder instead.';
     Exit;
   end;
-  if IsBlockedDataDir(PathStr) then
+  if IsBlockedDataDir(PathStr) and not IsDefaultWatchedFolder(PathStr) then
   begin
     Result := 'Refusing to watch "' + PathStr + '" because it is inside CyberGuard''s private data directory. Choose a business folder instead.';
     Exit;

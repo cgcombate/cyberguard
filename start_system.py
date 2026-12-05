@@ -40,11 +40,13 @@ from app_paths import (  # noqa: E402
     get_backup_destination,
     get_data_dir,
     get_database_path,
+    get_default_watched_folders,
     get_resource_path,
     existing_watched_folders,
     get_restore_root,
     get_watched_folders,
     get_watched_folder,
+    has_configured_watched_folders,
 )
 from config import (  # noqa: E402
     BASE_DIR,
@@ -929,6 +931,20 @@ def main(argv=None):
     # example an unplugged drive), the workers skip it while the rest keep
     # working, and /api/status surfaces it for the Settings "Folder not found"
     # pill. The backup vault is ours to create.
+    #
+    # The *default fallback* folder is different: on a first run with no
+    # install_config.json the monitor (and therefore the canary tripwire) has
+    # nowhere to bind, which surfaced as an offline "4 / 5 Healthy" dashboard.
+    # Create only that fallback so an unconfigured install still arms.
+    if not has_configured_watched_folders():
+        defaults = get_default_watched_folders()
+        current = [os.path.normcase(str(p)) for p in WATCHED_FOLDERS]
+        if current == [os.path.normcase(str(p)) for p in defaults]:
+            try:
+                for folder in defaults:
+                    folder.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                print(f"[launcher] Could not create default watched folder: {exc}")
     existing_watched_folders(WATCHED_FOLDERS)
     if not BACKUP_DESTINATION.exists():
         BACKUP_DESTINATION.mkdir(parents=True, exist_ok=True)

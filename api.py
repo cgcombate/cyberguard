@@ -56,6 +56,7 @@ from app_paths import (  # noqa: E402
     get_safe_restore_root,
     get_watched_folder,
     get_watched_folders,
+    prepare_backup_vault_dir,
     set_backup_guardrails,
     set_backup_vault_dir,
     set_network_config,
@@ -474,16 +475,18 @@ def update_backup_vault():
         }), 423
 
     current = get_backup_vault_dir()
-    if str(new_vault) == str(current):
-        return jsonify({"backup_vault_dir": str(current), "migrated": 0})
-
+    watched = get_watched_folders()
+    # Validate + create + probe the destination BEFORE touching the persisted
+    # config, so a bad/same/nested path returns a clear 400 and a failed
+    # migration never retargets the app at a half-prepared vault.
     try:
-        new_dir = set_backup_vault_dir(new_vault, watched_folders=get_watched_folders())
+        new_dir = prepare_backup_vault_dir(
+            new_vault, watched_folders=watched, current_vault=current)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception:
-        app.logger.exception("Failed to update backup vault")
-        return jsonify({"error": "Could not update the backup vault"}), 500
+        app.logger.exception("Failed to prepare the backup vault")
+        return jsonify({"error": "Could not prepare the backup vault"}), 500
 
     migration = snapshot_meta.migrate_backup_vault(
         str(current), str(new_dir), db_path=str(DB_PATH))
@@ -491,6 +494,12 @@ def update_backup_vault():
         return jsonify({
             "error": migration.get("error") or "Vault migration failed",
         }), 500
+
+    try:
+        new_dir = set_backup_vault_dir(new_vault, watched_folders=watched)
+    except (ValueError, OSError):
+        app.logger.exception("Failed to persist the backup vault")
+        return jsonify({"error": "Could not persist the backup vault"}), 500
 
     state_store.set_setting(DB_PATH, "backup_vault_reload_nonce", str(time.time()))
     return jsonify({
@@ -540,6 +549,51 @@ def _refresh_watched_globals() -> list:
     CONFIG_WATCHED_FOLDERS = WATCHED_FOLDERS
     CONFIG_WATCHED_FOLDER = WATCHED_FOLDER
     return WATCHED_FOLDERS
+
+
+def _path_is_within(path_str, root_str) -> bool:
+    """Case-insensitive 'is descendant of' check that does not touch disk."""
+    try:
+        child = Path(os.path.normcase(str(path_str)))
+        parent = Path(os.path.normcase(str(root_str)))
+        child.relative_to(parent)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def _prune_canary_baselines(root) -> int:
+    """Drop persisted decoy baselines that belonged to a removed folder."""
+    removed = 0
+    try:
+        rows = state_store.get_canary_baselines(DB_PATH)
+    except Exception:
+        return 0
+    for row in rows:
+        path = row.get("path") or ""
+        if path and _path_is_within(path, root):
+            try:
+                state_store.delete_canary_baseline(DB_PATH, path)
+                removed += 1
+            except Exception:
+                pass
+    return removed
+
+
+def _refresh_canary_heartbeat() -> None:
+    """Recompute the canary heartbeat from the decoys still on disk.
+
+    Called after a Settings folder add/remove so the dashboard keeps the
+    Canary Tripwire online immediately, without waiting for the monitor
+    worker to restart.
+    """
+    try:
+        rows = state_store.get_canary_baselines(DB_PATH)
+        armed = any(os.path.exists(row.get("path") or "") for row in rows)
+        state_store.heartbeat(
+            DB_PATH, CANARY_COMPONENT, "armed" if armed else "disabled")
+    except Exception:
+        app.logger.exception("Failed to refresh the canary heartbeat")
 
 
 @app.post("/api/settings/watched-folders")
@@ -605,8 +659,17 @@ def update_watched_folders():
         except Exception:
             # A decoy hiccup must not undo a successfully saved folder.
             app.logger.exception("Failed to plant decoys in new folder")
+    else:
+        # Bind the Canary observer to the new folder set: forget baselines for
+        # the folder that is no longer watched so stale decoys cannot keep the
+        # tripwire "armed" from an unprotected location.
+        try:
+            _prune_canary_baselines(Path(cleaned).resolve())
+        except Exception:
+            app.logger.exception("Failed to prune canary baselines")
 
     _refresh_watched_globals()
+    _refresh_canary_heartbeat()
     _notify_watched_folders_changed()
     return jsonify(_watched_folders_payload(folders))
 
@@ -632,6 +695,18 @@ def update_watched_folder():
             item.mkdir(parents=True, exist_ok=True)
         except OSError:
             pass
+    # Remove baselines for folders that are no longer configured, then keep
+    # the canary heartbeat accurate without a worker restart.
+    try:
+        keep = [os.path.normcase(str(f)) for f in folders]
+        for row in state_store.get_canary_baselines(DB_PATH):
+            path = row.get("path") or ""
+            if path and not any(
+                    _path_is_within(path, k) for k in keep):
+                state_store.delete_canary_baseline(DB_PATH, path)
+    except Exception:
+        app.logger.exception("Failed to prune canary baselines")
+    _refresh_canary_heartbeat()
     _refresh_watched_globals()
     _notify_watched_folders_changed()
     return jsonify(_watched_folders_payload(folders))
@@ -1108,13 +1183,11 @@ def canary_status():
 @app.post("/api/canary/rearm")
 def canary_rearm():
     import canary as canary_mod
+    # Always prefer the full multi-folder list.  The singular alias is only a
+    # back-compat fallback when no list exists, so a stale/legacy single folder
+    # can never override the folders the installer or Settings configured.
     folders = list(CONFIG_WATCHED_FOLDERS or [])
-    # Tests and older callers patch the singular alias; honour it when it no
-    # longer matches the first entry of the configured list.
-    if (CONFIG_WATCHED_FOLDER
-            and (not folders
-                 or os.path.normcase(str(CONFIG_WATCHED_FOLDER))
-                 != os.path.normcase(str(folders[0])))):
+    if not folders and CONFIG_WATCHED_FOLDER:
         folders = [CONFIG_WATCHED_FOLDER]
     if not folders:
         folders = get_watched_folders()
