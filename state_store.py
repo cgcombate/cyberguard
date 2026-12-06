@@ -77,7 +77,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     file_path         TEXT,
     before_hash       TEXT,
     after_hash        TEXT,
-    affected_files    TEXT
+    affected_files    TEXT,
+    trigger_source    TEXT
 );
 CREATE TABLE IF NOT EXISTS canary_baselines (
     path           TEXT PRIMARY KEY,
@@ -182,6 +183,7 @@ def init_db(db_path: str = DEFAULT_DB) -> None:
                 "before_hash": "TEXT",
                 "after_hash": "TEXT",
                 "affected_files": "TEXT",
+                "trigger_source": "TEXT",
             }
             for column, ddl in alert_additions.items():
                 if column not in alert_columns:
@@ -241,33 +243,41 @@ def _execute(db_path, fn, retries_out=None):
 # Alerts
 # ---------------------------------------------------------------------------
 
+ALERT_TRIGGER_SOURCES = frozenset({
+    "canary_decoy", "hash_heartbeat", "rename_burst", "entropy_burst",
+})
+
+
 def insert_alert(db_path, folder, event_count, window_seconds,
                  distinct_extensions, avg_entropy, source: str = "behavioral",
                  *, severity: str = None, event_type: str = None,
                  file_path: str = None, before_hash: str = None,
-                 after_hash: str = None):
+                 after_hash: str = None, trigger_source: str = None):
     """Insert a new active alert. Returns (row_id, retries).
 
     ``source`` is "behavioral" for threshold alerts and "canary" for canary
-    tripwire alerts; any other value is rejected.  Canary alerts default to
-    severity ``CRITICAL`` and may carry the triggering event type, file path,
-    and before/after SHA-256 digests.  Behavioral alerts default to
-    ``warning`` and leave those detail columns NULL.
+    tripwire alerts; any other value is rejected.  ``trigger_source`` records
+    the precise detector (`canary_decoy`, `hash_heartbeat`, `rename_burst`,
+    or `entropy_burst`) so the dashboard can explain what fired.
     """
     if source not in ("behavioral", "canary"):
         raise ValueError(f"invalid alert source: {source!r}")
     if severity is None:
         severity = "CRITICAL" if source == "canary" else "warning"
+    if trigger_source is None:
+        trigger_source = "canary_decoy" if source == "canary" else "entropy_burst"
+    if trigger_source not in ALERT_TRIGGER_SOURCES:
+        raise ValueError(f"invalid trigger_source: {trigger_source!r}")
     retries_out = []
     row_id = _execute(db_path, lambda conn: conn.execute(
         """INSERT INTO alerts
            (detected_at, folder, event_count, window_seconds,
             distinct_extensions, avg_entropy, status, source, severity,
-            event_type, file_path, before_hash, after_hash)
-           VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)""",
+            event_type, file_path, before_hash, after_hash, trigger_source)
+           VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)""",
         (_now(), folder, int(event_count), int(window_seconds),
          int(distinct_extensions), float(avg_entropy), source, severity,
-         event_type, file_path, before_hash, after_hash),
+         event_type, file_path, before_hash, after_hash, trigger_source),
     ).lastrowid, retries_out=retries_out)
     return row_id, (retries_out[0] if retries_out else 0)
 

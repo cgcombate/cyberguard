@@ -64,6 +64,7 @@ from config import (  # noqa: E402
     WATCHED_FOLDER,
 )
 
+import canary
 import windows_integration
 
 try:
@@ -240,13 +241,19 @@ class _WatchedFolderPicker:
         """Open the native folder picker for the snapshot vault location."""
         return self.pick_restore_folder()
 
-    # Backward-compatible camelCase aliases used by older dashboards.
+    # Backward-compatible camelCase aliases used by the dashboard.
     def pickWatchedFolder(self):
         return self.pick_watched_folder()
 
     # camelCase alias for the restore picker.
     def pickRestoreFolder(self):
         return self.pick_restore_folder()
+
+    # camelCase alias for the backup-vault picker (the dashboard probes this
+    # first; without it the picker silently fell back to the watched-folder
+    # dialog and could select the wrong folder type).
+    def pickBackupVaultFolder(self):
+        return self.pick_backup_vault_folder()
 
 _api = _WatchedFolderPicker()
 _WINDOW = None
@@ -573,6 +580,11 @@ def baseline_check() -> tuple[bool, list[str]]:
 
     for path in sorted(WATCHED_FOLDER.iterdir()):
         if not path.is_file():
+            continue
+        # Canary decoy artifacts are expected tripwire content (they are the
+        # bait itself), never signs of an already-attacked state: skip them so a
+        # healthy deployment's decoy set does not read as an infection.
+        if canary.is_canary_artifact(path):
             continue
         name = path.name
 

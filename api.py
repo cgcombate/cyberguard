@@ -131,6 +131,13 @@ ALLOWED_FOCUS_TABS = {
     "alerts", "overview", "backups", "network", "activity", "settings",
 }
 
+# Detector identifiers surfaced to the dashboard so an alert can explain what
+# actually fired (decoy event, silent hash watchdog, rename burst, or the
+# classic entropy/rate threshold).
+TRIGGER_SOURCES = (
+    "canary_decoy", "hash_heartbeat", "rename_burst", "entropy_burst",
+)
+
 
 def _read_runtime_token():
     """Return the current focus token from runtime.json, or '' when absent."""
@@ -344,6 +351,9 @@ def status():
         "is_admin": bool(cw.is_admin()),
         "backup_vault_dir": str(get_backup_vault_dir()),
         "default_restore_root": str(get_safe_restore_root()),
+        # Detector attribution values the dashboard can render.  Keeping this
+        # list explicit means an older/newer UI can always label every alert.
+        "trigger_sources": sorted(state_store.ALERT_TRIGGER_SOURCES),
         **_backup_telemetry(),
     })
 
@@ -500,6 +510,11 @@ def update_backup_vault():
     except (ValueError, OSError):
         app.logger.exception("Failed to persist the backup vault")
         return jsonify({"error": "Could not persist the backup vault"}), 500
+
+    # Keep this process's cached paths in sync immediately.  The supervised
+    # backup agent/worker are retargeted by the reload nonce below.
+    global BACKUP_DESTINATION
+    BACKUP_DESTINATION = get_backup_destination()
 
     state_store.set_setting(DB_PATH, "backup_vault_reload_nonce", str(time.time()))
     return jsonify({
@@ -1134,33 +1149,97 @@ def _init_runtime_file_once():
     return None
 
 
-@app.post("/api/ui/focus")
-def ui_focus():
-    """Local-only deep-link endpoint for toast/touch-to-focus actions.
-
-    Called by the non-elevated ``CyberGuardFocus.exe`` protocol helper (and its
-    dev-mode ``pythonw`` counterpart) right after a toast button (or OS-level
-    activation) names a dashboard tab.  Runs on the loopback interface only, so
-    it can never be used from the network.
-    """
+def _validated_focus_tab():
+    """Validate the focus JSON body; returns ``(tab, error_response)``."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
-        return jsonify({"error": "Request body must be a JSON object"}), 400
+        return None, (jsonify({"error": "Request body must be a JSON object"}), 400)
     tab = data.get("tab")
     if not isinstance(tab, str) or tab.strip().lower() not in ALLOWED_FOCUS_TABS:
-        return jsonify({
+        return None, (jsonify({
             "error": "tab must be one of: "
                      + ", ".join(sorted(ALLOWED_FOCUS_TABS)),
-        }), 400
+        }), 400)
     tab = tab.strip().lower()
     expected_token = _read_runtime_token()
     supplied_token = data.get("token")
     if expected_token and (not isinstance(supplied_token, str)
                             or supplied_token != expected_token):
-        return jsonify({"error": "Invalid focus token"}), 403
+        return None, (jsonify({"error": "Invalid focus token"}), 403)
+    return tab, None
+
+
+def _restore_native_window_from_api() -> bool:
+    """Restore/raise the launcher's persisted desktop HWND from this process.
+
+    The Flask API is a child of the elevated launcher, so it may call user32 on
+    the launcher's window even though the pywebview object lives in another
+    process.  The shared store supplies the HWND/PID saved by the launcher.
+    """
+    try:
+        import windows_integration as wi
+    except Exception:
+        return False
+    hwnd = 0
+    try:
+        hwnd = int(wi.load_window_handle(DB_PATH) or 0)
+    except Exception:
+        hwnd = 0
+    if not hwnd:
+        try:
+            hwnd = int(wi.find_window() or 0)
+        except Exception:
+            hwnd = 0
+    if not hwnd:
+        return False
+    try:
+        wi.bring_to_front(hwnd)
+    except Exception:
+        app.logger.exception("Native window restore failed")
+    # Finding the HWND is authoritative; a denied SetForegroundWindow must not
+    # make the helper think there is no window and open a redundant browser.
+    return True
+
+
+@app.post("/api/window/focus")
+def window_focus():
+    """Restore the elevated dashboard window and route it to a tab.
+
+    Preferred by the non-elevated ``CyberGuardFocus.exe`` helper: unlike the
+    legacy pending-flag-only route this also raises the native window
+    immediately (ShowWindow(SW_RESTORE) + SetForegroundWindow) and reports
+    whether a native window actually existed, so the helper can fall back to a
+    browser tab only when there is genuinely no desktop window.
+    """
+    tab, error = _validated_focus_tab()
+    if error is not None:
+        return error
     state_store.set_setting(DB_PATH, "pending_focus_tab", tab)
     state_store.set_setting(DB_PATH, "pending_window_show", "1")
-    return jsonify({"ok": True, "tab": tab})
+    native = _restore_native_window_from_api()
+    return jsonify({
+        "ok": True,
+        "tab": tab,
+        "native": bool(native),
+        "window_restored": bool(native),
+    })
+
+
+@app.post("/api/ui/focus")
+def ui_focus():
+    """Local-only deep-link endpoint for toast/touch-to-focus actions.
+
+    Kept as a compatibility alias for older helpers.  The current
+    ``CyberGuardFocus.exe`` posts to ``/api/window/focus`` so the elevated
+    process restores its own window before the dashboard switches tabs.
+    """
+    tab, error = _validated_focus_tab()
+    if error is not None:
+        return error
+    state_store.set_setting(DB_PATH, "pending_focus_tab", tab)
+    state_store.set_setting(DB_PATH, "pending_window_show", "1")
+    native = _restore_native_window_from_api()
+    return jsonify({"ok": True, "tab": tab, "native": bool(native)})
 
 
 @app.get("/api/focus-tab")

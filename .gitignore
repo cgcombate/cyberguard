@@ -7,6 +7,11 @@ __pycache__/
 # Local dev preview harness
 preview_webview.py
 
+# Taste skill audit artifacts / browser check profiles
+.taste-skill/
+.taste/
+taste-skill/
+
 # Build output
 build/
 dist/

@@ -262,6 +262,7 @@ def test_api_status_armed_true_and_components_unchanged(tmp_path, monkeypatch):
         "backup_interval_minutes",
         "server_time",
         "canary_armed",
+        "trigger_sources",
         "watched_folder",
         "watched_folders",
         "watched_folder_details",
@@ -278,6 +279,9 @@ def test_api_status_armed_true_and_components_unchanged(tmp_path, monkeypatch):
     }
     assert data["backup_interval_minutes"] == BACKUP_INTERVAL_MINUTES
     assert data["active_alerts"] == 0
+    assert set(data["trigger_sources"]) == {
+        "canary_decoy", "hash_heartbeat", "rename_burst", "entropy_burst",
+    }
 
 
 def test_api_status_armed_false_when_disabled(tmp_path, monkeypatch):

@@ -60,6 +60,14 @@ _CREDENTIALS_TEXT = (
     "recovery: backup-keys@example.invalid\n"
 )
 
+# Ransomware families often skip tiny stub files (< 4 KB) or validate file
+# magic before encrypting.  Decoys must therefore look like ordinary office
+# documents to both size- and header-based filters.  These targets are
+# deliberately above those thresholds while remaining cheap to create.
+XLSX_MIN_BYTES = 20 * 1024
+DOCX_MIN_BYTES = 72 * 1024
+TXT_MIN_BYTES = 20 * 1024
+
 
 def canonical_path(path: PathLike) -> str:
     """Return the single canonical key used for every canary path.
@@ -111,18 +119,49 @@ def is_canary_artifact(name_or_path: PathLike) -> bool:
 # Decoy payloads
 # ---------------------------------------------------------------------------
 
-def _zip_bytes(parts: Sequence[Tuple[str, str]]) -> bytes:
-    """Build a deterministic in-memory zip archive from (name, text) parts."""
+def _deterministic_padding(seed: str, size: int) -> bytes:
+    """Return *size* deterministic, poorly compressible bytes.
+
+    Decoy contents must stay byte-for-byte reproducible so deployment remains
+    idempotent and the persisted SHA-256 baseline still matches after a
+    restart.  A hashed counter stream gives us incompressible padding without
+    using randomness.
+    """
+    if size <= 0:
+        return b""
+    out = bytearray()
+    counter = 0
+    while len(out) < size:
+        out.extend(hashlib.sha256(
+            f"{seed}:{counter}".encode("utf-8")).digest())
+        counter += 1
+    return bytes(out[:size])
+
+
+def _zip_bytes(parts: Sequence[Tuple[str, Union[str, bytes]]],
+               padding: bytes = b"", padding_name: str = "") -> bytes:
+    """Build a deterministic in-memory zip archive from (name, content) parts.
+
+    An optional ``padding`` entry is stored uncompressed so the resulting
+    OOXML decoy reliably exceeds the size heuristic used by ransomware.
+    """
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, text in parts:
             info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, text)
+        if padding:
+            info = zipfile.ZipInfo(
+                padding_name or "xl/media/canary_padding.bin",
+                date_time=(2020, 1, 1, 0, 0, 0),
+            )
+            info.compress_type = zipfile.ZIP_STORED
+            archive.writestr(info, padding)
     return buffer.getvalue()
 
 
-def _ooxml_payload(kind: str) -> bytes:
+def _ooxml_payload(kind: str, target_bytes: int = 0) -> bytes:
     """Minimal but valid OOXML container for a decoy .xlsx or .docx file."""
     if kind == "xlsx":
         content_type = (
@@ -171,23 +210,57 @@ def _ooxml_payload(kind: str) -> bytes:
         f'Target="{part}"/>'
         '</Relationships>'
     )
-    return _zip_bytes(
-        [
-            ("[Content_Types].xml", content_types),
-            ("_rels/.rels", rels),
-            (part, body),
-        ]
-    )
+    parts = [
+        ("[Content_Types].xml", content_types),
+        ("_rels/.rels", rels),
+        (part, body),
+    ]
+    if not target_bytes:
+        return _zip_bytes(parts)
+    padding_name = (f"xl/media/canary_{kind}_padding.bin" if kind == "xlsx"
+                    else f"word/media/canary_{kind}_padding.bin")
+    padding_size = max(0, int(target_bytes) - 2048)
+    blob = b""
+    for _attempt in range(4):
+        padding = _deterministic_padding(
+            f"decoy-padding:{kind}", padding_size)
+        blob = _zip_bytes(parts, padding=padding, padding_name=padding_name)
+        if len(blob) >= int(target_bytes):
+            return blob
+        padding_size += int(target_bytes) - len(blob) + 128
+    return blob
+
+
+def _text_payload(target_bytes: int = 0) -> bytes:
+    """Structured credential/ledger text, padded to a realistic file size."""
+    lines = [_CREDENTIALS_TEXT.rstrip("\n")]
+    index = 0
+    while True:
+        for _ in range(200):
+            index += 1
+            lines.append(
+                "ledger_entry={index:06d} account={acct:04d} "
+                "amount={amount:08.2f} reference=CANARY-LEDGER-{token:016x}"
+                .format(
+                    index=index,
+                    acct=index % 9973,
+                    amount=(index * 137.25) % 100000,
+                    token=(index * 0x9E3779B97F4A7C15) & ((1 << 64) - 1),
+                )
+            )
+        payload = ("\n".join(lines) + "\n").encode("utf-8")
+        if not target_bytes or len(payload) >= int(target_bytes):
+            return payload
 
 
 def _canary_content(name: str) -> bytes:
-    """Return the deterministic decoy payload for a canary filename."""
+    """Return the deterministic, realistically sized decoy payload."""
     lower = name.lower()
     if lower.endswith(".txt"):
-        return _CREDENTIALS_TEXT.encode("utf-8")
+        return _text_payload(TXT_MIN_BYTES)
     if lower.endswith(".xlsx"):
-        return _ooxml_payload("xlsx")
-    return _ooxml_payload("docx")
+        return _ooxml_payload("xlsx", XLSX_MIN_BYTES)
+    return _ooxml_payload("docx", DOCX_MIN_BYTES)
 
 
 # ---------------------------------------------------------------------------

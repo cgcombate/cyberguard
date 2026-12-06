@@ -59,6 +59,30 @@
     return map[source] || String(source || '').replace(/_/g, ' ');
   }
 
+  // Which detector actually fired.  Older alert rows have no trigger_source, so
+  // fall back to the coarse source while every new alert is labelled precisely.
+  function triggerSourceLabel(source, triggerSource) {
+    const map = {
+      canary_decoy: 'Canary decoy touch',
+      hash_heartbeat: 'Silent change (SHA-256 heartbeat)',
+      rename_burst: 'Rapid rename burst',
+      entropy_burst: 'High-entropy write burst',
+    };
+    if (triggerSource && map[triggerSource]) return map[triggerSource];
+    return sourceLabel(source);
+  }
+
+  function triggerSourceLabel(triggerSource) {
+    const map = {
+      canary_decoy: 'Decoy file touched',
+      hash_heartbeat: 'Silent hash checksum change',
+      rename_burst: 'Rapid rename burst',
+      entropy_burst: 'High-entropy write burst',
+    };
+    const key = String(triggerSource || '').trim().toLowerCase();
+    return map[key] || (key ? key.replace(/_/g, ' ') : '');
+  }
+
   const TABS = ['overview', 'backups', 'alerts', 'network', 'activity', 'settings'];
   const TAB_ALIASES = { home: 'overview', commands: 'activity', notifications: 'activity' };
 
@@ -1473,6 +1497,8 @@
 
   function renderThreatIncidentCard(alert) {
     const isCanary = alert.source === 'canary';
+    const triggerSource = String(alert.trigger_source || '');
+    const triggerLabel = triggerSourceLabel(alert.source, triggerSource);
     const detectorLabel = isCanary ? 'CyberGuard Canary Tripwire' : 'CyberGuard File Sentinel';
     const entropyVal = Number(alert.avg_entropy);
     const entropyText = Number.isFinite(entropyVal) && entropyVal > 0 ? `Avg entropy ${entropyVal.toFixed(2)}` : 'High-entropy writes';
@@ -1481,9 +1507,16 @@
 
     const canaryEvent = alert.event_type ? String(alert.event_type) : 'tampered';
     const canaryPath = alert.file_path || alert.folder || 'the watched folder';
-    const narrative = isCanary
-      ? `CRITICAL canary tripwire: a decoy file was ${canaryEvent} (${canaryPath}). No legitimate process should touch it. Disconnecting this computer stops the spread to shared drives while keeping your backups intact.`
-      : `A large number of files in your folder (${alert.event_count} changes in ${alert.window_seconds}s) started changing very quickly, one after another. Disconnecting this computer prevents any spread while you review and restore a clean backup.`;
+    let narrative;
+    if (triggerSource === 'hash_heartbeat') {
+      narrative = `CRITICAL: the periodic SHA-256 heartbeat found that a decoy file changed silently (${canaryEvent}) at ${canaryPath}, without a normal file event. Memory-mapped or low-level writes look like this. Disconnecting this computer stops the spread while keeping your backups intact.`;
+    } else if (triggerSource === 'rename_burst') {
+      narrative = `CRITICAL: ${alert.event_count} different files in ${alert.folder} were renamed to suspicious extensions within ${alert.window_seconds}s. That is the classic encryption-in-place pattern. Disconnecting this computer prevents any spread while you review and restore a clean backup.`;
+    } else if (isCanary) {
+      narrative = `CRITICAL canary tripwire: a decoy file was ${canaryEvent} (${canaryPath}). No legitimate process should touch it. Disconnecting this computer stops the spread to shared drives while keeping your backups intact.`;
+    } else {
+      narrative = `A large number of files in your folder (${alert.event_count} changes in ${alert.window_seconds}s) started changing very quickly, one after another. Disconnecting this computer prevents any spread while you review and restore a clean backup.`;
+    }
     const severityBadge = String(alert.severity || '').toUpperCase() === 'CRITICAL'
       ? '<span class="badge-pill pill-danger">CRITICAL</span>'
       : '';
@@ -1516,7 +1549,7 @@
                 ${severityBadge}
                 <span class="badge-pill pill-danger cg-num">${esc(formatAgo(alert.detected_at))}</span>
               </div>
-              <p class="threat-subline">Detected by ${esc(detectorLabel)} • First noticed ${esc(formatClock(alert.detected_at))}</p>
+              <p class="threat-subline">Detected by ${esc(detectorLabel)}${triggerSource ? ` • ${esc(triggerSourceLabel(alert.source, triggerSource))}` : ''} • First noticed ${esc(formatClock(alert.detected_at))}</p>
             </div>
           </div>
           <div class="threat-rate-summary cg-num">
@@ -1531,8 +1564,8 @@
         <dl class="threat-meta-grid">
           <div class="meta-cell">
             <dt class="meta-label">Detection Type</dt>
-            <dd class="meta-value">${isCanary ? 'Canary Tripwire' : 'Behavioral Burst'}</dd>
-            <dd class="meta-sub cg-num">${esc(entropyText)}</dd>
+            <dd class="meta-value">${esc(triggerSource ? triggerSourceLabel(alert.source, triggerSource) : (isCanary ? 'Canary Tripwire' : 'Behavioral Burst'))}</dd>
+            <dd class="meta-sub cg-num">${esc(triggerLabel)} • ${esc(entropyText)}</dd>
           </div>
           <div class="meta-cell">
             <dt class="meta-label">Files Affected</dt>
@@ -1637,7 +1670,10 @@
             const outcome = a.outcome || (a.status === 'dismissed'
               ? 'Marked as a false alarm — files were left unchanged.'
               : 'Reviewed and marked resolved.');
-            const detectionType = sourceLabel(a.source);
+            const detectionType = triggerSourceLabel(a.source, a.trigger_source);
+            const triggerBadge = a.trigger_source
+              ? `<span class="activity-cat-tag">${esc(triggerSourceLabel(a.source, a.trigger_source))}</span>`
+              : '';
             return `
               <div class="activity-row ${rowTone}">
                 <div class="activity-row-left">
@@ -1645,7 +1681,7 @@
                   <div class="activity-row-body">
                     <div class="activity-title-line">
                       <span class="row-title">${esc(detectionType)} — ${esc(a.event_count)} files</span>
-                      <span class="activity-cat-tag">${sourceLabel(a.source)}</span>
+                      ${triggerBadge}
                     </div>
                     <div class="row-sub activity-detail">${esc(outcome)} <span class="path-text cg-mono">${esc(a.folder)}</span></div>
                   </div>
@@ -2353,9 +2389,10 @@ async function changeWatchedFolder() {
       if (res && res.watched_folder) {
         applyWatchedFoldersResponse(res);
         showToast('safe', 'Watched folder updated', res.watched_folder);
+        await refreshAfterSettingsMutation();
       }
     } catch (e) {
-      showToast('danger', 'Failed to update watched folder', String(e && e.message ? e.message : e));
+      showToast('danger', 'Failed to update watched folder', backendErrorMessage(e, 'The backend rejected the new watched folder.'));
     }
   }
 
@@ -2383,8 +2420,9 @@ async function changeWatchedFolder() {
       });
       applyWatchedFoldersResponse(res);
       showToast('safe', 'Watched folder added', selected);
+      await refreshAfterSettingsMutation();
     } catch (e) {
-      showToast('danger', 'Could not add watched folder', String(e && e.message ? e.message : e));
+      showToast('danger', 'Could not add watched folder', backendErrorMessage(e, 'The backend rejected this folder.'));
     }
   }
 
@@ -2397,8 +2435,9 @@ async function changeWatchedFolder() {
       });
       applyWatchedFoldersResponse(res);
       showToast('safe', 'Watched folder removed', folderPath);
+      await refreshAfterSettingsMutation();
     } catch (e) {
-      showToast('danger', 'Could not remove watched folder', String(e && e.message ? e.message : e));
+      showToast('danger', 'Could not remove watched folder', backendErrorMessage(e, 'The backend rejected this change.'));
     }
   }
 
@@ -2416,6 +2455,32 @@ async function changeWatchedFolder() {
     renderOverview();
     settingsRenderedSig = '';
     renderSettings({ force: true });
+  }
+
+  // Turn "HTTP 400: path is nested inside itself" into the backend's own
+  // sentence so Settings can show *why* a mutation was rejected instead of a
+  // generic failure message.
+  function backendErrorMessage(err, fallback) {
+    const raw = String((err && err.message) || err || '').trim();
+    if (!raw) return fallback;
+    const match = raw.match(/^HTTP\s+\d{3}\s*:\s*(.*)$/i);
+    const detail = (match ? match[1] : raw).trim();
+    return detail || fallback;
+  }
+
+  // Re-read Settings + /api/status after every successful mutation so the
+  // form, watched-folder lists and Overview all reflect the persisted state
+  // even if the periodic poll is paused or currently in flight.
+  async function refreshAfterSettingsMutation() {
+    try {
+      await pollLiveBackend({ force: true });
+    } catch (e) {
+      // A transient poll failure must not turn a successful mutation into an
+      // error toast; the next scheduled poll will retry.
+    }
+    appState.settingsDraft = null;
+    settingsRenderedSig = '';
+    renderAll();
   }
 
   async function pickRestoreFolder() {
@@ -2519,16 +2584,17 @@ async function changeWatchedFolder() {
         appState.status.backup_locked = false;
         if (appState.snapshots[0]) appState.snapshots[0].backup_root = res.backup_vault_dir;
         showToast('safe', 'Backup vault updated', `Snapshots now stored in ${res.backup_vault_dir}.`);
+        await refreshAfterSettingsMutation();
       }
     } catch (e) {
-      const message = String((e && e.message) || e);
+      const message = backendErrorMessage(e, 'The backup vault could not be moved.');
       const locked = /locked/i.test(message);
       showToast(
         'danger',
         locked ? 'Backup vault locked' : 'Could not update backup vault',
         locked
           ? 'Backups are locked while a canary incident is active; re-arm the canary tripwire before moving the vault.'
-          : 'The backup vault could not be moved.'
+          : message
       );
     }
   }
@@ -2590,7 +2656,7 @@ async function changeWatchedFolder() {
         appState.status.custom_restore_folder = res.custom_restore_folder || '';
         appState.status.max_file_size_mb = Number(res.max_file_size_mb ?? maxFileSizeMb);
         appState.status.storage_soft_cap_mb = Number(res.storage_soft_cap_mb ?? storageSoftCapMb);
-        await pollLiveBackend({ force: true });
+        await refreshAfterSettingsMutation();
       }
 
       appState.settingsDraft = null;
@@ -2598,7 +2664,7 @@ async function changeWatchedFolder() {
       renderAll();
       showToast('safe', 'Settings saved', 'Your dashboard and backup preferences have been updated.');
     } catch (err) {
-      showToast('danger', 'Could not save settings', err && err.message ? err.message : 'Unable to reach local CyberGuard API.');
+      showToast('danger', 'Could not save settings', backendErrorMessage(err, 'Unable to reach the local CyberGuard API.'));
     } finally {
       appState.settingsSaving = false;
       updateSettingsSaveUi();

@@ -389,6 +389,13 @@ def _install_fake_monitor(monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
 
+        def start_canary_heartbeat(self) -> bool:
+            # Not armed in these tests; mirror the real no-op contract.
+            return False
+
+        def stop_canary_heartbeat(self, timeout: float = 2.0) -> None:
+            pass
+
     class FakeLogger:
         def __init__(self, *args, **kwargs):
             pass

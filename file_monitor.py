@@ -110,6 +110,36 @@ def _console_ts() -> str:
 # canary alerts are collapsed per path unless the caller overrides this.
 CANARY_DEBOUNCE_DEFAULT = 2.0
 
+# Periodic decoy hash watchdog.  Memory-mapped writes and delayed Windows
+# Cache Manager flushes can change a file without producing a usable watchdog
+# event, so a cheap SHA-256 pass complements the event-driven tripwire.
+CANARY_HASH_HEARTBEAT_SECONDS = 3.0
+CANARY_REARM_SUPPRESSION_SECONDS = 2.0
+
+# A rename burst is five distinct files changing to a suspicious/unknown
+# extension inside this many seconds.  Office/browser atomic-save noise is
+# filtered explicitly below.
+RENAME_BURST_WINDOW_SECONDS = 2.0
+RENAME_BURST_THRESHOLD = 5
+
+# Extensions that ordinary SME work legitimately produces.  A rename to any
+# extension outside this set is treated as "unknown/suspicious" (e.g. .locked,
+# .enc, .crypted, .zepto) and may contribute to a burst.
+BENIGN_FILE_EXTENSIONS = frozenset({
+    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf",
+    ".txt", ".csv", ".rtf", ".odt", ".ods", ".odp",
+    ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff",
+    ".mp3", ".wav", ".mp4", ".mov", ".avi", ".mkv",
+    ".zip", ".7z", ".rar", ".json", ".xml", ".html", ".htm",
+    ".log", ".ini", ".cfg", ".md", ".eml", ".msg",
+})
+
+# Explicit benign intermediate suffixes used by Office, browsers and editors.
+BENIGN_RENAME_SUFFIXES = frozenset({
+    ".tmp", ".temp", ".crdownload", ".part", ".partial", ".download",
+    ".swp", ".swo", ".bak", ".asd",
+})
+
 
 def parse_canary_debounce(value, source="--canary-debounce-seconds") -> float:
     """Parse and validate a canary debounce value in seconds.
@@ -140,6 +170,41 @@ def resolve_canary_debounce(cli_value, env_value=None) -> float:
             raw = env_value
             source = "CG_CANARY_DEBOUNCE_SECONDS"
     return parse_canary_debounce(raw, source)
+
+
+CANARY_HEARTBEAT_DEFAULT = 3.0
+CANARY_HEARTBEAT_MIN = 2.0
+CANARY_HEARTBEAT_MAX = 5.0
+
+
+def parse_canary_heartbeat(value, source="--canary-heartbeat-seconds") -> float:
+    """Parse/validate the decoy hash-watchdog interval (2.0-5.0 seconds)."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return CANARY_HEARTBEAT_DEFAULT
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{source} must be a number between "
+            f"{CANARY_HEARTBEAT_MIN:g} and {CANARY_HEARTBEAT_MAX:g}, "
+            f"got {value!r}") from None
+    if not math.isfinite(seconds):
+        raise ValueError(f"{source} must be finite, got {value!r}")
+    if not (CANARY_HEARTBEAT_MIN <= seconds <= CANARY_HEARTBEAT_MAX):
+        raise ValueError(
+            f"{source} must be between {CANARY_HEARTBEAT_MIN:g} and "
+            f"{CANARY_HEARTBEAT_MAX:g} seconds, got {value!r}")
+    return seconds
+
+
+def resolve_canary_heartbeat(cli_value, env_value=None) -> float:
+    """Resolve CLI over CG_CANARY_HEARTBEAT_SECONDS over the 3.0 s default."""
+    source = "--canary-heartbeat-seconds"
+    raw = cli_value
+    if raw is None and env_value is not None and str(env_value).strip():
+        raw = env_value
+        source = "CG_CANARY_HEARTBEAT_SECONDS"
+    return parse_canary_heartbeat(raw, source)
 
 
 def resolve_canary_debounce_setting(cli_value, env_value, enabled) -> float:
@@ -380,7 +445,10 @@ class WatchedFolderHandler(FileSystemEventHandler):
                  alert_writer: _AlertWriter = None,
                  enable_canary: bool = False,
                  canary_debounce_seconds: float = 2.0,
-                 canary_global_cooldown: float = 15.0):
+                 canary_global_cooldown: float = 15.0,
+                 canary_heartbeat_seconds: float = 0.0,
+                 rename_burst_window_seconds: float = RENAME_BURST_WINDOW_SECONDS,
+                 rename_burst_threshold: int = RENAME_BURST_THRESHOLD):
         self.logger = logger
         self.tracker = tracker
         self.folder = os.path.abspath(folder) if folder else ""
@@ -401,6 +469,21 @@ class WatchedFolderHandler(FileSystemEventHandler):
         # whose file still matches this baseline are the monitor's own
         # startup writes and must not raise a false tripwire.
         self._canary_baseline = {}
+        # Hash-watchdog lifecycle.  Production enables this from main() with
+        # the 3.0 s default; library/tests opt in explicitly so constructing a
+        # handler never starts a background thread.
+        self.canary_heartbeat_seconds = float(canary_heartbeat_seconds or 0.0)
+        self._hash_stop = threading.Event()
+        self._hash_thread = None
+        self._canary_rearm_until = 0.0
+        self._canary_suppression_seconds = CANARY_REARM_SUPPRESSION_SECONDS
+        # Sliding rename-burst state (thread-safe; watchdog may call handlers
+        # from more than one worker thread).
+        self.rename_burst_window_seconds = float(rename_burst_window_seconds)
+        self.rename_burst_threshold = int(rename_burst_threshold)
+        self._rename_events = deque()
+        self._rename_lock = threading.Lock()
+        self._rename_burst_last_alert = 0.0
         if self.enable_canary and self.folder:
             self._deploy_canaries()
 
@@ -424,6 +507,10 @@ class WatchedFolderHandler(FileSystemEventHandler):
         except Exception as exc:  # never let deployment stop the monitor
             print(f"  [!] Failed to deploy canary files: {exc}")
             return
+        # Ignore our own just-written files for a short window.  This is the
+        # same "re-arm suppression" period used after an explicit re-arm.
+        self._canary_rearm_until = (
+            time.monotonic() + self._canary_suppression_seconds)
         for path, digest in baselines.items():
             key = self._norm_path(str(path))
             self._canary_baseline[key] = digest
@@ -449,6 +536,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
         self._canary_last_alert.clear()
         self._canary_incident_alert_id = None
         self._canary_cooldown_until = 0.0
+        self._canary_rearm_until = (
+            time.monotonic() + self._canary_suppression_seconds)
         if not (self.enable_canary and self.folder):
             return
         rows = []
@@ -483,6 +572,84 @@ class WatchedFolderHandler(FileSystemEventHandler):
             return sha256_file(path)
         except OSError:
             return None
+
+    def start_canary_heartbeat(self) -> bool:
+        """Start the periodic SHA-256 decoy watchdog (idempotent)."""
+        if not (self.enable_canary and self.folder):
+            return False
+        interval = float(self.canary_heartbeat_seconds or 0.0)
+        if interval <= 0:
+            return False
+        if self._hash_thread is not None and self._hash_thread.is_alive():
+            return True
+        self._hash_stop.clear()
+        self._hash_thread = threading.Thread(
+            target=self._hash_heartbeat_loop,
+            args=(interval,),
+            name=f"canary-hash-{Path(self.folder).name or 'watched'}",
+            daemon=True,
+        )
+        self._hash_thread.start()
+        return True
+
+    def stop_canary_heartbeat(self, timeout: float = 2.0) -> None:
+        """Stop the SHA-256 watchdog thread, if running."""
+        self._hash_stop.set()
+        thread = self._hash_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=timeout)
+        self._hash_thread = None
+
+    def _hash_heartbeat_loop(self, interval: float) -> None:
+        # Check several times per interval so a mmap write is noticed promptly
+        # without busy-spinning; the SHA-256 pass itself is tiny (3 decoys).
+        # Cap the tick at 250 ms so even a write that lands immediately after a
+        # scan is detected comfortably inside the 3.5 s acceptance bound.
+        tick = max(0.05, min(0.25, interval / 12.0))
+        while not self._hash_stop.wait(tick):
+            if self._paused.is_set():
+                continue
+            if time.monotonic() < self._canary_rearm_until:
+                continue
+            try:
+                self._scan_canary_hashes()
+            except Exception:
+                # A transient sharing violation must never kill the watchdog.
+                pass
+
+    def _scan_canary_hashes(self) -> int:
+        """Check every armed decoy's presence + SHA-256; alert on mismatch.
+
+        Returns the number of decoys that fired.  The standard per-path
+        debounce and global incident cooldown in ``_canary_tripwire`` merge a
+        watchdog hit with an event-driven hit instead of creating duplicates.
+        """
+        if not (self.enable_canary and self.folder):
+            return 0
+        if time.monotonic() < self._canary_rearm_until:
+            return 0
+        fired = 0
+        for key, baseline in list(self._canary_baseline.items()):
+            if self._hash_stop.is_set():
+                break
+            try:
+                stat_result = os.stat(key)
+            except OSError:
+                stat_result = None
+            if stat_result is None or not stat_result.st_size:
+                # Missing, unreadable, or truncated to zero: all are tamper.
+                self._canary_tripwire(
+                    "missing", key, before_hash=baseline, after_hash=None,
+                    trigger_source="hash_heartbeat")
+                fired += 1
+                continue
+            current = self._canary_hash(key)
+            if current is not None and current != baseline:
+                self._canary_tripwire(
+                    "hash_changed", key, before_hash=baseline,
+                    after_hash=current, trigger_source="hash_heartbeat")
+                fired += 1
+        return fired
 
     def _is_initial_canary_event(self, path: str) -> bool:
         """True when *path* still matches the digest we deployed at startup.
@@ -523,7 +690,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
 
     def _canary_tripwire(self, event_type: str, path: str,
                          debounce_paths=None, before_hash=None,
-                         after_hash=None):
+                         after_hash=None,
+                         trigger_source: str = "canary_decoy"):
         """Fire an immediate CRITICAL alert for a tampered decoy.
 
         ``debounce_paths`` lets a rename/move register both the source and
@@ -566,6 +734,7 @@ class WatchedFolderHandler(FileSystemEventHandler):
             "file_path": path,
             "before_hash": before_hash,
             "after_hash": after_hash,
+            "trigger_source": trigger_source,
         }
         alert_id = None
         if self.db_path and store is not None:
@@ -574,7 +743,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
                     self.db_path, self.folder, 1, 0, 1, 0.0,
                     source="canary", severity="CRITICAL",
                     event_type=event_type, file_path=path,
-                    before_hash=before_hash, after_hash=after_hash)
+                    before_hash=before_hash, after_hash=after_hash,
+                    trigger_source=trigger_source)
                 store.append_alert_affected_files(
                     self.db_path, alert_id, paths)
             except Exception:
@@ -620,6 +790,109 @@ class WatchedFolderHandler(FileSystemEventHandler):
                               f"administrator rights required")
             except Exception:
                 pass
+
+    # -- rename-burst heuristic -------------------------------------------
+
+    @staticmethod
+    def _is_benign_atomic_save(src: str, dest: str) -> bool:
+        """True for Office/browser/editor atomic-save rename patterns."""
+        try:
+            src_path = Path(src)
+            dest_path = Path(dest)
+            src_name = src_path.name.lower()
+            dest_name = dest_path.name.lower()
+        except (TypeError, ValueError):
+            return True
+        # Office lock files and temp siblings must never contribute.
+        if src_name.startswith("~$") or dest_name.startswith("~$"):
+            return True
+        src_ext = src_path.suffix.lower()
+        dest_ext = dest_path.suffix.lower()
+        if src_ext in BENIGN_RENAME_SUFFIXES:
+            return True
+        if dest_ext in BENIGN_RENAME_SUFFIXES:
+            return True
+        # A same-extension rename is not encryption (case-only, move, etc.).
+        if src_ext == dest_ext:
+            return True
+        if not dest_ext:
+            return True
+        # A rename *into* a normal business extension is an ordinary save.
+        if dest_ext in BENIGN_FILE_EXTENSIONS:
+            return True
+        return False
+
+    def _record_rename_burst(self, src: str, dest: str):
+        """Track suspicious extension-changing renames in a sliding window.
+
+        Returns an alert dict when the burst threshold is crossed, otherwise
+        None.  Benign Office/browser atomic saves are excluded before they
+        ever enter the deque, keeping false positives at zero.
+        """
+        if not self.rename_burst_threshold or self.rename_burst_window_seconds <= 0:
+            return None
+        if self._is_benign_atomic_save(src, dest):
+            return None
+        now = time.monotonic()
+        cutoff = now - self.rename_burst_window_seconds
+        with self._rename_lock:
+            while self._rename_events and self._rename_events[0][0] < cutoff:
+                self._rename_events.popleft()
+            self._rename_events.append((now, self._norm_path(src)))
+            distinct = {path for _ts, path in self._rename_events}
+            if len(distinct) < self.rename_burst_threshold:
+                return None
+            # One alert per burst; reset so the next burst needs fresh files.
+            paths = list(distinct)
+            self._rename_events.clear()
+            if (self._rename_burst_last_alert
+                    and now - self._rename_burst_last_alert
+                    < self.canary_global_cooldown):
+                return None
+            self._rename_burst_last_alert = now
+        return {
+            "event_count": len(paths),
+            "window_seconds": int(self.rename_burst_window_seconds),
+            "distinct_extensions": len({Path(p).suffix.lower() for p in paths}),
+            "avg_entropy": 0.0,
+            "reason": "rename_burst",
+            "severity": "CRITICAL",
+            "event_type": "rename_burst",
+            "file_path": paths[0] if paths else "",
+            "trigger_source": "rename_burst",
+            "_paths": paths,
+        }
+
+    def _rename_burst_alert(self, alert) -> None:
+        """Persist a rename-burst incident and engage backup containment."""
+        paths = alert.pop("_paths", [])
+        print(f"[{_console_ts()}] [RENAME-BURST] {alert['event_count']} "
+              f"distinct files changed to suspicious extensions within "
+              f"{self.rename_burst_window_seconds:g}s")
+        store = state_store
+        if self.db_path and store is None:
+            try:
+                import state_store as store
+            except Exception:
+                store = None
+        alert_id = None
+        if self.db_path and store is not None:
+            try:
+                alert_id, _ = store.insert_alert(
+                    self.db_path, self.folder, alert["event_count"],
+                    alert["window_seconds"], alert["distinct_extensions"],
+                    alert["avg_entropy"], source="behavioral",
+                    severity="CRITICAL", event_type="rename_burst",
+                    file_path=alert["file_path"],
+                    trigger_source="rename_burst")
+                store.append_alert_affected_files(
+                    self.db_path, alert_id, paths)
+                store.set_backup_lock(
+                    self.db_path, True, "rename_burst")
+            except Exception:
+                alert_id = None
+        if alert_id is None:
+            self._maybe_alert(dict(alert), force=True)
 
     def set_paused(self, paused):
         if paused:
@@ -690,6 +963,12 @@ class WatchedFolderHandler(FileSystemEventHandler):
                 "renamed", canary_path,
                 debounce_paths=[event.src_path, event.dest_path],
                 before_hash=before, after_hash=after)
+            return
+
+        burst = self._record_rename_burst(
+            event.src_path, event.dest_path)
+        if burst is not None:
+            self._rename_burst_alert(burst)
             return
 
         ext = os.path.splitext(event.dest_path)[1].lower() or "(none)"
@@ -773,14 +1052,22 @@ class WatchedFolderHandler(FileSystemEventHandler):
             source = ("canary" if alert.get("reason") == "canary_tripwire"
                       else "behavioral")
             extra = {}
+            if alert.get("trigger_source"):
+                extra["trigger_source"] = alert["trigger_source"]
+            if alert.get("severity"):
+                extra["severity"] = alert["severity"]
+            if alert.get("event_type"):
+                extra["event_type"] = alert["event_type"]
+            if alert.get("file_path"):
+                extra["file_path"] = alert["file_path"]
             if source == "canary":
-                extra = {
+                extra.update({
                     "severity": alert.get("severity", "CRITICAL"),
                     "event_type": alert.get("event_type"),
                     "file_path": alert.get("file_path"),
                     "before_hash": alert.get("before_hash"),
                     "after_hash": alert.get("after_hash"),
-                }
+                })
             self.alert_writer.enqueue(
                 self.folder,
                 alert["event_count"], alert["window_seconds"],
@@ -891,6 +1178,10 @@ def main(argv=None):
                         help="Global canary incident cooldown in seconds "
                              "(default: 15.0; 0 disables). Also overridable "
                              "with CG_CANARY_GLOBAL_COOLDOWN_SECONDS.")
+    parser.add_argument("--canary-heartbeat-seconds", type=str, default=None,
+                        help="Periodic decoy SHA-256 watchdog interval in "
+                             "seconds (default: 3.0; allowed 2.0-5.0). Also "
+                             "overridable with CG_CANARY_HEARTBEAT_SECONDS.")
     args = parser.parse_args(argv)
     enable_canary = (
         args.enable_canary
@@ -914,6 +1205,13 @@ def main(argv=None):
             canary_global_cooldown = 15.0
     if canary_global_cooldown < 0:
         parser.error("--canary-global-cooldown-seconds must be >= 0")
+    try:
+        canary_heartbeat_seconds = resolve_canary_heartbeat(
+            args.canary_heartbeat_seconds,
+            os.environ.get("CG_CANARY_HEARTBEAT_SECONDS"),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
 
     evidence_mode = args.evidence_mode or os.environ.get(
         "CG_EVIDENCE_MODE", "all"
@@ -972,10 +1270,17 @@ def main(argv=None):
             enable_canary=enable_canary,
             canary_debounce_seconds=canary_debounce_seconds,
             canary_global_cooldown=canary_global_cooldown,
+            canary_heartbeat_seconds=canary_heartbeat_seconds,
         )
         handlers.append(handler)
         observer.schedule(handler, str(folder), recursive=True)
     observer.start()
+
+    # Start the periodic SHA-256 decoy watchdog.  It is deliberately enabled
+    # only when canaries are armed so normal library use never spawns a
+    # background thread.
+    for handler in handlers:
+        handler.start_canary_heartbeat()
 
     # Emit the canary heartbeat once at startup, after deployment. Only when
     # canaries are enabled and a shared DB is in use.
@@ -1025,6 +1330,11 @@ def main(argv=None):
     except KeyboardInterrupt:
         print("\nStopping monitor...")
     finally:
+        for handler in handlers:
+            try:
+                handler.stop_canary_heartbeat()
+            except Exception:
+                pass
         if alert_writer is not None:
             try:
                 alert_writer.close()

@@ -452,7 +452,7 @@ def test_focus_protocol_posts_allowed_tab_to_local_api(monkeypatch):
 
     assert _FocusHandler.requests
     path, body = _FocusHandler.requests[0]
-    assert path == "/api/ui/focus"
+    assert path == "/api/window/focus"
     assert json.loads(body) == {"tab": "alerts", "token": "tok"}
 
 

@@ -94,6 +94,7 @@ def test_status_contract_unchanged(tmp_path, monkeypatch):
     assert set(d.keys()) == {
         "components", "active_alerts", "last_backup", "total_snapshots",
         "backup_interval_minutes", "server_time", "canary_armed",
+        "trigger_sources",
         "watched_folder", "watched_folders", "watched_folder_details",
         "total_unique_bytes", "total_logical_bytes", "storage_soft_cap_mb",
         "snapshot_count_soft_cap", "over_storage_cap", "last_checked_at",
