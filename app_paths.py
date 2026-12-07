@@ -830,7 +830,7 @@ def get_database_path() -> Path:
 
 
 def get_restore_root() -> Path:
-    """Restore root that must cover backups + restore targets."""
+    """Restore root that covers restore targets."""
     if FROZEN:
         return get_data_dir()
     from config import RESTORE_ROOT

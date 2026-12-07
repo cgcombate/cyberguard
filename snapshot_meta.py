@@ -62,6 +62,63 @@ def _read_roots(snapshot_dir: Path) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
+def _snapshot_tree_stats(root: Path) -> tuple[int, int]:
+    """Return ``(file_count, total_bytes)`` for every file under *root*."""
+    files = 0
+    total = 0
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for filename in filenames:
+            total += (Path(dirpath) / filename).stat().st_size
+            files += 1
+    return files, total
+
+
+def _verify_snapshot_copy(src: Path, dst: Path) -> str | None:
+    """Return an error string when *dst* is not a faithful copy of *src*.
+
+    Supports both snapshot layouts:
+
+    * multi-folder snapshots (``roots.json`` present) store an ``index.csv``
+      inside every ``<namespace>/`` directory and have no top-level index.
+    * legacy single-folder snapshots store ``index.csv`` at the snapshot root.
+
+    Every copy must also contain a valid, non-empty ``snapshot_meta.json`` and
+    the same number of files / total bytes as its source.
+    """
+    if not read_snapshot_meta(dst):
+        return f"{SNAPSHOT_META_NAME} missing or invalid"
+
+    try:
+        src_stats = _snapshot_tree_stats(src)
+        dst_stats = _snapshot_tree_stats(dst)
+    except OSError as exc:
+        return f"could not measure snapshot copy: {exc}"
+    if src_stats != dst_stats:
+        return (
+            f"copied tree mismatch: {dst_stats[0]} files / {dst_stats[1]} bytes "
+            f"vs source {src_stats[0]} files / {src_stats[1]} bytes"
+        )
+
+    if (src / "roots.json").exists():
+        roots = _read_roots(dst)
+        if not roots:
+            return "roots.json missing or invalid"
+        try:
+            present = {child.name for child in dst.iterdir() if child.is_dir()}
+        except OSError as exc:
+            return f"could not enumerate snapshot copy: {exc}"
+        for namespace in sorted(set(roots) | present):
+            base = dst / namespace
+            if not base.is_dir():
+                return f"missing root namespace '{namespace}'"
+            if not (base / "index.csv").is_file():
+                return f"missing {namespace}/index.csv"
+    elif not (dst / "index.csv").is_file():
+        return "index.csv missing"
+
+    return None
+
+
 def read_snapshot_meta(snapshot_dir) -> dict:
     """Read ``snapshot_meta.json``; return an empty dict when missing/bad."""
     path = Path(snapshot_dir) / SNAPSHOT_META_NAME
@@ -207,10 +264,13 @@ def compute_backup_storage(dest_root) -> dict:
 def migrate_backup_vault(old_root, new_root, db_path=None) -> dict:
     """Move every snapshot from *old_root* into the new *new_root*.
 
-    The move is verified before it is committed: snapshot folders are copied,
-    ``snapshot_meta.json`` + ``index.csv`` must be present in each copy, and
-    only when every copy verified is the database retargeted and the old vault
-    cleaned.  On any failure the new vault is rolled back and the source is left
+    The move is verified before it is committed: snapshot folders are copied
+    and then checked for a valid ``snapshot_meta.json`` and matching file count
+    / byte sizes against the source.  Multi-folder snapshots must carry
+    ``roots.json`` plus an ``index.csv`` inside every root namespace; legacy
+    single-folder snapshots must carry a top-level ``index.csv``.  Only when
+    every copy verifies is the database retargeted and the old vault cleaned.
+    On any failure the new vault is rolled back and the source is left
     untouched, so a migration error can never destroy snapshots.
     """
     import shutil
@@ -265,11 +325,11 @@ def migrate_backup_vault(old_root, new_root, db_path=None) -> dict:
 
     failed: list[str] = []
     for name in copied:
-        dst = new / name
-        if not (dst / SNAPSHOT_META_NAME).exists() or not (dst / "index.csv").exists():
+        reason = _verify_snapshot_copy(old / name, new / name)
+        if reason is not None:
             failed.append(name)
     if failed:
-        _rollback(copied)
+        _rollback(copied + failed)
         return {
             "ok": False,
             "error": "Migration verification failed for: " + ", ".join(sorted(failed)),

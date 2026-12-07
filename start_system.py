@@ -481,6 +481,56 @@ def port_free(port: int, host: str = "127.0.0.1") -> bool:
         return s.connect_ex((host, port)) != 0
 
 
+def running_instance_port() -> int:
+    """Return the loopback port of a live CyberGuard instance, or ``0``.
+
+    ``runtime.json`` is only a hint (it can be stale after a crash), so the
+    loopback API must also answer with the dashboard status payload before a
+    second launch forwards to it instead of starting a duplicate stack.
+    """
+    try:
+        import focus_protocol
+        runtime = focus_protocol.read_runtime()
+        port = int(runtime.get("port") or API_PORT)
+    except Exception:
+        port = int(API_PORT)
+    try:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/api/status", timeout=1.0
+        ) as response:
+            if not (200 <= int(getattr(response, "status", 200)) < 500):
+                return 0
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+    except Exception:
+        return 0
+    return port if isinstance(payload, dict) and "active_alerts" in payload else 0
+
+
+def activate_running_instance(port: int) -> bool:
+    """Raise an already-running dashboard instead of starting a second copy.
+
+    Uses the same ``/api/window/focus`` hand-off as the non-elevated
+    ``CyberGuardFocus.exe`` helper, falling back to the HWND restore path.  A
+    live instance exists either way, so the caller never starts a duplicate.
+    """
+    try:
+        import focus_protocol
+        runtime = focus_protocol.read_runtime()
+        token = str(runtime.get("token") or "")
+        result = focus_protocol.request_focus(port, token, "overview")
+        if result is not None:
+            if result.get("native") is False:
+                focus_protocol.open_browser_fallback(port, "overview")
+            return True
+    except Exception:
+        pass
+    try:
+        windows_integration.handle_focus_request(["--focus"])
+    except Exception:
+        pass
+    return False
+
+
 def api_base() -> str:
     return f"http://127.0.0.1:{API_PORT}"
 
@@ -549,19 +599,27 @@ def validate_config() -> list[str]:
                 f"recursively include their own output and the monitor would "
                 f"see backup writes as file activity."
             )
+        elif is_path_inside(folder, BACKUP_DESTINATION):
+            errors.append(
+                f"Watched folder ({folder}) is inside the backup destination "
+                f"({BACKUP_DESTINATION}). Refusing: the monitor would see "
+                f"backup writes as file activity and backups could recurse "
+                f"into their own snapshots."
+            )
 
     # Port must be free.
     if not port_free(API_PORT):
         errors.append(f"Port {API_PORT} is already in use.")
 
-    # Restore root must cover backup destination and restore target.
-    for label, path in (("backup destination", BACKUP_DESTINATION),
-                        ("restore target", RESTORE_TARGET)):
-        if not is_path_inside(path, RESTORE_ROOT):
-            errors.append(
-                f"Restore root ({RESTORE_ROOT}) does not cover {label} "
-                f"({path}). Refusing: restore target must be inside restore root."
-            )
+    # Restore root must cover the restore target. The backup destination is a
+    # user-chosen vault and may legitimately live anywhere (for example on the
+    # Desktop or another drive), so it is not constrained by RESTORE_ROOT.
+    if not is_path_inside(RESTORE_TARGET, RESTORE_ROOT):
+        errors.append(
+            f"Restore root ({RESTORE_ROOT}) does not cover restore target "
+            f"({RESTORE_TARGET}). Refusing: restore target must be inside "
+            f"restore root."
+        )
 
     return errors
 
@@ -908,6 +966,24 @@ def main(argv=None):
         help=argparse.SUPPRESS,
     )
     args = parser.parse_args(argv)
+
+    # Single-instance activation: opening CyberGuardSME.exe while the elevated
+    # dashboard is already running (even minimized or hidden in the tray) must
+    # raise that window rather than fail the port check or start a duplicate
+    # stack.  ``--browser`` deliberately requests a separate browser dashboard
+    # and keeps the legacy startup path.
+    if not args.browser:
+        running_port = running_instance_port()
+        if running_port:
+            focused = activate_running_instance(running_port)
+            if focused:
+                print(f"[launcher] CyberGuard is already running on port "
+                      f"{running_port}; focused the existing dashboard.")
+            else:
+                print(f"[launcher] CyberGuard is already running on port "
+                      f"{running_port}; open http://127.0.0.1:{running_port}/ "
+                      "to view it.")
+            return 0
 
     _canary_env = os.environ.get("CG_ENABLE_CANARY", "").strip().lower()
     _canary_off = _canary_env in {"0", "false", "no", "off"}

@@ -11,6 +11,7 @@ import restore
 import snapshot_meta
 import state_store
 import notifier
+import start_system
 import windows_integration
 
 
@@ -151,6 +152,81 @@ def test_backup_vault_migration_moves_snapshots_and_restorable(tmp_path, monkeyp
     assert not (old / "backup_20260101_030303").exists()
 
 
+def _write_multiroot_snapshot(vault, name="backup_20260101_040404",
+                              write_indexes=True):
+    """Create a multi-root snapshot with per-namespace index.csv files."""
+    snap = vault / name
+    namespaces = {
+        "root_a_deadbeef": "C:/Business",
+        "root_b_deadbeef": "C:/Invoices",
+    }
+    header = "timestamp,action,relative_path,size_bytes,sha256\n"
+    for namespace in namespaces:
+        base = snap / namespace
+        base.mkdir(parents=True)
+        (base / "payload.txt").write_text(f"{namespace} payload", encoding="utf-8")
+        if write_indexes:
+            (base / "index.csv").write_text(header, encoding="utf-8")
+    (snap / "roots.json").write_text(
+        json.dumps({
+            namespace: {
+                "source_root": source_root,
+                "index": f"{namespace}/index.csv",
+            }
+            for namespace, source_root in namespaces.items()
+        }),
+        encoding="utf-8",
+    )
+    snapshot_meta.write_snapshot_meta(
+        snap, {"created_at": "2026-01-01T00:00:00", "file_count": 2})
+    return snap, tuple(namespaces)
+
+
+def test_multiroot_vault_migration_verifies_per_root_indexes(tmp_path, db):
+    old = tmp_path / "old_vault"
+    new = tmp_path / "new_vault"
+    snap, namespaces = _write_multiroot_snapshot(old)
+    state_store.insert_snapshot(
+        str(db), snap.name, 2, 20, 0.1, 0,
+        str(tmp_path / "src"), str(old.resolve()))
+
+    result = snapshot_meta.migrate_backup_vault(str(old), str(new), db_path=str(db))
+
+    assert result["ok"] is True, result
+    assert result["migrated"] == 1
+    migrated = new / snap.name
+    assert (migrated / "snapshot_meta.json").is_file()
+    assert (migrated / "roots.json").is_file()
+    for namespace in namespaces:
+        assert (migrated / namespace / "index.csv").is_file()
+        assert (migrated / namespace / "payload.txt").is_file()
+    assert not snap.exists()
+
+    row = state_store.get_snapshot_by_name(str(db), snap.name)
+    assert row["backup_root"] == str(new.resolve())
+
+
+def test_multiroot_vault_migration_rolls_back_on_verification_failure(tmp_path, db):
+    old = tmp_path / "old_vault"
+    new = tmp_path / "new_vault"
+    snap, _namespaces = _write_multiroot_snapshot(old, write_indexes=False)
+    state_store.insert_snapshot(
+        str(db), snap.name, 2, 20, 0.1, 0,
+        str(tmp_path / "src"), str(old.resolve()))
+
+    result = snapshot_meta.migrate_backup_vault(str(old), str(new), db_path=str(db))
+
+    assert result["ok"] is False
+    assert "Migration verification failed" in result["error"]
+    # Source is untouched and every copied partial artifact was rolled back.
+    assert snap.is_dir()
+    assert (snap / "roots.json").is_file()
+    assert not (new / snap.name).exists()
+    assert not new.exists()
+    row = state_store.get_snapshot_by_name(str(db), snap.name)
+    assert row["backup_root"] == str(old.resolve())
+
+
 def test_ui_focus_endpoint_validates_and_sets_pending(client, db):
     api._RUNTIME_TOKEN = "tok"
     monkeypatch = pytest.MonkeyPatch()
@@ -228,3 +304,76 @@ def test_installer_has_multifolder_and_vault_and_protocol():
     assert "CyberGuardFocus.exe" in iss
     assert "PrivilegesRequired=lowest" in iss
     assert "MergeInstallConfig" in iss
+
+
+def test_validate_config_allows_custom_vault_outside_restore_root(
+        tmp_path, monkeypatch):
+    """A user-chosen vault on the Desktop must not abort startup.
+
+    RESTORE_ROOT only constrains the restore target; the backup vault may live
+    anywhere as long as it does not overlap a watched folder.
+    """
+    watched = tmp_path / "watched"
+    watched.mkdir()
+    vault = tmp_path / "Users" / "Admin" / "Desktop" / "CG_NewVault"
+    restore_root = tmp_path / "LocalAppData" / "CyberGuardSME"
+    restore_root.mkdir(parents=True)
+
+    monkeypatch.setattr(start_system, "WATCHED_FOLDERS", [watched])
+    monkeypatch.setattr(start_system, "BACKUP_DESTINATION", vault)
+    monkeypatch.setattr(start_system, "RESTORE_ROOT", restore_root)
+    monkeypatch.setattr(start_system, "RESTORE_TARGET", restore_root / "restored")
+    monkeypatch.setattr(start_system, "port_free", lambda *args, **kwargs: True)
+
+    assert start_system.validate_config() == []
+
+
+def test_validate_config_rejects_watched_folder_inside_backup_destination(
+        tmp_path, monkeypatch):
+    vault = tmp_path / "CG_NewVault"
+    watched = vault / "watched"
+    watched.mkdir(parents=True)
+    restore_root = tmp_path / "restore"
+    restore_root.mkdir()
+
+    monkeypatch.setattr(start_system, "WATCHED_FOLDERS", [watched])
+    monkeypatch.setattr(start_system, "BACKUP_DESTINATION", vault)
+    monkeypatch.setattr(start_system, "RESTORE_ROOT", restore_root)
+    monkeypatch.setattr(start_system, "RESTORE_TARGET", restore_root / "restored")
+    monkeypatch.setattr(start_system, "port_free", lambda *args, **kwargs: True)
+
+    errors = start_system.validate_config()
+    assert errors
+    assert any("inside the backup destination" in message for message in errors)
+
+
+def test_single_instance_forwards_activation_to_running_dashboard(monkeypatch):
+    """A second normal launch focuses the live instance and never starts a copy."""
+    monkeypatch.setattr(start_system, "running_instance_port", lambda: 51234)
+    seen = []
+    monkeypatch.setattr(
+        start_system, "activate_running_instance",
+        lambda port: seen.append(port) or True,
+    )
+
+    assert start_system.main(["--disable-canary"]) == 0
+    assert seen == [51234]
+
+
+def test_single_instance_browser_flag_skips_activation(tmp_path, monkeypatch):
+    """An explicit --browser launch keeps the legacy separate-dashboard path."""
+    monkeypatch.setattr(start_system, "running_instance_port", lambda: 51234)
+    seen = []
+    monkeypatch.setattr(
+        start_system, "activate_running_instance",
+        lambda port: seen.append(port) or True,
+    )
+    monkeypatch.setattr(start_system, "has_configured_watched_folders",
+                        lambda: True)
+    monkeypatch.setattr(start_system, "existing_watched_folders",
+                        lambda *args, **kwargs: [])
+    monkeypatch.setattr(start_system, "BACKUP_DESTINATION", tmp_path / "backups")
+    monkeypatch.setattr(start_system, "validate_config", lambda: ["blocked"])
+
+    assert start_system.main(["--browser"]) == 1
+    assert seen == []

@@ -1902,6 +1902,14 @@ select {
   text-align: right;
 }
 
+.backup-cta-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cg-space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .backup-row {
   display: flex;
   flex-direction: column;

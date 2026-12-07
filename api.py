@@ -236,6 +236,44 @@ def _read_adapters():
     return data if isinstance(data, list) else []
 
 
+def _network_isolation_summary(adapters, persisted):
+    """Combine the adapter snapshot with CyberGuard's persisted disabled list.
+
+    Windows removes an administratively disabled interface from active-IP
+    enumeration, so a snapshot taken while isolated can be incomplete, and a
+    persisted list can name an adapter that no longer appears.  Either source
+    is authoritative evidence of isolation, so both are merged
+    case-insensitively here rather than trusting ``bool(disabled)`` alone.
+    """
+    persisted_names = [
+        str(name).strip() for name in (persisted or []) if str(name).strip()
+    ]
+    persisted_keys = {name.lower() for name in persisted_names}
+    admin_disabled = []
+    for adapter in adapters:
+        if not isinstance(adapter, dict):
+            continue
+        name = str(adapter.get("name") or "").strip()
+        if not name:
+            continue
+        if (name.lower() in persisted_keys
+                or str(adapter.get("admin_state") or "").strip().lower()
+                == "disabled"):
+            admin_disabled.append(name)
+    seen = set()
+    affected = []
+    for name in [*persisted_names, *admin_disabled]:
+        key = name.lower()
+        if key not in seen:
+            seen.add(key)
+            affected.append(name)
+    return {
+        "isolated": bool(affected),
+        "affected_adapters": affected,
+        "admin_disabled_adapters": admin_disabled,
+    }
+
+
 def _network_status_payload():
     """Shared network containment status for the Network tab and Settings."""
     config = get_network_config()
@@ -244,13 +282,16 @@ def _network_status_payload():
         adapters = _read_adapters()
     except Exception:
         adapters = []
+    summary = _network_isolation_summary(adapters, disabled)
     return {
         "network_isolation_mode": config["network_isolation_mode"],
         "auto_isolate_network": config["auto_isolate_network"],
         "is_admin": bool(cw.is_admin()),
         "adapters": adapters,
         "disabled_adapters": disabled,
-        "isolated": bool(disabled),
+        "admin_disabled_adapters": summary["admin_disabled_adapters"],
+        "affected_adapters": summary["affected_adapters"],
+        "isolated": summary["isolated"],
     }
 
 
@@ -1081,11 +1122,14 @@ def backup_now():
         return jsonify({
             "error": "Protection is paused; resume it before requesting a backup."
         }), 409
-    if state_store.get_backup_lock(DB_PATH).get("backup_locked"):
+    lock = state_store.get_backup_lock(DB_PATH)
+    if lock.get("backup_locked"):
         return jsonify({
             "error": "Backups are locked while a canary incident is active; "
-                     "re-arm the canary tripwire first."
-        }), 409
+                     "re-arm the canary tripwire first.",
+            "backup_locked": True,
+            "reason": lock.get("backup_lock_reason", "") or "canary_tripwire",
+        }), 423
     state_store.set_setting(DB_PATH, "backup_now_nonce", str(time.time()))
     return jsonify({"status": "requested"}), 202
 

@@ -335,8 +335,11 @@ def test_api_backup_now_rejected_when_locked(tmp_path, monkeypatch):
     client = _client(db, monkeypatch)
     state_store.set_backup_lock(str(db), True, "canary_tripwire")
     res = client.post("/api/backup/now")
-    assert res.status_code == 409
-    assert "locked" in res.get_json()["error"].lower()
+    assert res.status_code == 423
+    payload = res.get_json()
+    assert payload["backup_locked"] is True
+    assert payload["reason"] == "canary_tripwire"
+    assert "locked" in payload["error"].lower()
 
 
 def _multiroot_snapshot(backups, root_a, root_b, name="backup_20260101_120000"):

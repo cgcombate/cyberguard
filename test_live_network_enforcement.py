@@ -3,6 +3,7 @@
 Every network call is mocked: these tests never disable a real adapter.
 """
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -365,3 +366,78 @@ def test_ui_has_lock_banner_and_mode_toggle():
     assert "network-mode-simulated" in text
     assert "set-network-mode" in text
     assert "/api/network/mode" in text
+
+
+# ---------------------------------------------------------------------------
+# Isolated / admin-disabled adapter state
+# ---------------------------------------------------------------------------
+
+def _write_adapters(tmp_path, adapters):
+    path = tmp_path / "adapters.json"
+    path.write_text(json.dumps(adapters), encoding="utf-8")
+    return path
+
+
+def test_network_status_detects_admin_disabled_adapter(tmp_path, monkeypatch):
+    """A disabled adapter must report isolated even when it is not persisted.
+
+    Windows can drop a disabled interface from active-IP enumeration, so the
+    status payload merges the snapshot's admin state with the persisted list.
+    """
+    db = _init_db(tmp_path)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path / "data")
+    monkeypatch.setattr(cw, "_detect_admin", lambda: True)
+    adapters_file = _write_adapters(tmp_path, [
+        _adapter("Ethernet0", admin="disabled", conn="disconnected"),
+        _adapter("Wi-Fi", admin="enabled", conn="disconnected"),
+    ])
+    monkeypatch.setattr(api, "ADAPTERS_FILE", str(adapters_file))
+    monkeypatch.setattr(cw, "get_disabled_adapters", lambda: [])
+    client = _client(db, monkeypatch)
+
+    status = client.get("/api/network/status").get_json()
+
+    assert status["disabled_adapters"] == []
+    assert status["admin_disabled_adapters"] == ["Ethernet0"]
+    assert "Ethernet0" in status["affected_adapters"]
+    assert status["isolated"] is True
+
+
+def test_network_status_uses_persisted_list_when_snapshot_omits_adapter(
+        tmp_path, monkeypatch):
+    db = _init_db(tmp_path)
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path / "data")
+    monkeypatch.setattr(cw, "_detect_admin", lambda: True)
+    adapters_file = _write_adapters(tmp_path, [])
+    monkeypatch.setattr(api, "ADAPTERS_FILE", str(adapters_file))
+    monkeypatch.setattr(cw, "get_disabled_adapters", lambda: ["Ethernet0"])
+    client = _client(db, monkeypatch)
+
+    status = client.get("/api/network/status").get_json()
+
+    assert status["isolated"] is True
+    assert status["affected_adapters"] == ["Ethernet0"]
+
+
+def test_ui_isolated_adapter_suppresses_disconnect_and_offers_reconnect():
+    script = Path(__file__).resolve().parent / "UI" / "script.js"
+    text = script.read_text(encoding="utf-8")
+
+    assert "Isolated / Disconnected" in text
+    assert "networkIsolationState()" in text
+    assert "data-action=\"open-reconnect\"" in text
+    assert "Disconnect is disabled while adapters are disabled" in text
+    assert "admin_disabled_adapters" in text
+    assert "affected_adapters" in text
+
+
+def test_ui_backup_now_button_and_locked_423_handling():
+    script = Path(__file__).resolve().parent / "UI" / "script.js"
+    text = script.read_text(encoding="utf-8")
+
+    assert "requestBackupNow" in text
+    assert "/api/backup/now" in text
+    assert "Backup Now" in text
+    assert "data-testid=\"backup-now\"" in text
+    assert "Backups are locked" in text
+    assert "HTTP\\s+423" in text

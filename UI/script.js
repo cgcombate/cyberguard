@@ -139,6 +139,8 @@
     networkMode: 'live',
     autoIsolateNetwork: true,
     disabledAdapters: [],
+    adminDisabledAdapters: [],
+    affectedAdapters: [],
     alerts: [],
     snapshots: [],
     backupsMeta: null,
@@ -499,6 +501,8 @@
     appState.networkIsolated = false;
     appState.networkMode = 'simulated';
     appState.disabledAdapters = [];
+    appState.adminDisabledAdapters = [];
+    appState.affectedAdapters = [];
     appState.errorMsg = null;
 
     const data = buildDemoData(scenario === 'threat' ? 'threat' : 'protected');
@@ -635,9 +639,14 @@
         appState.networkMode = net.network_isolation_mode === 'simulated' ? 'simulated' : 'live';
         appState.autoIsolateNetwork = Boolean(net.auto_isolate_network);
         appState.disabledAdapters = Array.isArray(net.disabled_adapters) ? net.disabled_adapters : [];
+        appState.adminDisabledAdapters = Array.isArray(net.admin_disabled_adapters)
+          ? net.admin_disabled_adapters : [];
+        appState.affectedAdapters = Array.isArray(net.affected_adapters)
+          ? net.affected_adapters : [];
         appState.networkIsolated = typeof net.isolated === 'boolean'
           ? net.isolated
-          : appState.disabledAdapters.length > 0;
+          : (appState.disabledAdapters.length > 0
+            || appState.adminDisabledAdapters.length > 0);
         if (typeof net.is_admin === 'boolean') appState.isAdmin = net.is_admin;
         if (Array.isArray(net.adapters) && net.adapters.length) appState.adapters = net.adapters;
       }
@@ -720,6 +729,26 @@
       pollInFlight = false;
       setRefreshSpinning(false);
     }
+  }
+
+  // A single source of truth for the Network tab and Overview banner.
+  // The server payload is authoritative, but a live snapshot that still lists
+  // an admin-disabled adapter is also conclusive evidence of isolation (this
+  // is the state Windows reports after netsh turns the adapter off).
+  function networkIsolationState() {
+    const adapters = appState.adapters || [];
+    const adminDisabled = adapters
+      .filter((a) => String((a && a.admin_state) || '').toLowerCase() === 'disabled')
+      .map((a) => String((a && a.name) || '').trim())
+      .filter(Boolean);
+    const reported = Array.isArray(appState.affectedAdapters) ? appState.affectedAdapters : [];
+    const persisted = Array.isArray(appState.disabledAdapters) ? appState.disabledAdapters : [];
+    const affected = [...new Set([...reported, ...persisted, ...adminDisabled])];
+    return {
+      isolated: Boolean(appState.networkIsolated) || affected.length > 0,
+      adminDisabled,
+      affected,
+    };
   }
 
   function syncNetworkStateFromCommands() {
@@ -1193,10 +1222,7 @@
       : isPaused
         ? 'Dashboard auto-refresh is paused. Resume live updates to see real-time telemetry from your protection engines.'
         : `CyberGuard is monitoring ${watchedFolder} and saving incremental backups in real time.`;
-    const netEffectivelyIsolated = Boolean(appState.networkIsolated) || Boolean(
-      (appState.adapters || []).length > 0
-      && (appState.adapters || []).every((a) => String(a.admin_state || '').toLowerCase() === 'disabled')
-    );
+    const netEffectivelyIsolated = networkIsolationState().isolated;
     const heroIsolationNote = (hasThreat && netEffectivelyIsolated)
       ? ' Network isolated — Threat alert remains active until you review and click Re-arm Decoys.'
       : '';
@@ -1847,13 +1873,22 @@
       </section>
     `;
 
+    const backupTooltip = locked
+      ? 'Backups are locked while a canary incident is active. Review the incident in Alerts and choose Re-arm Decoys to unlock.'
+      : 'Save a new recovery point now. The backup agent runs immediately in the background.';
+    const backupNowButton = `<button type="button" class="btn btn-primary" data-action="backup-now"
+         data-testid="backup-now" ${isBackingUp ? 'aria-busy="true"' : ''}
+         ${isBackingUp || locked ? 'disabled' : ''} title="${esc(backupTooltip)}">
+         ${isBackingUp ? '<span class="btn-spinner" aria-hidden="true"></span>Backing up...' : 'Backup Now'}
+       </button>`;
     const ctaHtml = appState.demoMode
-      ? `<button type="button" class="btn btn-primary" data-action="backup-now" ${isBackingUp ? 'aria-busy="true" disabled' : ''}>
-           ${isBackingUp ? '<span class="btn-spinner" aria-hidden="true"></span>Backing up...' : 'Back up now'}
-         </button>`
+      ? backupNowButton
       : `<div class="backup-live-cta">
            <span class="helper-caption">Backups run automatically every ${esc(interval)} minutes.</span>
-           <button type="button" class="btn btn-outline" data-action="refresh-backups">Refresh list</button>
+           <div class="backup-cta-actions">
+             ${backupNowButton}
+             <button type="button" class="btn btn-outline" data-action="refresh-backups">Refresh list</button>
+           </div>
          </div>`;
 
     const bannerHtml = `
@@ -2036,12 +2071,9 @@
     const root = $('#network-content');
     if (!root) return;
 
-    const isolated = appState.networkIsolated;
+    const isolation = networkIsolationState();
+    const effectiveIsolated = isolation.isolated;
     const realMode = appState.networkMode === 'live';
-    const effectiveIsolated = Boolean(isolated) || Boolean(
-      (appState.adapters || []).length > 0
-      && (appState.adapters || []).every((a) => String(a.admin_state || '').toLowerCase() === 'disabled')
-    );
     const isBusy = appState.busyAction === 'disconnect'
       || appState.busyAction === 'reconnect'
       || appState.busyAction === 'network-mode';
@@ -2092,9 +2124,9 @@
       </div>
     ` : '<p class="helper-caption">No Dedicated network adapters detected yet. The command worker publishes them at startup.</p>';
 
-    const disabledNames = Array.isArray(appState.disabledAdapters) ? appState.disabledAdapters : [];
+    const disabledNames = isolation.affected;
     const disabledHtml = disabledNames.length
-      ? `<p class="helper-caption cg-num">Disabled by CyberGuard: <span class="cg-mono">${esc(disabledNames.join(', '))}</span></p>`
+      ? `<p class="helper-caption cg-num">Disabled / disconnected: <span class="cg-mono">${esc(disabledNames.join(', '))}</span></p>`
       : '';
 
     const modeToggleHtml = `
@@ -2140,7 +2172,7 @@
             </span>
             <div class="row-text">
               <span class="status-pill ${effectiveIsolated ? 'pill-danger' : 'pill-safe-soft'}">
-                ${effectiveIsolated ? 'Isolated for Safety' : 'Connected Normally'}
+                ${effectiveIsolated ? 'Isolated / Disconnected' : 'Connected Normally'}
               </span>
               <h1 class="h1-headline" style="margin-top: 8px;">
                 ${effectiveIsolated ? 'This computer is isolated from the network' : 'Your computer is connected normally'}
@@ -2947,7 +2979,7 @@ async function changeWatchedFolder() {
                 <div class="diag-kv-box">
                   <span class="diag-kv-label">Detected Adapters</span>
                   <span class="diag-kv-val cg-num">${esc((appState.adapters || []).length)} interface(s)</span>
-                  <span class="diag-kv-sub">${appState.networkIsolated ? 'Isolated' : 'Connected'}</span>
+                  <span class="diag-kv-sub">${networkIsolationState().isolated ? 'Isolated / Disconnected' : 'Connected'}</span>
                 </div>
               </div>
 
@@ -3099,9 +3131,14 @@ async function changeWatchedFolder() {
       appState.isAdmin = Boolean(res.is_admin);
       if (Array.isArray(res.adapters) && res.adapters.length) appState.adapters = res.adapters;
       appState.disabledAdapters = Array.isArray(res.disabled_adapters) ? res.disabled_adapters : [];
+      appState.adminDisabledAdapters = Array.isArray(res.admin_disabled_adapters)
+        ? res.admin_disabled_adapters : [];
+      appState.affectedAdapters = Array.isArray(res.affected_adapters)
+        ? res.affected_adapters : [];
       appState.networkIsolated = typeof res.isolated === 'boolean'
         ? res.isolated
-        : appState.disabledAdapters.length > 0;
+        : (appState.disabledAdapters.length > 0
+          || appState.adminDisabledAdapters.length > 0);
       showToast(
         'safe',
         target === 'live' ? 'Live enforcement enabled' : 'Simulated (Dry-Run) enabled',
@@ -3344,6 +3381,14 @@ async function changeWatchedFolder() {
      Modal Triggers
      ------------------------------------------------------------------------ */
   function promptDisconnectModal() {
+    if (networkIsolationState().isolated) {
+      showToast(
+        'warn',
+        'Network is already isolated',
+        'Disconnect is disabled while adapters are disabled. Use Reconnect to restore network access.'
+      );
+      return;
+    }
     const realMode = appState.networkMode === 'live';
     if (realMode && !appState.isAdmin) {
       showToast('danger', 'Administrator privileges required to modify network adapters', 'Restart CyberGuard as administrator, or switch Network Isolation to Simulated (Dry-Run).');
@@ -3373,10 +3418,16 @@ async function changeWatchedFolder() {
       showToast('danger', 'Administrator privileges required to modify network adapters', 'Restart CyberGuard as administrator, or switch Network Isolation to Simulated (Dry-Run).');
       return;
     }
+    const isolation = networkIsolationState();
     const adapterSelect = $('#network-adapter-select');
-    const selectedIface = (adapterSelect && adapterSelect.value)
-      || (appState.adapters[0] && appState.adapters[0].name)
-      || '';
+    // When isolated, reconnect every affected adapter: omit the interface for
+    // multi-adapter isolation so the worker enables the whole persisted set
+    // instead of only whichever adapter happens to be first in the dropdown.
+    const selectedIface = isolation.isolated
+      ? (isolation.affected.length === 1 ? isolation.affected[0] : '')
+      : ((adapterSelect && adapterSelect.value)
+        || (appState.adapters[0] && appState.adapters[0].name)
+        || '');
 
     openConfirmationModal({
       variant: 'safe',
@@ -3489,6 +3540,63 @@ async function changeWatchedFolder() {
         return undefined;
       },
     });
+  }
+
+  async function requestBackupNow() {
+    if (appState.busyAction) {
+      showToast('warn', 'Action in progress', 'Please wait for the current operation to finish.');
+      return;
+    }
+    if (threatSnapshot().backupsLocked) {
+      showToast(
+        'danger',
+        'Backups are locked',
+        'A canary incident is active. Review the incident in Alerts and re-arm the decoys to unlock backups.'
+      );
+      return;
+    }
+
+    const beforeName = (appState.snapshots[0] && appState.snapshots[0].name) || '';
+    appState.busyAction = 'backup-now';
+    renderBackups();
+    try {
+      await fetchJson('/api/backup/now', { method: 'POST' });
+      showToast('safe', 'Backup requested', 'CyberGuard is saving a new recovery point now.');
+
+      // The agent notices the nonce on its next poll; poll a few times so the
+      // button reports completion and the recovery-point list refreshes.
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await sleep(1000);
+        await pollLiveBackend({ force: true });
+        const afterName = (appState.snapshots[0] && appState.snapshots[0].name) || '';
+        if (afterName && afterName !== beforeName) {
+          showToast('safe', 'Backup complete', 'A new recovery point was saved.');
+          return;
+        }
+      }
+      showToast(
+        'warn',
+        'Backup still running',
+        'The backup agent is still working. Use Refresh list in a moment to see the new recovery point.'
+      );
+    } catch (err) {
+      const message = backendErrorMessage(err, 'Could not request a backup.');
+      const locked = /HTTP\s+423/i.test(String((err && err.message) || ''));
+      showToast(
+        'danger',
+        locked ? 'Backups are locked' : 'Backup request failed',
+        message
+      );
+      if (locked) {
+        try {
+          const canaryData = await fetchJson('/api/canary/status', {});
+          appState.canary = canaryData;
+        } catch (e) { /* banner will refresh on the next poll */ }
+      }
+    } finally {
+      appState.busyAction = null;
+      renderBackups();
+    }
   }
 
   function promptDeleteSnapshotModal(snapshotName) {
@@ -4047,6 +4155,7 @@ async function changeWatchedFolder() {
           break;
         case 'backup-now':
           if (appState.demoMode) executeAction('backup_now', {}, 'backup-now');
+          else requestBackupNow();
           break;
         case 'backups-page': {
           const nextPage = Number(actionBtn.dataset.page);
