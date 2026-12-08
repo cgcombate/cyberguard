@@ -33,6 +33,10 @@ _APP_KERNEL32: "object | None" = None
 APP_NAME = "CyberGuard SME"
 AUMID = "CyberGuard.SME.Desktop"
 PROTOCOL_SCHEME = "cyberguardsme"
+# Older builds shipped the shorter ``cyberguard://`` scheme.  Keep it mapped to
+# the same non-elevated helper on every launch so an upgraded install can never
+# retain a stale ``CyberGuardSME.exe --focus`` handler.
+LEGACY_PROTOCOL_SCHEME = "cyberguard"
 PROTOCOL_URI = f"{PROTOCOL_SCHEME}://open"
 WINDOW_TITLE = "CyberGuard SME"
 # Windows expects the AUMID tile background as 8-digit ARGB (no '#').
@@ -191,6 +195,7 @@ def register_protocol_handler(
     frozen: Optional[bool] = None,
     executable=None,
     script_path=None,
+    helper_executable=None,
 ) -> bool:
     """Register ``HKCU\\Software\\Classes\\<scheme>`` as a URL protocol."""
     winreg = winreg_module if winreg_module is not None else _winreg()
@@ -199,7 +204,8 @@ def register_protocol_handler(
 
     if command is None:
         command = protocol_command(
-            frozen=frozen, executable=executable, script_path=script_path
+            frozen=frozen, executable=executable, script_path=script_path,
+            helper_executable=helper_executable,
         )
 
     base = rf"Software\Classes\{scheme}"
@@ -225,8 +231,15 @@ def register_protocol_handler(
     return True
 
 
-def register_all(*, winreg_module=None, assets_dir=None, **kwargs) -> dict:
-    """Register the AUMID and the focus protocol. Never raises."""
+def register_all(
+    *, winreg_module=None, assets_dir=None, helper_executable=None, **kwargs
+) -> dict:
+    """Register the AUMID and every focus protocol alias. Never raises.
+
+    ``helper_executable`` is forwarded verbatim to :func:`protocol_command`, so
+    a frozen launcher always records the bundled non-elevated
+    ``CyberGuardFocus.exe`` instead of falling back to the elevated exe.
+    """
     result = {"aumid": False, "protocol": False}
     try:
         result["aumid"] = register_app_user_model_id(
@@ -234,12 +247,20 @@ def register_all(*, winreg_module=None, assets_dir=None, **kwargs) -> dict:
         )
     except Exception:
         pass
-    try:
-        result["protocol"] = register_protocol_handler(
-            winreg_module=winreg_module, **kwargs
-        )
-    except Exception:
-        pass
+
+    requested = kwargs.pop("scheme", PROTOCOL_SCHEME)
+    schemes = list(dict.fromkeys((requested, LEGACY_PROTOCOL_SCHEME)))
+    for scheme in schemes:
+        try:
+            registered = register_protocol_handler(
+                scheme=scheme,
+                winreg_module=winreg_module,
+                helper_executable=helper_executable,
+                **kwargs,
+            )
+            result["protocol"] = bool(registered) or result["protocol"]
+        except Exception:
+            pass
     return result
 
 

@@ -47,9 +47,20 @@ Root: HKCU; Subkey: "Software\Classes\cyberguardsme"; ValueType: string; ValueNa
 Root: HKCU; Subkey: "Software\Classes\cyberguardsme"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\cyberguardsme\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardSME.exe"",0"
 Root: HKCU; Subkey: "Software\Classes\cyberguardsme\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardFocus.exe"" ""%1"""
+; Legacy single-word scheme from older builds: keep it mapped to the helper too,
+; never the elevated launcher.  Upgrades overwrite any stale --focus handler.
+Root: HKCU; Subkey: "Software\Classes\cyberguard"; ValueType: string; ValueName: ""; ValueData: "URL:CyberGuard SME Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\cyberguard"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\cyberguard\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardSME.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\cyberguard\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardFocus.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\CyberGuardSME.exe"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+; Stop the launcher and every supervised API/worker child before binaries are
+; removed.  /T kills the whole process tree; /F guarantees a stuck child exits.
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM CyberGuardSME.exe /T /F"; Flags: runhidden; RunOnceId: "StopCyberGuard"
 
 [Code]
 var

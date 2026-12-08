@@ -103,19 +103,32 @@ def configure_logging(log_path=None) -> logging.Logger:
         return logger
 
     logger.setLevel(logging.INFO)
+    # Never let a notifier record propagate into a root handler (which would
+    # write the startup banner to notifier.log a second time).
     logger.propagate = False
+
+    # A module reload can reset the module-level flag while the logger object
+    # (and its handlers) survives.  Detect our already-attached handlers and
+    # treat the logger as configured rather than stacking duplicates.
+    if any(getattr(h, "_cyberguard_notifier", False)
+           for h in logger.handlers):
+        _logging_configured = True
+        return logger
+
     formatter = logging.Formatter(
         "%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"
     )
 
     console = logging.StreamHandler()
     console.setFormatter(formatter)
+    console._cyberguard_notifier = True
     logger.addHandler(console)
 
     path = Path(log_path) if log_path else (BASE_DIR / "notifier.log")
     try:
         file_handler = logging.FileHandler(path, encoding="utf-8")
         file_handler.setFormatter(formatter)
+        file_handler._cyberguard_notifier = True
         logger.addHandler(file_handler)
     except OSError as exc:
         logger.warning("Could not open notifier log %s: %s", path, exc)

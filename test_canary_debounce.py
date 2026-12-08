@@ -104,7 +104,8 @@ def test_two_rapid_modified_events_debounce_to_one(clock, make_handler, tmp_path
     assert handler.alerts[0]["reason"] == "canary_tripwire"
 
 
-def test_event_after_window_alerts_again(clock, make_handler, tmp_path):
+def test_event_after_window_stays_latched_until_rearm(
+        clock, make_handler, tmp_path):
     handler = make_handler(debounce=2.0)
     target = _canary_path(tmp_path)
 
@@ -114,6 +115,15 @@ def test_event_after_window_alerts_again(clock, make_handler, tmp_path):
     _tamper(target, 256)
     handler.on_modified(_Event(target))
 
+    # A tripped decoy is latched by normalized path: the expired debounce
+    # window alone must not produce a second incident/toast/isolation command.
+    assert len(handler.alerts) == 1
+
+    # Re-arm Decoys clears the latch; the next tamper is a fresh incident.
+    handler.reload_canary_baselines()
+    handler._canary_rearm_until = 0.0
+    _tamper(target, 256)
+    handler.on_modified(_Event(target))
     assert len(handler.alerts) == 2
 
 
@@ -152,8 +162,15 @@ def test_rename_src_and_dest_both_debounced(clock, make_handler, tmp_path):
     handler.on_modified(_Event(dest))
     assert len(handler.alerts) == 1
 
-    # After the window it alerts again.
+    # The rename incident stays latched even after the debounce window.
     clock.advance(2.0)
+    _tamper(dest, 256)
+    handler.on_modified(_Event(dest))
+    assert len(handler.alerts) == 1
+
+    # Only an explicit re-arm clears the latch and permits a new incident.
+    handler.reload_canary_baselines()
+    handler._canary_rearm_until = 0.0
     _tamper(dest, 256)
     handler.on_modified(_Event(dest))
     assert len(handler.alerts) == 2
@@ -169,8 +186,17 @@ def test_zero_debounce_disables(clock, make_handler, tmp_path):
     _tamper(target, 256)
     handler.on_modified(_Event(target))
 
-    assert len(handler.alerts) == 2
+    # Zero disables the time-based debounce map, but the incident latch still
+    # guarantees exactly one alert until Re-arm Decoys.
+    assert len(handler.alerts) == 1
     assert handler._canary_last_alert == {}
+    assert handler._norm_path(str(target)) in handler._canary_tripped_paths
+
+    handler.reload_canary_baselines()
+    handler._canary_rearm_until = 0.0
+    _tamper(target, 256)
+    handler.on_modified(_Event(target))
+    assert len(handler.alerts) == 2
 
 
 # ---------------------------------------------------------------------------

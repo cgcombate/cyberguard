@@ -35,6 +35,7 @@ ALLOWED_TABS = (
 )
 DEFAULT_TAB = "alerts"
 FOCUS_PATH = "/api/window/focus"
+FOCUS_TAB_PATH = "/api/focus-tab"
 
 
 def _app_paths():
@@ -83,20 +84,13 @@ def resolve_tab(argv=None) -> str:
     return tab or DEFAULT_TAB
 
 
-def request_focus(port: int, token: str, tab: str,
-                  timeout: float = 2.0):
-    """POST to ``/api/window/focus`` and return the decoded JSON payload.
-
-    Returns ``None`` when the endpoint cannot be reached or rejects the
-    request.  An empty/non-JSON 2xx response is treated as a successful native
-    focus request (older API builds); only an explicit ``native: false`` asks
-    the caller to use the browser fallback.
-    """
-    url = f"http://127.0.0.1:{int(port)}{FOCUS_PATH}"
-    body = json.dumps({"tab": tab, "token": token}).encode("utf-8")
+def _post_json(path: str, port: int, payload: dict,
+               timeout: float = 2.0):
+    """POST *payload* to a loopback API *path*; decoded dict or ``None``."""
+    url = f"http://127.0.0.1:{int(port)}{path}"
     request = urllib.request.Request(
         url,
-        data=body,
+        data=json.dumps(payload).encode("utf-8"),
         method="POST",
         headers={
             "Content-Type": "application/json",
@@ -113,10 +107,31 @@ def request_focus(port: int, token: str, tab: str,
     if not raw:
         return {}
     try:
-        payload = json.loads(raw.decode("utf-8"))
+        decoded = json.loads(raw.decode("utf-8"))
     except Exception:
         return {}
-    return payload if isinstance(payload, dict) else {}
+    return decoded if isinstance(decoded, dict) else {}
+
+
+def request_focus(port: int, token: str, tab: str,
+                  timeout: float = 2.0):
+    """POST to ``/api/window/focus`` and return the decoded JSON payload.
+
+    Returns ``None`` when the endpoint cannot be reached or rejects the
+    request.  An empty/non-JSON 2xx response is treated as a successful native
+    focus request (older API builds).
+    """
+    return _post_json(
+        FOCUS_PATH, port, {"tab": tab, "token": token}, timeout=timeout)
+
+
+def request_focus_tab(port: int, token: str, tab: str,
+                      timeout: float = 2.0):
+    """Compatibility POST to ``/api/focus-tab`` with ``restore_window``."""
+    return _post_json(
+        FOCUS_TAB_PATH, port,
+        {"tab": tab, "token": token, "restore_window": True},
+        timeout=timeout)
 
 
 def post_focus(port: int, token: str, tab: str, timeout: float = 2.0) -> bool:
@@ -136,6 +151,23 @@ def open_browser_fallback(port: int, tab: str = DEFAULT_TAB) -> bool:
         import webbrowser
 
         return bool(webbrowser.open(browser_fallback_url(port, tab)))
+    except Exception:
+        return False
+
+
+def allow_set_foreground_window() -> bool:
+    """Grant this protocol activation the right to raise another window.
+
+    ``ASFW_ANY`` (``-1``/``0xFFFFFFFF``) lets the elevated launcher's window
+    come to the foreground even though the helper process is the one Windows
+    marked as the foreground activation source.
+    """
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        user32.AllowSetForegroundWindow(-1)
+        return True
     except Exception:
         return False
 
@@ -194,17 +226,16 @@ def main(argv=None) -> int:
     port = int(runtime.get("port") or 5000)
     token = str(runtime.get("token") or "")
     if _api_alive(port):
+        # The helper is the foreground activation source; grant the elevated
+        # launcher permission to restore/foreground its own window.
+        allow_set_foreground_window()
         result = request_focus(port, token, tab)
-        if result is not None:
-            # ``native`` is deliberately absent on older API builds; in that
-            # case assume the native restore happened rather than opening a
-            # duplicate browser tab.  Only an explicit false triggers fallback.
-            if result.get("native") is False:
-                open_browser_fallback(port, tab)
-            return 0
-        # The API is alive but the focus route failed: a local browser tab is
-        # still better than silently doing nothing, and needs no elevation.
-        open_browser_fallback(port, tab)
+        if result is None:
+            # Older API builds may expose only the focus-tab route; it asks the
+            # launcher to restore the native window as well.
+            result = request_focus_tab(port, token, tab)
+        # A responding local API owns the focus decision.  Never open a
+        # browser tab (or a second elevated process) when it answered at all.
         return 0
     # No live instance answered: only now is it safe to launch the app.  The
     # launcher is a separate elevated executable; this helper itself never

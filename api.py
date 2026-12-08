@@ -1292,6 +1292,28 @@ def get_focus_tab():
         DB_PATH, "pending_focus_tab", "") or ""})
 
 
+@app.post("/api/focus-tab")
+def post_focus_tab():
+    """Compatibility focus route used by older/non-elevated helpers.
+
+    ``restore_window`` is accepted (and always honoured) so a helper can ask
+    the elevated launcher to raise its native window before switching tabs.
+    """
+    tab, error = _validated_focus_tab()
+    if error is not None:
+        return error
+    state_store.set_setting(DB_PATH, "pending_focus_tab", tab)
+    state_store.set_setting(DB_PATH, "pending_window_show", "1")
+    native = _restore_native_window_from_api()
+    return jsonify({
+        "ok": True,
+        "tab": tab,
+        "native": bool(native),
+        "window_restored": bool(native),
+        "restore_window": True,
+    })
+
+
 @app.post("/api/focus-tab/consumed")
 def focus_tab_consumed():
     state_store.set_setting(DB_PATH, "pending_focus_tab", "")

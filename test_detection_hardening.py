@@ -163,13 +163,15 @@ def test_window_focus_validates_tab_and_token(app_env, monkeypatch):
         json={"tab": "alerts", "token": "wrong"}).status_code == 403
 
 
-def test_focus_helper_uses_browser_only_without_native_window(monkeypatch):
+def test_focus_helper_never_opens_browser_when_api_responds(monkeypatch):
     import focus_protocol
 
     monkeypatch.setattr(
         focus_protocol, "read_runtime",
         lambda: {"port": 5060, "token": "tok"})
     monkeypatch.setattr(focus_protocol, "_api_alive", lambda port: True)
+    monkeypatch.setattr(
+        focus_protocol, "allow_set_foreground_window", lambda: True)
     monkeypatch.setattr(
         focus_protocol, "launch_elevated_app",
         lambda: pytest.fail("must not launch the elevated app"))
@@ -184,11 +186,13 @@ def test_focus_helper_uses_browser_only_without_native_window(monkeypatch):
     assert focus_protocol.main(["cyberguardsme://open?tab=alerts"]) == 0
     assert opened == []
 
+    # Even when the API reports there is no native window, the local API owns
+    # the decision: the helper must not open a second browser surface.
     monkeypatch.setattr(
         focus_protocol, "request_focus",
         lambda port, token, tab, timeout=2.0: {"ok": True, "native": False})
     assert focus_protocol.main(["cyberguardsme://open?tab=alerts"]) == 0
-    assert opened == [(5060, "alerts")]
+    assert opened == []
 
 
 # ---------------------------------------------------------------------------

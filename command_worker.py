@@ -331,8 +331,19 @@ def isolate_network(payload: dict, mode: str = None,
         return False, msg
 
     disabled_names = []
+    already_isolated = []
     for target in targets:
         name = target["name"]
+        # Idempotent isolation: a canary retry (or a second worker) must not
+        # run netsh again or duplicate the "Disabling..." log when the adapter
+        # is already admin-disabled and disconnected.
+        if (str(target.get("admin_state", "")).lower() == "disabled"
+                and str(target.get("connection_state", "")).lower()
+                != "connected"
+                and not target.get("active")):
+            already_isolated.append(name)
+            disabled_names.append(name)
+            continue
         try:
             _log(f"Disabling network adapter '{name}'")
             proc = _netsh_run(
@@ -384,8 +395,16 @@ def isolate_network(payload: dict, mode: str = None,
         if str(a.get("admin_state", "")).lower() == "disabled"
     }))
 
-    label = ", ".join(disabled_names)
-    result = f"Network isolated: disabled {label}"
+    newly_disabled = [
+        name for name in disabled_names if name not in already_isolated]
+    if newly_disabled:
+        result = f"Network isolated: disabled {', '.join(newly_disabled)}"
+        if already_isolated:
+            result += (f"; already isolated: "
+                       f"{', '.join(already_isolated)}")
+    else:
+        label = ", ".join(already_isolated or disabled_names)
+        result = f"Network already isolated: {label}"
     _log(result)
     return True, result
 

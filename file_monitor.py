@@ -465,6 +465,12 @@ class WatchedFolderHandler(FileSystemEventHandler):
         # normalized canary path -> time.monotonic() of the last alert for it.
         # Per-path so two different canaries can each alert inside the window.
         self._canary_last_alert = {}
+        # Normalized paths that already produced a tripwire incident.  Latched
+        # until an explicit re-arm clears it: a missing/truncated decoy is
+        # re-observed on every hash heartbeat, but it must never re-alert or
+        # re-enqueue isolation for the same incident.
+        self._canary_tripped_paths = set()
+        self._canary_lock = threading.Lock()
         # path -> (size, mtime_ns) recorded right after deployment. Events
         # whose file still matches this baseline are the monitor's own
         # startup writes and must not raise a false tripwire.
@@ -511,6 +517,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
         # same "re-arm suppression" period used after an explicit re-arm.
         self._canary_rearm_until = (
             time.monotonic() + self._canary_suppression_seconds)
+        with self._canary_lock:
+            self._canary_tripped_paths.clear()
         for path, digest in baselines.items():
             key = self._norm_path(str(path))
             self._canary_baseline[key] = digest
@@ -534,6 +542,8 @@ class WatchedFolderHandler(FileSystemEventHandler):
         """
         self._canary_baseline.clear()
         self._canary_last_alert.clear()
+        with self._canary_lock:
+            self._canary_tripped_paths.clear()
         self._canary_incident_alert_id = None
         self._canary_cooldown_until = 0.0
         self._canary_rearm_until = (
@@ -706,21 +716,38 @@ class WatchedFolderHandler(FileSystemEventHandler):
                 import state_store as store
             except Exception:
                 store = None
-        if self._canary_debounced(paths):
-            return
-        now = time.monotonic()
-        # Global incident cooldown: additional distinct decoys inside the
-        # window extend the active incident instead of raising duplicates.
-        if (self._canary_incident_alert_id is not None
-                and now < self._canary_cooldown_until):
+
+        keys = {self._norm_path(p) for p in paths if p and is_canary_file(p)}
+        with self._canary_lock:
+            # A latched decoy already produced its incident.  The heartbeat
+            # keeps observing a deleted/truncated file, so this is the only
+            # thing preventing an infinite stream of alerts and isolation
+            # commands until the operator clicks Re-arm Decoys.
+            if keys and keys.intersection(self._canary_tripped_paths):
+                return
+            if self._canary_debounced(paths):
+                return
+            # Latch before the (possibly slow) DB writes so a concurrent
+            # hash-heartbeat hit cannot insert a second incident.
+            self._canary_tripped_paths.update(keys)
+            now = time.monotonic()
+            # Global incident cooldown: additional distinct decoys inside the
+            # window extend the active incident instead of raising duplicates.
+            merged_id = (
+                self._canary_incident_alert_id
+                if (self._canary_incident_alert_id is not None
+                    and now < self._canary_cooldown_until)
+                else None
+            )
+        if merged_id is not None:
             if self.db_path and store is not None:
                 try:
                     store.append_alert_affected_files(
-                        self.db_path, self._canary_incident_alert_id, paths)
+                        self.db_path, merged_id, paths)
                 except Exception:
                     pass
             print(f"[{_console_ts()}] [CANARY] {event_type.upper()} {path} "
-                  f"(merged into incident {self._canary_incident_alert_id})")
+                  f"(merged into incident {merged_id})")
             return
         print(f"[{_console_ts()}] [CANARY] {event_type.upper()} {path}")
         alert = {

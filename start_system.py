@@ -189,12 +189,34 @@ COMPONENTS = [
     },
 ]
 
+# Managed worker roles.  Dashboard-facing component names are shorter than the
+# process roles, so every spawned subprocess is registered under exactly one
+# stable role (never two API/worker/monitor/backup/notifier instances).
+COMPONENT_ROLES = {
+    "api": "api",
+    "worker": "command_worker",
+    "monitor": "file_monitor",
+    "backup": "backup_agent",
+    "normal-activity": "normal_activity",
+    "notifier": "notifier",
+}
+ROLE_ORDER = (
+    "api", "command_worker", "file_monitor", "backup_agent", "notifier",
+    "normal_activity",
+)
+
 # Global state for supervision.
 procs = {}          # name -> subprocess.Popen
+role_procs = {}     # role -> subprocess.Popen (strictly one per role)
 restart_counts = {} # name -> int
 log_files = {}      # name -> file handle
 started_order = []  # list of names in start order
 shutting_down = False
+
+
+def component_role(name: str) -> str:
+    """Return the single process role for a component name."""
+    return COMPONENT_ROLES.get(name, name)
 
 class _WatchedFolderPicker:
     def pick_watched_folder(self):
@@ -699,8 +721,13 @@ def run_worker(worker_script: str, worker_args: list) -> int:
 
 
 def start_component(comp: dict) -> bool:
-    """Start one component. Returns True if launched."""
+    """Start one component, replacing any existing instance of its role."""
     name = comp["name"]
+    # Vault/config migrations restart a role in place.  Never spawn a second
+    # worker while the previous handle is still alive: terminate + wait (force
+    # kill after the timeout) and drop its old log before opening a new one.
+    _stop_component_process(name)
+
     if getattr(sys, "frozen", False):
         # Frozen build: same executable, internal worker dispatch flag.
         cmd = [sys.executable, "--run-worker", comp["script"]] + comp["args"]()
@@ -710,7 +737,6 @@ def start_component(comp: dict) -> bool:
 
     log_path = get_data_dir() / f"{name}.log"
     log_fh = open(log_path, "ab")
-    log_files[name] = log_fh
 
     try:
         p = subprocess.Popen(
@@ -722,10 +748,16 @@ def start_component(comp: dict) -> bool:
             ),
         )
     except Exception as exc:
+        try:
+            log_fh.close()
+        except Exception:
+            pass
         print(f"\n[launcher] FAILED to start {name}: {exc}")
         return False
 
+    log_files[name] = log_fh
     procs[name] = p
+    role_procs[component_role(name)] = p
     if name not in restart_counts:
         restart_counts[name] = 0
     if name not in started_order:
@@ -786,29 +818,56 @@ def is_component_healthy(name: str) -> bool:
     return True
 
 
-def _stop_component_process(name: str) -> bool:
-    """Stop a running component quietly (no shutdown flag). Returns True if any."""
-    p = procs.get(name)
-    if p is not None and p.poll() is None:
-        try:
+def _terminate_process(p, timeout: float = 5.0) -> bool:
+    """Terminate *p*, wait for exit, then force-kill after *timeout*.
+
+    The wait is mandatory: returning before the OS reaps the child is what
+    used to let a replacement worker race its predecessor for the same log and
+    state-store rows.
+    """
+    if p is None:
+        return False
+    try:
+        if p.poll() is None:
             p.terminate()
-            p.wait(timeout=5)
+        try:
+            p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            try:
-                p.kill()
-                p.wait(timeout=5)
-            except Exception:
-                pass
+            p.kill()
+            p.wait(timeout=timeout)
+    except Exception:
+        try:
+            p.kill()
         except Exception:
             pass
-    procs.pop(name, None)
+        try:
+            p.wait(timeout=timeout)
+        except Exception:
+            pass
+    return True
+
+
+def _stop_component_process(name: str) -> bool:
+    """Stop a running component quietly (no shutdown flag). Returns True if any.
+
+    Both the component-name and the role registry are consulted so a handle
+    can never be orphaned by an earlier spawn that overwrote ``procs[name]``.
+    """
+    role = component_role(name)
+    handles = []
+    for proc in (procs.pop(name, None), role_procs.pop(role, None)):
+        if proc is not None and all(proc is not seen for seen in handles):
+            handles.append(proc)
+    for proc in handles:
+        _terminate_process(proc)
+
     log_fh = log_files.pop(name, None)
     if log_fh is not None and not log_fh.closed:
         try:
             log_fh.close()
         except Exception:
             pass
-    return p is not None
+    return bool(handles)
 
 
 def reload_watched_folders() -> list:
@@ -848,7 +907,9 @@ def restart_component(name: str) -> bool:
         return False
 
     comp = next(c for c in COMPONENTS if c["name"] == name)
-    print(f"\n[launcher] {name} died (code={procs[name].returncode}), "
+    old = procs.get(name)
+    code = old.returncode if old is not None else None
+    print(f"\n[launcher] {name} died (code={code}), "
           f"restart #{count + 1}/{MAX_RESTARTS} in {RESTART_DELAY_SECONDS}s...")
     time.sleep(RESTART_DELAY_SECONDS)
     restart_counts[name] = count + 1
@@ -876,29 +937,54 @@ def wait_for_api(timeout: float = 30.0) -> bool:
 # ----------------------------------------------------------------------
 
 def stop_all() -> dict[str, int]:
-    """Terminate all components. Returns {name: exit_code}."""
+    """Terminate every component and every registered role. Returns exit codes."""
     global shutting_down
     shutting_down = True
     print("\n[launcher] Stopping all components...")
 
     exit_codes = {}
-    for name in reversed(started_order):
-        p = procs.get(name)
-        if p is None:
-            continue
-        if p.poll() is None:
-            p.terminate()
-        try:
-            p.wait(timeout=5)
-            exit_codes[name] = p.returncode
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.wait(timeout=5)
-            exit_codes[name] = p.returncode
-        # Close log file.
-        lf = log_files.get(name)
+    handles = []
+    seen = set()
+
+    names = list(reversed(started_order))
+    for name in list(procs):
+        if name not in names:
+            names.append(name)
+    for name in names:
+        p = procs.pop(name, None)
+        if p is not None and id(p) not in seen:
+            seen.add(id(p))
+            handles.append((name, p))
+    # A handle that was replaced before this stop pass may only be present in
+    # the role registry; terminate it too rather than leaking a child.
+    for role in ROLE_ORDER + tuple(r for r in role_procs if r not in ROLE_ORDER):
+        p = role_procs.pop(role, None)
+        if p is not None and id(p) not in seen:
+            seen.add(id(p))
+            handles.append((role, p))
+
+    for name, p in handles:
+        _terminate_process(p)
+        exit_codes[name] = getattr(p, "returncode", None)
+        lf = log_files.pop(name, None)
         if lf and not lf.closed:
-            lf.close()
+            try:
+                lf.close()
+            except Exception:
+                pass
+
+    # Close any log handles whose component was not in the registry.
+    for name, lf in list(log_files.items()):
+        if lf and not lf.closed:
+            try:
+                lf.close()
+            except Exception:
+                pass
+        log_files.pop(name, None)
+
+    procs.clear()
+    role_procs.clear()
+    started_order.clear()
 
     # Confirm port is free.
     port_ok = port_free(API_PORT)
@@ -906,11 +992,11 @@ def stop_all() -> dict[str, int]:
     print(f"[launcher] Port {API_PORT}: {status}")
 
     # Confirm no leftover processes we started.
-    leftover = [n for n, p in procs.items() if p.poll() is None]
+    leftover = [n for n, p in handles if getattr(p, "poll", lambda: 0)() is None]
     if leftover:
         print(f"[launcher] WARNING: leftover processes: {leftover}")
     else:
-        print(f"[launcher] All {len(started_order)} components stopped cleanly.")
+        print(f"[launcher] All {len(handles)} components stopped cleanly.")
 
     return exit_codes
 
