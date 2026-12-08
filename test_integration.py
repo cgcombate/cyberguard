@@ -35,7 +35,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-FINAL = r"C:\Users\caitl\Documents\Diko UB\26-27 1st\IAS101\final"
+FINAL = os.path.dirname(os.path.abspath(__file__))
 
 # Make local modules importable (state_store, restore, backup_agent live in FINAL)
 sys.path.insert(0, FINAL)

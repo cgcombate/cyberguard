@@ -1,0 +1,252 @@
+/* ==========================================================================
+   CyberGuard SME — Sovereign Shield Design System Tokens (DESIGN.md)
+   100% Offline-Ready CSS Custom Properties
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+  /* Sovereign Shield Material Surfaces (DESIGN.md) */
+  --cg-canvas: #eef2f0;
+  --cg-surface: #eef2f0;
+  --cg-surface-dim: #dce4e0;
+  --cg-surface-bright: #eef2f0;
+  --cg-surface-lowest: #ffffff;
+  --cg-surface-low: #f7f9f8;
+  --cg-surface-container: #e8eeeb;
+  --cg-surface-high: #dfe7e3;
+  --cg-surface-highest: #d5e0db;
+
+  /* Ink & Outlines */
+  --cg-ink: #0b1c30;
+  --cg-ink-secondary: #414845;
+  --cg-ink-muted: #5b6561;
+  --cg-outline: #727975;
+  --cg-outline-variant: #c1c8c4;
+  --cg-line: rgba(15, 23, 42, 0.09);
+  --cg-line-strong: rgba(15, 23, 42, 0.15);
+
+  /* Brand Forest & Evergreen */
+  --cg-primary: #001a12;
+  --cg-primary-ink: #ffffff;
+  --cg-primary-container: #112f26;
+  --cg-primary-container-hover: #0d221c;
+  --cg-on-primary-container: #78988b;
+  --cg-primary-fixed: #c9eadc;
+  --cg-primary-fixed-dim: #adcec0;
+
+  /* Emerald Secondary */
+  --cg-safe: #006c49;
+  --cg-safe-bright: #10b981;
+  --cg-safe-fixed: #6ffbbe;
+  --cg-safe-container: #6cf8bb;
+  --cg-on-safe-fixed: #002113;
+  --cg-safe-bg: #ecfdf5;
+  --cg-safe-ring: #d1fae5;
+  --cg-safe-ink: #005236;
+
+  /* Warning & Critical */
+  --cg-warn: #d97706;
+  --cg-warn-bg: #fffbeb;
+  --cg-warn-border: #fcd34d;
+  --cg-warn-ink: #92400e;
+
+  --cg-danger: #b91c1c;
+  --cg-danger-hover: #991b1b;
+  --cg-danger-btn: #5c0004;
+  --cg-danger-btn-hover: #7a090e;
+  --cg-danger-bg: #fff8f8;
+  --cg-danger-chip: #ffdad6;
+  --cg-danger-border: #fca5a5;
+  --cg-danger-ink: #93000a;
+  --cg-badge-alert: #dc2626;
+  --cg-threat-hero: #2a0d10;
+  --cg-threat-card: #421519;
+
+  /* Neutral */
+  --cg-neutral-bg: #eff4ff;
+  --cg-neutral-ink: #414845;
+  --cg-secondary-bg: #e5eeff;
+  --cg-secondary-hover: #dce9ff;
+  --cg-secondary-ink: #0b1c30;
+
+  /* Focus Rings */
+  --cg-focus-ring: 0 0 0 3px rgba(0, 108, 73, 0.35);
+  --cg-focus-ring-danger: 0 0 0 3px rgba(186, 26, 26, 0.35);
+
+  /* Hero status surfaces (dark panels valid in both themes) */
+  --cg-hero-bg: #001a12;
+  --cg-hero-panel-bg: rgba(17, 47, 38, 0.88);
+  --cg-hero-panel-border: rgba(173, 206, 192, 0.16);
+  --cg-hero-paused-bg: #1f2419;
+
+  /* Warning action (pause) button */
+  --cg-warn-btn-bg: #f59e0b;
+  --cg-warn-btn-ink: #1c1917;
+
+  /* Typography Families (Offline Windows Desktop Fallbacks — no webfonts) */
+  --cg-font-display: 'Iowan Old Style', 'Palatino Linotype', 'Palatino', Georgia, 'Times New Roman', serif;
+  --cg-font-ui: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --cg-font-mono: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+
+  /* Typography Scale (DESIGN.md) */
+  --cg-text-display: 2.25rem;
+  --cg-text-h1: 1.75rem;
+  --cg-text-h2: 1.375rem;
+  --cg-text-h3: 1.125rem;
+  --cg-text-title: 1rem;
+  --cg-text-body: 0.9375rem;
+  --cg-text-sm: 0.8125rem;
+  --cg-text-label: 0.75rem;
+  --cg-text-label-sm: 0.6875rem;
+
+  /* Spacing Rhythm (DESIGN.md) */
+  --cg-space-1: 4px;
+  --cg-space-2: 8px;
+  --cg-space-3: 12px;
+  --cg-space-4: 16px;
+  --cg-space-5: 20px;
+  --cg-space-6: 24px;
+  --cg-space-8: 32px;
+
+  /* Hit Target & Radii */
+  --cg-target: 44px;
+  --cg-radius-sm: 8px;
+  --cg-radius-md: 12px;
+  --cg-radius-lg: 16px;
+  --cg-radius-pill: 9999px;
+
+  /* Elevation */
+  --cg-shadow-header: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --cg-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 16px rgba(15, 23, 42, 0.04);
+  --cg-shadow-hero: 0 8px 24px rgba(0, 26, 18, 0.14);
+  --cg-shadow-threat: 0 1px 2px rgba(185, 28, 28, 0.06), 0 6px 16px rgba(185, 28, 28, 0.06);
+  --cg-shadow-modal: 0 16px 40px rgba(17, 47, 38, 0.22);
+  --cg-backdrop: rgba(11, 28, 48, 0.55);
+}
+
+/* Dark theme — layered deep slate surfaces (toggled via data-theme on <html>) */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Sovereign Shield Material Surfaces (DESIGN.md) */
+  --cg-canvas: #0b0f14;
+  --cg-surface: #10161c;
+  --cg-surface-dim: #161d25;
+  --cg-surface-bright: #131a22;
+  --cg-surface-lowest: #0a0e12;
+  --cg-surface-low: #0f141a;
+  --cg-surface-container: #151c24;
+  --cg-surface-high: #1b2430;
+  --cg-surface-highest: #243041;
+
+  /* Ink & Outlines */
+  --cg-ink: #e7edf2;
+  --cg-ink-secondary: #b3bfc9;
+  --cg-ink-muted: #8d9aa6;
+  --cg-outline: #6b7a88;
+  --cg-outline-variant: #3d4a56;
+  --cg-line: rgba(148, 163, 184, 0.14);
+  --cg-line-strong: rgba(148, 163, 184, 0.26);
+
+  /* Brand Forest & Evergreen (light moss accents on deep slate) */
+  --cg-primary: #9cc7ae;
+  --cg-primary-ink: #ffffff;
+  --cg-primary-container: #16382c;
+  --cg-primary-container-hover: #1f4a3a;
+  --cg-on-primary-container: #cfe6d8;
+  --cg-primary-fixed: #cdeadd;
+  --cg-primary-fixed-dim: #a8cbb8;
+  --cg-hero-bg: #0c241a;
+  --cg-hero-panel-bg: rgba(22, 62, 48, 0.9);
+  --cg-hero-panel-border: rgba(168, 205, 190, 0.16);
+  --cg-hero-paused-bg: #241a10;
+
+  /* Emerald Secondary */
+  --cg-safe: #52d68c;
+  --cg-safe-bright: #34d399;
+  --cg-safe-fixed: #6ffbbe;
+  --cg-safe-container: #14532d;
+  --cg-on-safe-fixed: #052e1c;
+  --cg-safe-bg: #0e241a;
+  --cg-safe-ring: #173726;
+  --cg-safe-ink: #86e0ae;
+
+  /* Warning & Critical */
+  --cg-warn: #fbbf24;
+  --cg-warn-bg: #221705;
+  --cg-warn-border: #4a370e;
+  --cg-warn-ink: #f5cd8d;
+  --cg-warn-btn-bg: #f59e0b;
+  --cg-warn-btn-ink: #1c1917;
+
+  /* Danger */
+  --cg-danger: #f87171;
+  --cg-danger-hover: #f08080;
+  --cg-danger-btn: #4a0a0e;
+  --cg-danger-btn-hover: #5c1014;
+  --cg-danger-bg: #2a1214;
+  --cg-danger-chip: #3d1a1e;
+  --cg-danger-border: #5f2b30;
+  --cg-danger-ink: #f6b8b8;
+  --cg-badge-alert: #ef4444;
+  --cg-threat-hero: #2a0d10;
+  --cg-threat-card: #38131a;
+
+  /* Neutral */
+  --cg-neutral-bg: #131a24;
+  --cg-neutral-ink: #b3bfc9;
+  --cg-secondary-bg: #16202e;
+  --cg-secondary-hover: #1d2a3c;
+  --cg-secondary-ink: #dfe7ee;
+
+  /* Focus Rings */
+  --cg-focus-ring: 0 0 0 3px rgba(82, 214, 140, 0.35);
+  --cg-focus-ring-danger: 0 0 0 3px rgba(248, 113, 113, 0.4);
+
+  /* Elevation */
+  --cg-shadow-header: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --cg-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 20px rgba(0, 0, 0, 0.4);
+  --cg-shadow-hero: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --cg-shadow-threat: 0 1px 2px rgba(185, 28, 28, 0.06), 0 6px 16px rgba(185, 28, 28, 0.1);
+  --cg-shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.65);
+  --cg-backdrop: rgba(2, 6, 10, 0.72);
+}
+
+.cg-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.cg-mono {
+  font-family: var(--cg-font-mono);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .cg-card,
+  .hero-banner,
+  .threat-card,
+  .paused-banner,
+  .modal-dialog,
+  .toast-item,
+  .backup-row {
+    border: 1px solid CanvasText;
+  }
+  .btn,
+  .filter-chip,
+  .nav-tab {
+    border: 1px solid ButtonText;
+  }
+}

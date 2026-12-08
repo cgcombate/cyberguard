@@ -35,6 +35,7 @@ How to use:
 import argparse
 import csv
 import hashlib
+import json
 import os
 import shutil
 import sys
@@ -47,14 +48,93 @@ from typing import Dict, List, Optional, Tuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import BACKUP_DESTINATION, RESTORE_TARGET  # noqa: E402
 
+try:
+    from canary import is_canary_artifact
+except ImportError:  # keep restore.py runnable standalone without canaries
+    def is_canary_artifact(path):
+        return False
+
 
 def _console_ts() -> str:
     return datetime.now().strftime("%H:%M:%S")
 
 
+def _is_safe_rel_path(rel_path: str) -> bool:
+    """Return True when rel_path is a safe relative snapshot path.
+
+    Rejects empty paths, absolute paths, Windows drive-letter paths
+    (e.g. 'C:\\...'), UNC paths, and any '..' traversal segments.
+    """
+    if not rel_path:
+        return False
+    normalized = rel_path.replace("\\", "/")
+    if normalized.startswith("/"):
+        # Absolute path (POSIX leading '/' or Windows UNC '//server/share').
+        return False
+    parts = [p for p in normalized.split("/") if p not in ("", ".")]
+    if not parts:
+        # Only separators / '.' segments -> effectively an empty path.
+        return False
+    for part in parts:
+        if len(part) >= 2 and part[0].isalpha() and part[1] == ":":
+            # Windows drive-letter path (e.g. 'C:' or 'C:/x').
+            return False
+        if part == "..":
+            # Path traversal segment.
+            return False
+    return True
+
+
+def _has_symlink(path: Path) -> bool:
+    """Return True if `path` itself or any of its ancestors is a symlink."""
+    current = Path(path)
+    if current.is_symlink():
+        return True
+    for parent in current.parents:
+        if parent.is_symlink():
+            return True
+    return False
+
+
+def _resolve_within(path: Path, root: Path) -> bool:
+    """Return True if path resolves to root or a descendant of root."""
+    try:
+        return path.resolve().is_relative_to(root.resolve())
+    except (OSError, ValueError):
+        return False
+
+
 def list_snapshots(dest_root: Path) -> List[Path]:
     """Returns snapshot folders sorted oldest->newest (lexicographic = chronological)."""
     return sorted(dest_root.glob("backup_*"))
+
+
+def read_roots_manifest(snapshot_dir: Path) -> Dict[str, str]:
+    """Return ``{namespace: source_root}`` for a multi-root snapshot.
+
+    Legacy flat snapshots have no ``roots.json`` and return an empty dict.
+    """
+    path = Path(snapshot_dir) / "roots.json"
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except Exception:
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    mapping: Dict[str, str] = {}
+    for key, value in payload.items():
+        if isinstance(value, str):
+            mapping[str(key)] = value
+        elif isinstance(value, dict) and isinstance(value.get("source_root"), str):
+            mapping[str(key)] = value["source_root"]
+    return mapping
+
+
+def resolve_source_root(snapshot_dir: Path, namespace: str) -> Optional[Path]:
+    """Map a snapshot namespace back to the watched root it came from."""
+    source = read_roots_manifest(snapshot_dir).get(namespace)
+    return Path(source) if source else None
 
 
 def load_index(snapshot_dir: Path) -> Optional[Dict[str, Tuple[int, float]]]:
@@ -179,6 +259,12 @@ def find_file_in_snapshots(
     for i in range(target_idx, -1, -1):
         candidate = snapshots[i] / rel_path
         if candidate.exists():
+            # Security: the candidate must resolve strictly inside its own
+            # snapshot directory (rejects traversal/symlink escapes).
+            if not _resolve_within(candidate, snapshots[i]):
+                return None
+            if _has_symlink(candidate):
+                return None
             return candidate
     return None
 
@@ -204,14 +290,79 @@ def restore_snapshot(
     failed = 0
     total_bytes = 0
 
-    # Determine file list: from index if available, else walk snapshot dir
+    # Multi-root snapshots keep each watched root under a deterministic
+    # namespace subdirectory.  Restore each namespace separately so identical
+    # relative file names in two roots never overwrite each other, and use the
+    # roots.json mapping to label the matching source root.
+    manifest = read_roots_manifest(snapshot_dir)
+    if manifest:
+        resolved_target = Path(target_root).resolve()
+
+        def _resolved(path: Path) -> Path:
+            try:
+                return Path(path).resolve()
+            except OSError:
+                return Path(path)
+
+        # When the requested target is one of the snapshot's original roots,
+        # every namespace is restored straight back to *its own* source root.
+        # That is what "Original folder" means for a multi-root snapshot: the
+        # UI can only show one path, but each file must go back to the root it
+        # came from.  Any other target gets one labelled subfolder per root so
+        # identical relative names never overwrite each other.
+        restore_to_sources = any(
+            _resolved(source) == resolved_target
+            for source in manifest.values()
+        )
+        labels_used = set()
+        for namespace in sorted(manifest):
+            sub_snapshot = snapshot_dir / namespace
+            if not sub_snapshot.is_dir():
+                continue
+            source_root = resolve_source_root(snapshot_dir, namespace)
+            label = (source_root.name if source_root else namespace) or namespace
+            # Collision-safe per-namespace labels: identical source folder
+            # names in different roots must never overwrite each other.
+            base_label = label
+            candidate_label = label
+            suffix = 2
+            while candidate_label in labels_used:
+                candidate_label = f"{base_label}_{suffix}"
+                suffix += 1
+            labels_used.add(candidate_label)
+            if restore_to_sources and source_root is not None:
+                sub_target = source_root
+            else:
+                sub_target = target_root / candidate_label
+            sub_index = load_index(sub_snapshot)
+            r, f, b = restore_snapshot(
+                sub_snapshot, sub_target, sub_index, dry_run=dry_run,
+                all_snapshots=None, target_snapshot_name=None,
+                verify_hashes=verify_hashes,
+            )
+            restored += r
+            failed += f
+            total_bytes += b
+        return restored, failed, total_bytes
+
+    # Determine file list: from index if available, else walk snapshot dir.
+    # Canary decoys are never user data: skip them defensively even if an
+    # older snapshot (created before backup exclusion) contains one.
     if index:
-        file_list = sorted(index.keys())
+        file_list = sorted(
+            rel for rel in index.keys()
+            if not is_canary_artifact(rel)
+        )
     else:
         file_list = []
         for root, _, files in os.walk(snapshot_dir):
             for name in files:
-                if name in {"index.csv", "hashes.csv", "failed_files.txt"}:
+                if name in {
+                    "index.csv", "hashes.csv", "hashes.tmp",
+                    "failed_files.txt", "snapshot_meta.json", "roots.json",
+                }:
+                    continue
+                if is_canary_artifact(name):
                     continue
                 full = Path(root) / name
                 rel = full.relative_to(snapshot_dir)
@@ -226,16 +377,40 @@ def restore_snapshot(
             return (0, max(len(file_list), 1), 0)
 
     for rel_path in file_list:
+        # Security: only safe relative paths may be restored.
+        if not _is_safe_rel_path(rel_path):
+            print(f"  [{_console_ts()}] REJECTED unsafe path: {rel_path}")
+            failed += 1
+            continue
+
         # Find the file in the snapshot chain (for incremental backups)
-        if all_snapshots and target_snapshot_name:
-            src = find_file_in_snapshots(all_snapshots, target_snapshot_name, rel_path)
-        else:
-            src = snapshot_dir / rel_path
+        incremental = bool(all_snapshots and target_snapshot_name)
+        src = (find_file_in_snapshots(all_snapshots, target_snapshot_name, rel_path)
+               if incremental else snapshot_dir / rel_path)
+        source_root = None if incremental else snapshot_dir
 
         dst = target_root / rel_path
 
         if src is None or not src.exists():
             print(f"  [{_console_ts()}] MISSING in snapshot chain: {rel_path}")
+            failed += 1
+            continue
+
+        # Security: reject symlinked source files/ancestors.
+        if _has_symlink(src):
+            print(f"  [{_console_ts()}] REJECTED symlinked source: {rel_path} (from {src})")
+            failed += 1
+            continue
+
+        # Security: source must stay inside its snapshot (validated per
+        # candidate for incremental chains); destination strictly inside
+        # the target root.
+        if source_root is not None and not _resolve_within(src, source_root):
+            print(f"  [{_console_ts()}] REJECTED source outside snapshot: {rel_path}")
+            failed += 1
+            continue
+        if not _resolve_within(dst, target_root):
+            print(f"  [{_console_ts()}] REJECTED destination outside target root: {rel_path}")
             failed += 1
             continue
 

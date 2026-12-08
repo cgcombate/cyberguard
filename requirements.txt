@@ -1,4 +1,12 @@
+# Runtime dependencies for CyberGuard SME (Windows ransomware detection,
+# containment, and recovery). Everything else is Python standard library.
 watchdog>=4.0.0
-flask>=3.0  # only new dependency for the thin read/command API (api.py)
-pytest>=8.0  # for tests only: python -m pytest -q
-windows-toasts==1.3.1  # native Windows desktop notifications (notifier.py)
+flask>=3.0
+windows-toasts==1.3.1
+pywebview>=6.2.1,<7.0
+pystray>=0.19
+pillow>=10.0
+
+# Test-only dependencies (not required to run the system; see requirements-build.txt
+# for PyInstaller build tooling).
+pytest>=8.0

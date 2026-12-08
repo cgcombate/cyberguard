@@ -4,6 +4,18 @@ __pycache__/
 *.pyc
 .env
 
+# Local dev preview harness
+preview_webview.py
+
+# Taste skill audit artifacts / browser check profiles
+.taste-skill/
+.taste/
+taste-skill/
+
+# Build output
+build/
+dist/
+
 # Generated every run
 *.db
 *.db-shm
@@ -18,6 +30,7 @@ activity_log.csv
 backup_log.csv
 activity_ground_truth.csv
 adapters.json
+network_state.json
 test_artifacts/*
 !test_artifacts/*.py
 restored/
@@ -25,3 +38,8 @@ rename_test/
 results/manual_not_evidence/
 
 !results/monitor_logs/*.log
+
+build/
+dist/
+
+runtime.json

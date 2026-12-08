@@ -80,11 +80,12 @@ def test_new_alert_notified_once_then_not_repeated(tmp_path):
     assert len(sender.calls) == 1
     title, body, url, kind = sender.calls[0]
     assert kind == "alert"
-    assert title == "CyberGuard: possible ransomware activity"
+    assert title == "Possible ransomware activity"
     assert body == (
-        r"12 file changes in C:\watched. Open the dashboard to respond."
+        r"12 file changes in C:\watched. Click Open Dashboard to focus "
+        "CyberGuard SME."
     )
-    assert url.endswith("/#alerts")
+    assert url == notifier.FOCUS_URI
 
     # Same alert on the next poll must not repeat.
     n.poll_once()
@@ -243,3 +244,119 @@ def test_missing_icon_file_does_not_raise(tmp_path):
     attached = notifier.attach_icon(toast, "alert", tmp_path / "assets")
     assert attached is False
     assert toast.images == []
+
+
+# ---------------------------------------------------------------------------
+# Branded toast payload (AUMID, PNG tier, attribution, focus protocol)
+# ---------------------------------------------------------------------------
+
+class BrandedFakeToast:
+    """Toast stand-in exposing the same kwargs the real constructor takes."""
+
+    def __init__(self, text_fields=None, scenario=None, duration=None,
+                 group=None, attribution_text=None, launch_action=None,
+                 actions=()):
+        self.kwargs = {
+            "text_fields": text_fields,
+            "scenario": scenario,
+            "duration": duration,
+            "group": group,
+            "attribution_text": attribution_text,
+            "launch_action": launch_action,
+            "actions": tuple(actions),
+        }
+        self.images = []
+
+    def AddImage(self, image):
+        self.images.append(image)
+
+
+class BrandedFakeToaster:
+    instances = []
+
+    def __init__(self, applicationText, notifierAUMID=None):
+        self.applicationText = applicationText
+        self.notifierAUMID = notifierAUMID
+        self.shown = []
+        BrandedFakeToaster.instances.append(self)
+
+    def show_toast(self, toast):
+        self.shown.append(toast)
+
+
+def install_branded_toast(monkeypatch):
+    BrandedFakeToaster.instances = []
+    monkeypatch.setattr(notifier, "Toast", BrandedFakeToast)
+    monkeypatch.setattr(
+        notifier, "InteractableWindowsToaster", BrandedFakeToaster
+    )
+    monkeypatch.setattr(notifier, "WindowsToaster", BrandedFakeToaster)
+    monkeypatch.setattr(
+        notifier.windows_integration,
+        "register_app_user_model_id",
+        lambda **kwargs: True,
+    )
+    return BrandedFakeToaster
+
+
+def test_critical_canary_toast_is_branded_and_focuses_window(monkeypatch):
+    toaster_cls = install_branded_toast(monkeypatch)
+    sender = notifier.build_windows_toast_sender()
+    sender(
+        notifier.CANARY_ALERT_TITLE,
+        "CRITICAL: canary decoy modified.",
+        notifier.FOCUS_URI,
+        "alert_canary",
+    )
+
+    toaster = toaster_cls.instances[0]
+    assert toaster.applicationText == "CyberGuard SME"
+    assert toaster.notifierAUMID == "CyberGuard.SME.Desktop"
+
+    toast = toaster.shown[0]
+    assert toast.kwargs["attribution_text"] == "Canary Tripwire"
+    assert toast.kwargs["scenario"] == notifier.ToastScenario.Important
+    assert toast.kwargs["duration"] == notifier.ToastDuration.Long
+    assert toast.kwargs["launch_action"] == "cyberguardsme://open?tab=alerts"
+    assert "http://127.0.0.1" not in toast.kwargs["launch_action"]
+
+    open_button, dismiss_button = toast.kwargs["actions"]
+    assert open_button.content == "Open Dashboard"
+    assert open_button.launch == "cyberguardsme://open?tab=alerts"
+    assert dismiss_button.content == "Dismiss"
+    assert dismiss_button.action == notifier.ToastSystemButtonAction.Dismiss
+
+    image = toast.images[0]
+    assert image.image.path.endswith("cyberguard_toast_danger.png")
+    assert image.position == notifier.ToastImagePosition.AppLogo
+
+
+def test_behavioral_toast_uses_warning_tier(monkeypatch):
+    toaster_cls = install_branded_toast(monkeypatch)
+    sender = notifier.build_windows_toast_sender()
+    sender("CyberGuard: possible ransomware activity", "body",
+           notifier.FOCUS_URI, "alert")
+
+    toast = toaster_cls.instances[0].shown[0]
+    assert toast.kwargs["attribution_text"] == "Behavioral Monitor"
+    assert toast.kwargs["scenario"] == notifier.ToastScenario.Reminder
+    assert toast.kwargs["duration"] == notifier.ToastDuration.Long
+    assert toast.kwargs["launch_action"] == "cyberguardsme://open?tab=alerts"
+    assert toast.images[0].image.path.endswith(
+        "cyberguard_toast_warning.png"
+    )
+
+
+def test_status_and_test_toasts_use_safe_brand_tiers(monkeypatch):
+    toaster_cls = install_branded_toast(monkeypatch)
+    sender = notifier.build_windows_toast_sender()
+    sender("off", "body", notifier.FOCUS_URI, "protection_off")
+    sender("on", "body", notifier.FOCUS_URI, "protection_on")
+    sender("test", "body", notifier.FOCUS_URI, "test")
+
+    shown = toaster_cls.instances[0].shown
+    assert shown[0].images[0].image.path.endswith(
+        "cyberguard_toast_warning.png"
+    )
+    assert shown[1].images[0].image.path.endswith("cyberguard_toast_safe.png")
+    assert shown[2].images[0].image.path.endswith("cyberguard_toast.png")

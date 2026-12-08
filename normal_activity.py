@@ -43,7 +43,22 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from app_paths import (  # noqa: E402
+    existing_watched_folders,
+    get_data_dir,
+    get_watched_folder,
+    get_watched_folders,
+)
 from config import BASE_DIR, WATCHED_FOLDER  # noqa: E402
+
+WATCHED_FOLDER = get_watched_folder()
+BASE_DIR = get_data_dir()
+
+try:
+    from canary import is_canary_artifact
+except ImportError:  # keep the simulator runnable standalone without canaries
+    def is_canary_artifact(path):
+        return False
 
 PROJECT_ROOT = BASE_DIR.resolve()
 
@@ -55,8 +70,18 @@ LOG_HEADER = ["timestamp", "action", "file", "details"]
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _safe_folder(folder: str) -> Path:
+def _safe_folder(folder: str, allow_external: bool = False) -> Path:
+    """Resolve a configured watched folder.
+
+    Explicitly configured watched folders may live anywhere on disk (for
+    example ``D:\\My Business (2026)\\Docs``), so they are trusted when
+    ``allow_external`` is set.  Path strings are never shell-quoted or split;
+    argparse receives them as single ``--watched`` arguments and Path keeps
+    spaces/parentheses intact.
+    """
     p = Path(folder).resolve()
+    if allow_external:
+        return p
     try:
         p.relative_to(PROJECT_ROOT)
     except ValueError:
@@ -91,7 +116,7 @@ def action_append_sale(rng: random.Random, folder: Path, log_path: Path):
     sales_dir = folder / "sales"
     if not sales_dir.exists():
         return
-    csvs = list(sales_dir.glob("*.csv"))
+    csvs = [p for p in sales_dir.glob("*.csv") if not is_canary_artifact(p)]
     if not csvs:
         return
     target = rng.choice(csvs)
@@ -113,7 +138,7 @@ def action_update_inventory(rng: random.Random, folder: Path, log_path: Path):
     inv_dir = folder / "inventory"
     if not inv_dir.exists():
         return
-    csvs = list(inv_dir.glob("*.csv"))
+    csvs = [p for p in inv_dir.glob("*.csv") if not is_canary_artifact(p)]
     if not csvs:
         return
     target = rng.choice(csvs)
@@ -154,7 +179,12 @@ def action_add_daily_report(rng: random.Random, folder: Path, log_path: Path):
 def action_delete_temp(rng: random.Random, folder: Path, log_path: Path):
     """Delete an old temp file if one exists."""
     # Look for .tmp or temp files
-    temps = [p for p in folder.rglob("*.tmp")] + [p for p in folder.rglob("*temp*") if p.is_file()]
+    temps = [
+        p for p in folder.rglob("*.tmp") if not is_canary_artifact(p)
+    ] + [
+        p for p in folder.rglob("*temp*")
+        if p.is_file() and not is_canary_artifact(p)
+    ]
     if not temps:
         return
     target = rng.choice(temps)
@@ -168,7 +198,11 @@ def action_delete_temp(rng: random.Random, folder: Path, log_path: Path):
 
 def action_bulk_copy(rng: random.Random, folder: Path, log_path: Path):
     """Copy 30+ small files into a new subfolder - legitimate bulk operation."""
-    src_files = [p for p in folder.rglob("*") if p.is_file() and p.suffix in (".csv", ".txt", ".json")]
+    src_files = [
+        p for p in folder.rglob("*")
+        if p.is_file() and p.suffix in (".csv", ".txt", ".json")
+        and not is_canary_artifact(p)
+    ]
     if len(src_files) < 10:
         log_action(log_path, "BULK_COPY_SKIPPED", folder, "not enough source files")
         return
@@ -190,7 +224,7 @@ def action_zip_folder(rng: random.Random, folder: Path, log_path: Path):
     zip_path = folder / f"archive_{target.name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in target.rglob("*"):
-            if f.is_file():
+            if f.is_file() and not is_canary_artifact(f):
                 zf.write(f, f.relative_to(folder))
     log_action(log_path, "ZIP_FOLDER", zip_path, f"zipped {target.name}")
 
@@ -200,7 +234,7 @@ def action_bulk_rename(rng: random.Random, folder: Path, log_path: Path):
     reports_dir = folder / "reports"
     if not reports_dir.exists():
         return
-    txts = list(reports_dir.glob("*.txt"))
+    txts = [p for p in reports_dir.glob("*.txt") if not is_canary_artifact(p)]
     if len(txts) < 5:
         return
     chosen = rng.sample(txts, min(5, len(txts)))
@@ -216,14 +250,19 @@ BENIGN_ACTIONS = [action_bulk_copy, action_zip_folder, action_bulk_rename]
 # Main
 # ---------------------------------------------------------------------------
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Simulate ordinary store work in the watched demo folder."
     )
     parser.add_argument("--seed", type=int, default=7,
                         help="Random seed for reproducibility (default: 7)")
-    parser.add_argument("--folder", default=str(WATCHED_FOLDER),
-                        help=f"Folder to operate in (default: {WATCHED_FOLDER})")
+    parser.add_argument("--folder", default=None,
+                        help=f"Folder to operate in (default: configured "
+                             f"watched folders, currently {WATCHED_FOLDER})")
+    parser.add_argument("--watched", action="append", default=None,
+                        metavar="FOLDER",
+                        help="Folder to operate in. Repeat to simulate activity "
+                             "across multiple watched folders.")
     parser.add_argument("--duration", type=float, default=0,
                         help="Stop automatically after N seconds (0 = run forever)")
     parser.add_argument("--min-delay", type=float, default=3.0,
@@ -232,16 +271,26 @@ def main():
                         help="Maximum seconds between seconds between actions (default: 12)")
     parser.add_argument("--benign-heavy", action="store_true", default=False,
                         help="Include legitimate bursts (bulk copy, zip, rename) for false-positive testing")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     rng = random.Random(args.seed)
-    folder = _safe_folder(args.folder)
-    folder.mkdir(parents=True, exist_ok=True)
+    if args.watched:
+        raw_folders = list(args.watched)
+    elif args.folder:
+        raw_folders = [args.folder]
+    else:
+        raw_folders = [str(p) for p in get_watched_folders()]
+    folders = existing_watched_folders(
+        _safe_folder(raw, allow_external=True) for raw in raw_folders)
+    if not folders:
+        print("WARNING: no configured watched folder exists; nothing to simulate.")
+        return
+    folder = folders[0]
 
     log_path = folder / "activity_ground_truth.csv"
 
     print(f"Normal activity simulator starting")
-    print(f"  Folder: {folder}")
+    print(f"  Folder(s): {', '.join(str(p) for p in folders)}")
     print(f"  Seed: {args.seed}")
     print(f"  Duration: {args.duration}s (0=forever)")
     print(f"  Delay: {args.min_delay}-{args.max_delay}s")
@@ -262,7 +311,8 @@ def main():
                 break
 
             action = rng.choice(actions)
-            action(rng, folder, log_path)
+            target_folder = folder if len(folders) == 1 else rng.choice(folders)
+            action(rng, target_folder, log_path)
             count += 1
 
             delay = rng.uniform(args.min_delay, args.max_delay)

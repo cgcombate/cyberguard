@@ -35,10 +35,11 @@ def test_snapshot_collision_fix():
             source, dest, prev_index, logger, 1
         )
 
-        # Run cycle 2 IMMEDIATELY (no sleep) - should complete within same second
+        # Run cycle 2 IMMEDIATELY (no sleep).  force=True bypasses the
+        # skip-if-unchanged guard so this still exercises name collision.
         print("Running cycle 2 (no delay)...")
         prev_index, copied2, bytes2, dur2 = run_backup_cycle(
-            source, dest, prev_index, logger, 2
+            source, dest, prev_index, logger, 2, force=True
         )
 
         logger.close()

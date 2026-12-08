@@ -34,9 +34,16 @@ DATABASE_PATH = BASE_DIR / "cyberguard_demo.db"
 # Backup-agent --interval (minutes between backup runs).
 BACKUP_INTERVAL_MINUTES = 5
 
-# Restore root: command_worker.py --restore-root. Must cover both the
-# backup destination and any restore target.
+# Restore root: command_worker.py --restore-root. Must cover any restore
+# target. The backup destination is a user-chosen vault and is independent of
+# this root.
 RESTORE_ROOT = BASE_DIR
+
+# Failsafe auto-reconnect: seconds after a successful real disconnect before
+# the command worker automatically re-enables the interface. 0 disables it.
+# Override per run with the CYBERGUARD_FAILSAFE_SECONDS env var or
+# command_worker.py --failsafe-seconds.
+CONTAINMENT_FAILSAFE_SECONDS = 0
 
 # ----------------------------------------------------------------------
 # Derived / computed constants

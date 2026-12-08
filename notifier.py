@@ -30,41 +30,66 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import config
+
+from app_paths import get_data_dir, get_database_path  # noqa: E402
+
+BASE_DIR = get_data_dir()
+DATABASE_PATH = get_database_path()
+MONITOR_STALE_SECONDS = config.MONITOR_STALE_SECONDS
 import state_store
+import windows_integration
 
 try:
     from windows_toasts import (
+        InteractableWindowsToaster,
         Toast,
+        ToastButton,
         ToastDisplayImage,
         ToastDuration,
         ToastImagePosition,
         ToastScenario,
+        ToastSystemButton,
+        ToastSystemButtonAction,
         WindowsToaster,
     )
 
     _TOAST_IMPORT_ERROR = None
 except Exception as exc:  # pragma: no cover - depends on the host OS
+    InteractableWindowsToaster = None
     Toast = None
+    ToastButton = None
     ToastDisplayImage = None
     ToastDuration = None
     ToastImagePosition = None
     ToastScenario = None
+    ToastSystemButton = None
+    ToastSystemButtonAction = None
     WindowsToaster = None
     _TOAST_IMPORT_ERROR = exc
 
-APP_NAME = "CyberGuard SME"
-ALERT_TITLE = "CyberGuard: possible ransomware activity"
+APP_NAME = windows_integration.APP_NAME
+AUMID = windows_integration.AUMID
+FOCUS_URI = windows_integration.PROTOCOL_URI
+ALERTS_FOCUS_URI = f"{FOCUS_URI}?tab=alerts"
+NETWORK_FOCUS_URI = f"{FOCUS_URI}?tab=network"
+DEFAULT_FOCUS_URI = FOCUS_URI
+DEFAULT_FOCUS_TAB = "alerts"
+ALERT_TITLE = "Possible ransomware activity"
+CANARY_ALERT_TITLE = "Canary decoy tripped (CRITICAL)"
 PROTECTION_OFF_TITLE = "CyberGuard: protection is off"
 PROTECTION_ON_TITLE = "CyberGuard: protection restored"
 
 ASSETS_DIR = (Path(__file__).resolve().parent / "assets").resolve()
 STARTUP_GRACE_SECONDS = 20.0
 
+# Tier-appropriate PNGs: Windows renders PNG reliably for appLogoOverride,
+# whereas .ico often falls back to a blank/default image.
 TOAST_ICON_FILES = {
-    "alert": "icon_alert.png",
-    "protection_off": "icon_warn.png",
-    "protection_on": "icon_ok.png",
-    "test": "icon_ok.png",
+    "alert_canary": "cyberguard_toast_danger.png",
+    "alert": "cyberguard_toast_warning.png",
+    "protection_off": "cyberguard_toast_warning.png",
+    "protection_on": "cyberguard_toast_safe.png",
+    "test": "cyberguard_toast.png",
 }
 
 logger = logging.getLogger("cyberguard.notifier")
@@ -78,19 +103,32 @@ def configure_logging(log_path=None) -> logging.Logger:
         return logger
 
     logger.setLevel(logging.INFO)
+    # Never let a notifier record propagate into a root handler (which would
+    # write the startup banner to notifier.log a second time).
     logger.propagate = False
+
+    # A module reload can reset the module-level flag while the logger object
+    # (and its handlers) survives.  Detect our already-attached handlers and
+    # treat the logger as configured rather than stacking duplicates.
+    if any(getattr(h, "_cyberguard_notifier", False)
+           for h in logger.handlers):
+        _logging_configured = True
+        return logger
+
     formatter = logging.Formatter(
         "%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"
     )
 
     console = logging.StreamHandler()
     console.setFormatter(formatter)
+    console._cyberguard_notifier = True
     logger.addHandler(console)
 
-    path = Path(log_path) if log_path else (config.BASE_DIR / "notifier.log")
+    path = Path(log_path) if log_path else (BASE_DIR / "notifier.log")
     try:
         file_handler = logging.FileHandler(path, encoding="utf-8")
         file_handler.setFormatter(formatter)
+        file_handler._cyberguard_notifier = True
         logger.addHandler(file_handler)
     except OSError as exc:
         logger.warning("Could not open notifier log %s: %s", path, exc)
@@ -135,56 +173,112 @@ def attach_icon(toast, kind, assets_dir=None) -> bool:
         return False
 
 
-def build_windows_toast_sender(assets_dir=None):
-    """Return a sender(title, body, url, kind) for styled native Windows toasts.
+def focus_uri_for_kind(kind) -> str:
+    """Return the deep-link launch URI matching a toast kind."""
+    if kind in ("alert", "alert_canary"):
+        # Canary / behavioral threat toasts deep-link to the Alerts tab.
+        return ALERTS_FOCUS_URI
+    if kind in ("network", "network_isolated", "network_reconnected"):
+        # Network isolation toasts deep-link to the Network tab.
+        return NETWORK_FOCUS_URI
+    return DEFAULT_FOCUS_URI
 
-    Click activation is wired through the Toast ``launch_action`` protocol
-    only when the installed library exposes it; otherwise the click action
-    is skipped. Missing icons are logged and the toast is sent without one.
+
+def _toast_actions(launch_uri=FOCUS_URI):
+    """Return the branded action row, or an empty tuple when unsupported."""
+    if ToastButton is None or ToastSystemButton is None:
+        return ()
+    if ToastSystemButtonAction is None:
+        return ()
+    return (
+        ToastButton("Open Dashboard", launch=launch_uri),
+        ToastSystemButton(
+            ToastSystemButtonAction.Dismiss, content="Dismiss"
+        ),
+    )
+
+
+def build_windows_toast_sender(assets_dir=None):
+    """Return a sender(title, body, url, kind) for branded Windows toasts.
+
+    Every toast is sent under the per-user ``CyberGuard.SME.Desktop`` AUMID
+    so the header shows the CyberGuard name and shield.  Severity selects the
+    PNG logo, attribution text, and scenario/duration.  Threat alerts deep-link
+    to the Alerts tab via the ``cyberguardsme://open?tab=...`` protocol; network
+    isolation toasts deep-link to the Network tab.
     """
     if _TOAST_IMPORT_ERROR is not None:
         raise RuntimeError(
             f"windows-toasts is unavailable on this Python: {_TOAST_IMPORT_ERROR}"
         )
 
-    toaster = WindowsToaster(APP_NAME)
+    icon_root = Path(assets_dir).resolve() if assets_dir is not None else ASSETS_DIR
+
+    # Defensive: the launcher registers this at boot, but a standalone
+    # `python notifier.py --test-critical` must work too.
     try:
-        supports_launch_action = (
-            "launch_action" in inspect.signature(Toast.__init__).parameters
-        )
+        windows_integration.register_app_user_model_id(assets_dir=icon_root)
+    except Exception:
+        logger.warning("Could not register the CyberGuard AUMID.", exc_info=True)
+
+    toaster_cls = InteractableWindowsToaster or WindowsToaster
+    if toaster_cls is InteractableWindowsToaster:
+        # InteractableWindowsToaster is required for action buttons and
+        # binds the toast to our registered AUMID.
+        toaster = InteractableWindowsToaster(APP_NAME, notifierAUMID=AUMID)
+    else:  # pragma: no cover - only on older windows-toasts releases
+        toaster = toaster_cls(APP_NAME)
+
+    try:
+        toast_params = inspect.signature(Toast.__init__).parameters
     except (TypeError, ValueError):
-        supports_launch_action = False
+        toast_params = {}
+    supports_launch_action = "launch_action" in toast_params
+    supports_actions = "actions" in toast_params
 
     styles = {
-        "alert": {
+        "alert_canary": {
             "scenario": ToastScenario.Important,
             "duration": ToastDuration.Long,
-            "attribution_text": "Detected by CyberGuard SME",
+            "attribution_text": "Canary Tripwire",
+            "group": "cyberguard-alerts",
+        },
+        "alert": {
+            "scenario": ToastScenario.Reminder,
+            "duration": ToastDuration.Long,
+            "attribution_text": "Behavioral Monitor",
             "group": "cyberguard-alerts",
         },
         "protection_off": {
             "scenario": ToastScenario.Default,
             "duration": ToastDuration.Long,
-            "attribution_text": None,
+            "attribution_text": "Protection Status",
             "group": "cyberguard-status",
         },
         "protection_on": {
             "scenario": ToastScenario.Default,
             "duration": ToastDuration.Default,
-            "attribution_text": None,
+            "attribution_text": "Protection Status",
             "group": "cyberguard-status",
         },
         "test": {
             "scenario": ToastScenario.Default,
             "duration": ToastDuration.Default,
-            "attribution_text": None,
+            "attribution_text": "CyberGuard SME",
             "group": "cyberguard-status",
         },
     }
-    icon_root = Path(assets_dir).resolve() if assets_dir is not None else ASSETS_DIR
-
     def send(title, body, url=None, kind="test"):
         style = styles.get(kind, styles["test"])
+        if kind in ("alert", "alert_canary"):
+            # Canary / behavioral threat toasts deep-link to the Alerts tab.
+            launch_uri = ALERTS_FOCUS_URI
+        elif kind in ("network", "network_isolated", "network_reconnected"):
+            # Network isolation toasts deep-link to the Network tab.
+            launch_uri = NETWORK_FOCUS_URI
+        else:
+            launch_uri = url or DEFAULT_FOCUS_URI
+        actions = _toast_actions(launch_uri=launch_uri)
         kwargs = {
             "text_fields": [title, body],
             "scenario": style["scenario"],
@@ -193,8 +287,10 @@ def build_windows_toast_sender(assets_dir=None):
         }
         if style["attribution_text"] is not None:
             kwargs["attribution_text"] = style["attribution_text"]
-        if url and supports_launch_action:
-            kwargs["launch_action"] = url
+        if supports_launch_action:
+            kwargs["launch_action"] = launch_uri
+        if supports_actions and actions:
+            kwargs["actions"] = actions
 
         toast = Toast(**kwargs)
         attach_icon(toast, kind, icon_root)
@@ -218,16 +314,14 @@ class Notifier:
         log_path=None,
     ):
         configure_logging(log_path)
-        self.db_path = str(db_path if db_path is not None else config.DATABASE_PATH)
+        self.db_path = str(db_path if db_path is not None else DATABASE_PATH)
         self.poll_interval = float(poll_interval)
         self.toast_sender = toast_sender or build_windows_toast_sender()
         self.now_fn = now_fn or (lambda: datetime.now(timezone.utc))
         self._monotonic = monotonic_fn or time.monotonic
         self.startup_grace_seconds = float(startup_grace_seconds)
         self._started_monotonic = self._monotonic()
-        self.dashboard_url = dashboard_url or (
-            f"http://127.0.0.1:{config.API_PORT}/#alerts"
-        )
+        self.dashboard_url = dashboard_url or FOCUS_URI
 
         # Alert IDs already handled (notified or deliberately ignored).
         self.seen_alert_ids = set()
@@ -244,12 +338,24 @@ class Notifier:
             logger.exception("Toast failed (title=%r); continuing to poll.", title)
 
     def _notify_alert(self, alert):
-        title = ALERT_TITLE
-        body = (
-            f"{alert.get('event_count')} file changes in {alert.get('folder')}. "
-            "Open the dashboard to respond."
-        )
-        self._send_toast(title, body, "alert")
+        if str(alert.get("source", "")).lower() == "canary":
+            event_type = alert.get("event_type") or "tampered"
+            file_path = alert.get("file_path") or alert.get("folder")
+            title = CANARY_ALERT_TITLE
+            body = (
+                f"CRITICAL: canary decoy {event_type} at {file_path}. "
+                "Click Open Dashboard to focus CyberGuard SME."
+            )
+            kind = "alert_canary"
+        else:
+            title = ALERT_TITLE
+            body = (
+                f"{alert.get('event_count')} file changes in "
+                f"{alert.get('folder')}. Click Open Dashboard to focus "
+                "CyberGuard SME."
+            )
+            kind = "alert"
+        self._send_toast(title, body, kind)
 
     # -- polling ---------------------------------------------------------
 
@@ -303,7 +409,7 @@ class Notifier:
                            raw_last_seen)
             return
 
-        stale = age > config.MONITOR_STALE_SECONDS
+        stale = age > MONITOR_STALE_SECONDS
         if self.monitor_stale is None:
             self.monitor_stale = stale
             if stale:
@@ -390,7 +496,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--db",
-        default=str(config.DATABASE_PATH),
+        default=str(DATABASE_PATH),
         help="SQLite state store path (default: config.DATABASE_PATH)",
     )
     parser.add_argument(
@@ -404,6 +510,11 @@ def main(argv=None):
         action="store_true",
         help="Send one test toast and exit",
     )
+    parser.add_argument(
+        "--test-critical",
+        action="store_true",
+        help="Send one CRITICAL canary-style toast and exit",
+    )
     args = parser.parse_args(argv)
 
     configure_logging()
@@ -414,20 +525,33 @@ def main(argv=None):
         logger.exception("Native Windows notifications are not available.")
         return 1
 
-    dashboard_url = f"http://127.0.0.1:{config.API_PORT}/#alerts"
+    dashboard_url = FOCUS_URI
 
-    if args.test:
+    if args.test or args.test_critical:
         try:
-            sender(
-                "CyberGuard: test notification",
-                "Native desktop notifications are working.",
-                dashboard_url,
-                "test",
-            )
+            if args.test_critical:
+                sender(
+                    CANARY_ALERT_TITLE,
+                    "CRITICAL: canary decoy modified at "
+                    r"C:\\watched\\!00_cg_canary_credentials.txt. "
+                    "Click Open Dashboard to focus CyberGuard SME.",
+                    dashboard_url,
+                    "alert_canary",
+                )
+            else:
+                sender(
+                    "CyberGuard: test notification",
+                    "Native desktop notifications are working.",
+                    dashboard_url,
+                    "test",
+                )
         except Exception:
             logger.exception("Test toast failed.")
             return 1
-        logger.info("Test toast sent.")
+        logger.info(
+            "%s toast sent.",
+            "CRITICAL test" if args.test_critical else "Test",
+        )
         return 0
 
     notifier = Notifier(

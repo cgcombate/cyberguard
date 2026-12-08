@@ -29,6 +29,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import BASE_DIR, WATCHED_FOLDER  # noqa: E402
 
+try:
+    from canary import is_canary_artifact
+except ImportError:  # keep seeding runnable standalone without canaries
+    def is_canary_artifact(path):
+        return False
+
 PROJECT_ROOT = BASE_DIR.resolve()
 
 # ---------------------------------------------------------------------------
@@ -152,10 +158,16 @@ def _clean_folder(folder: Path) -> int:
     if not folder.exists():
         return 0
     removed = 0
+    skipped = 0
     for item in folder.rglob("*"):
         if item.is_file():
+            if is_canary_artifact(item):
+                skipped += 1
+                continue
             item.unlink()
             removed += 1
+    if skipped:
+        print(f"Kept {skipped} canary decoy file(s).")
     # Remove empty subdirectories (bottom-up)
     for item in sorted(folder.rglob("*"), reverse=True):
         if item.is_dir() and not any(item.iterdir()):

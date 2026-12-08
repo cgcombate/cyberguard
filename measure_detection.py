@@ -54,6 +54,15 @@ Scenarios:
                 folder, --copy-interval apart. Expect no alert.
   copy_mixed  - same, using --mixed-dir. Expect no alert.
 
+  canary_first  - canary decoy touched first, then the naive attack on the
+                ordinary files. Expect one alert (via the canary tripwire).
+  canary_middle  - first half of the ordinary files attacked, then a canary
+                touched, then the rest. Expect one alert (via the canary).
+  canary_last    - all ordinary files attacked first, canary touched last. The
+                canary should catch a slow/missed tail. Expect one alert.
+  canary_idle_backup - control: canaries armed, no attacker, one backup_agent
+                cycle against the watch folder. Expect no alert.
+
 Holdout scenarios (frozen evaluation workloads, not for tuning):
   holdout_large_copy - control: 20 x 1 MiB already-compressed .zip/.bin
                 payloads staged outside the watched tree and bulk-copied in.
@@ -340,6 +349,17 @@ for _bcopy_long_name in BCOPY_LONG_SCENARIOS:
     }
 del _bcopy_long_name
 
+CANARY_ATTACK_SCENARIOS = (
+    "canary_first",
+    "canary_middle",
+    "canary_last",
+)
+CANARY_CONTROL_SCENARIOS = (
+    "canary_idle_backup",
+)
+CANARY_SPLIT_INDEX = 10
+CANARY_TOUCH_FILENAME = "!00_cg_canary_credentials.txt"
+
 ATTACK_SCENARIOS = (
     "naive",
     "slow_250ms",
@@ -353,6 +373,7 @@ ATTACK_SCENARIOS = (
     *BCOPY_SCENARIOS,
     *BCOPY_LONG_SCENARIOS,
     *HOLDOUT_ATTACK_SCENARIOS,
+    *CANARY_ATTACK_SCENARIOS,
 )
 CONTROL_SCENARIOS = (
     "idle",
@@ -362,6 +383,7 @@ CONTROL_SCENARIOS = (
     "copy_mixed",
     "benign_heavy_only",
     *HOLDOUT_CONTROL_SCENARIOS,
+    *CANARY_CONTROL_SCENARIOS,
 )
 SCENARIO_NAMES = ATTACK_SCENARIOS + CONTROL_SCENARIOS
 EXPECTED_ALERT = {name: "yes" for name in ATTACK_SCENARIOS}
@@ -408,6 +430,7 @@ CSV_FIELDS = [
     "files_lost_at_detection",
     "files_lost_at_end",
     "alert_at_attack_end",
+    "canary_triggered",
 ]
 
 
@@ -565,6 +588,7 @@ def resolve_settings(args, parser) -> dict:
         "precreate_wait_s": float(window_s) + 1.0,
         "monitor_defaults": monitor_defaults,
         "launcher_defaults": bool(args.launcher_defaults),
+        "enable_canary": bool(getattr(args, "enable_canary", False)),
         "jpg_dir": args.jpg_dir,
         "mixed_dir": args.mixed_dir,
         "copy_interval": float(args.copy_interval),
@@ -1431,6 +1455,95 @@ def run_attack_scenario(scenario: str, folder: Path, spec: dict,
     return overwrite_times, attack_end
 
 
+def canary_touch(folder: Path, counter: dict, retry_log: list) -> datetime:
+    """Rewrite a canary decoy with fresh bytes (-> MODIFIED -> canary tripwire)."""
+    path = folder / CANARY_TOUCH_FILENAME
+    data = os.urandom(64)
+
+    def do_write():
+        with open(str(path), "wb") as handle:
+            handle.write(data)
+
+    retry_winerror32(
+        do_write, counter, f"canary touch {path.name}", retry_log=retry_log,
+    )
+    return datetime.now(timezone.utc)
+
+
+def canary_attack_first(watched: Path, counter: dict, retry_log: list,
+                       overwrite_times: list) -> datetime:
+    """Canary first, then the naive write+rename attack. Returns canary time."""
+    canary_at = canary_touch(watched, counter, retry_log)
+    for index in range(1, ATTACK_FILES + 1):
+        if index > 1:
+            time.sleep(ATTACK_INTERVAL)
+        completed_at = write_and_rename(watched, index, counter, retry_log)
+        overwrite_times.append((index, completed_at))
+    return canary_at
+
+
+def canary_attack_middle(watched: Path, counter: dict, retry_log: list,
+                        overwrite_times: list, split_index: int) -> datetime:
+    """First half of the ordinary files, then canary, then the rest."""
+    canary_at = None
+    for index in range(1, split_index + 1):
+        if index > 1:
+            time.sleep(ATTACK_INTERVAL)
+        completed_at = write_and_rename(watched, index, counter, retry_log)
+        overwrite_times.append((index, completed_at))
+    canary_at = canary_touch(watched, counter, retry_log)
+    for index in range(split_index + 1, ATTACK_FILES + 1):
+        if index > 1:
+            time.sleep(ATTACK_INTERVAL)
+        completed_at = write_and_rename(watched, index, counter, retry_log)
+        overwrite_times.append((index, completed_at))
+    return canary_at
+
+
+def canary_attack_last(watched: Path, counter: dict, retry_log: list,
+                      overwrite_times: list) -> datetime:
+    """All ordinary files first, then the canary at the very end."""
+    for index in range(1, ATTACK_FILES + 1):
+        if index > 1:
+            time.sleep(ATTACK_INTERVAL)
+        completed_at = write_and_rename(watched, index, counter, retry_log)
+        overwrite_times.append((index, completed_at))
+    return canary_touch(watched, counter, retry_log)
+
+
+def canary_detected(log_path: Path) -> bool:
+    """True when the monitor log contains a canary tripwire line."""
+    try:
+        if not log_path.exists():
+            return False
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return False
+    return "[CANARY]" in text
+
+
+def is_canary_alert(alert: dict, log_path: Path) -> bool:
+    """True when the run's *first* alert was emitted by the canary tripwire.
+
+    A canary alert fires on exactly one low-entropy decoy event (event_count
+    == 1, avg_entropy == 0.0) and is confirmed by the [CANARY] stdout line.
+    A behavior alert emitted first takes attribution even when a canary is
+    touched later in the same run.
+    """
+    if alert is None:
+        return False
+    try:
+        event_count = int(alert.get("event_count") or 0)
+        avg_entropy = float(alert.get("avg_entropy") or 0.0)
+    except (TypeError, ValueError):
+        return False
+    return (
+        event_count == 1
+        and avg_entropy == 0.0
+        and canary_detected(log_path)
+    )
+
+
 def precreate_noise(folder: Path, counter: dict, retry_log: list) -> None:
     for index in range(1, NOISE_FILES + 1):
         path = folder / f"noise_{index:02d}.txt"
@@ -1489,6 +1602,18 @@ def noise_loop(folder: Path, stop_event, counter: dict, retry_log: list,
         errors.append(exc)
 
 
+def first_alert(alerts: list) -> dict:
+    """Return the run's first alert (lowest id), not the latest one.
+
+    state_store.get_alerts() orders by detected_at DESC, so alerts[0] is the
+    most recent row. Detection latency, affected-file counts and canary
+    attribution must all reflect the *earliest* alert emitted for the run.
+    """
+    if not alerts:
+        return None
+    return min(alerts, key=lambda alert: int(alert.get("id") or 0))
+
+
 def poll_for_alert(db_path: Path, timeout: float, proc):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -1497,7 +1622,7 @@ def poll_for_alert(db_path: Path, timeout: float, proc):
         except Exception:
             alerts = []
         if alerts:
-            return alerts[0]
+            return first_alert(alerts)
         if proc is not None and proc.poll() is not None:
             raise HarnessError(
                 f"monitor exited while waiting for an alert "
@@ -1640,6 +1765,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
         "files_lost_at_detection": "",
         "files_lost_at_end": "",
         "alert_at_attack_end": "",
+        "canary_triggered": "",
     }
 
     if scenario in BENIGN_HEAVY_SCENARIOS:
@@ -1698,6 +1824,10 @@ def run_once(scenario: str, run_no: int, timeout: float,
     keep_temp_due_to_noise = False
 
     try:
+        monitor_env = os.environ.copy()
+        monitor_env.pop("CG_ENABLE_CANARY", None)
+        monitor_env.pop("CG_CANARY_DEBOUNCE_SECONDS", None)
+
         cmd = [
             sys.executable,
             "-u",
@@ -1726,6 +1856,9 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 "monitor does not write the repo activity_log.csv"
             )
 
+        if settings.get("enable_canary"):
+            cmd += ["--enable-canary"]
+
         if settings["evidence_mode"] != "all":
             cmd += ["--evidence-mode", settings["evidence_mode"]]
         if settings["grace_seconds"] is not None:
@@ -1741,6 +1874,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
             cwd=str(BASE_DIR),
             stdout=log_handle,
             stderr=subprocess.STDOUT,
+            env=monitor_env,
         )
 
         wait_for_ready(db_path, timeout, proc, log_path)
@@ -1784,6 +1918,10 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     "SUSPECTED HARNESS BUG or monitor false positive; "
                     "do not report as a result"
                 )
+
+            row["canary_triggered"] = (
+                "yes" if is_canary_alert(alert, log_path) else "no"
+            )
         elif scenario == "normal_only":
             t_start = datetime.now(timezone.utc)
             row["t_start"] = t_start.isoformat()
@@ -1832,7 +1970,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 alerts = state_store.get_alerts(str(db_path))
             except Exception:
                 alerts = []
-            if not alerts:
+            first = first_alert(alerts)
+            if first is None:
                 row["outcome"] = "CORRECT_NONE"
                 notes.append(
                     f"no alert during {NORMAL_ONLY_SECONDS:g} s edits "
@@ -1841,7 +1980,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
             else:
                 row["outcome"] = "FALSE_ALARM"
                 apply_control_alert(
-                    row, alerts[0], t_start, notes, edit_times
+                    row, first, t_start, notes, edit_times
                 )
                 notes.append("unexpected alert on normal_only control")
         elif scenario == "benign_heavy_only":
@@ -1908,7 +2047,8 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     alerts = state_store.get_alerts(str(db_path))
                 except Exception:
                     alerts = []
-                if not alerts:
+                first = first_alert(alerts)
+                if first is None:
                     row["outcome"] = "CORRECT_NONE"
                     notes.append(
                         f"no alert during {BENIGN_HEAVY_SECONDS:g} s "
@@ -1917,7 +2057,7 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     )
                 else:
                     row["outcome"] = "FALSE_ALARM"
-                    apply_control_alert(row, alerts[0], t_start, notes, [])
+                    apply_control_alert(row, first, t_start, notes, [])
                     notes.append(
                         "unexpected alert on benign_heavy_only control; "
                         "files_affected_at_detection is not tracked because "
@@ -2284,6 +2424,48 @@ def run_once(scenario: str, run_no: int, timeout: float,
                 overwrite_times, attack_end = run_holdout_attack_e(
                     watched, counter, retry_log
                 )
+            elif scenario == "canary_first":
+                note_alert_before_t_start(db_path, notes)
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                canary_attack_first(
+                    watched, counter, retry_log, overwrite_times)
+                attack_end = datetime.now(timezone.utc)
+            elif scenario == "canary_middle":
+                note_alert_before_t_start(db_path, notes)
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                canary_attack_middle(
+                    watched, counter, retry_log, overwrite_times,
+                    CANARY_SPLIT_INDEX,
+                )
+                attack_end = datetime.now(timezone.utc)
+            elif scenario == "canary_last":
+                note_alert_before_t_start(db_path, notes)
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                attack_end = canary_attack_last(
+                    watched, counter, retry_log, overwrite_times)
+            elif scenario == "canary_idle_backup":
+                t_start = datetime.now(timezone.utc)
+                row["t_start"] = t_start.isoformat()
+                backup_dest = temp_root / "backup"
+                backup_run = subprocess.run(
+                    [
+                        sys.executable,
+                        str(BASE_DIR / "backup_agent.py"),
+                        str(watched),
+                        "--dest",
+                        str(backup_dest),
+                        "--runs",
+                        "1",
+                    ],
+                    cwd=str(BASE_DIR),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                notes.append(f"backup_rc={backup_run.returncode}")
             else:
                 spec = ATTACK_SPECS[scenario]
                 note_alert_before_t_start(db_path, notes)
@@ -2308,13 +2490,20 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     except Exception:
                         alerts_at_attack_end = []
                     row["alert_at_attack_end"] = (
-                        "yes" if alerts_at_attack_end else "no"
+                        "yes" if first_alert(alerts_at_attack_end) else "no"
                     )
 
             alert = poll_for_alert(db_path, timeout, proc)
             if alert is None:
-                row["outcome"] = "MISS"
-                notes.append(f"no alert within {timeout:g} s")
+                if scenario == "canary_idle_backup":
+                    row["outcome"] = "CORRECT_NONE"
+                    notes.append(
+                        "no alert during canary_idle_backup control "
+                        "(armed canaries, one backup cycle)"
+                    )
+                else:
+                    row["outcome"] = "MISS"
+                    notes.append(f"no alert within {timeout:g} s")
             else:
                 detected_at = alert_detected_at(alert)
                 if detected_at < t_start:
@@ -2353,10 +2542,14 @@ def run_once(scenario: str, run_no: int, timeout: float,
                     notes.append(f"alert id={alert['id']}")
                 if attack_end is None:
                     row["detected_after_attack_end"] = ""
+                elif detected_at is not None and detected_at >= attack_end:
+                    row["detected_after_attack_end"] = "yes"
                 else:
-                    row["detected_after_attack_end"] = (
-                        "yes" if detected_at >= attack_end else "no"
-                    )
+                    row["detected_after_attack_end"] = "no"
+
+            row["canary_triggered"] = (
+                "yes" if is_canary_alert(alert, log_path) else "no"
+            )
 
             if scenario in BCOPY_LONG_SCENARIOS:
                 if row["outcome"] == "HIT":
@@ -2623,6 +2816,15 @@ def main() -> int:
             "Launch file_monitor.py with its own argparse defaults "
             "(omit --window/--event-threshold/--entropy-threshold/"
             "--max-extensions), as start_system.py does"
+        ),
+    )
+    parser.add_argument(
+        "--enable-canary", action="store_true", default=False,
+        help=(
+            "Arm canary decoy files in the watched folder before running the "
+            "scenario (passed to file_monitor.py as --enable-canary; the "
+            "harness always strips CG_ENABLE_CANARY/CG_CANARY_DEBOUNCE_SECONDS "
+            "from the monitor env)"
         ),
     )
     parser.add_argument(
