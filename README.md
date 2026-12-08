@@ -45,6 +45,12 @@ While projecting or screen-sharing, turn off Windows **Do Not Disturb** (Setting
 
 CyberGuard SME is a **detection, network containment, and backup recovery layer** designed to sit alongside Microsoft Defender. It detects ransomware-like behavior with canaries and change/entropy signals, can isolate the machine at the adapter level (`netsh`), and restores clean snapshots. It does not scan for or remove malware binaries, does not kill processes, and is not a replacement for Defender or an enterprise EDR. Keep Defender enabled.
 
+### Uninstall
+
+1. Open Windows **Settings > Apps > Installed apps** (or **Add or remove programs**).
+2. Find **CyberGuard SME** and choose **Uninstall**. The uninstaller requires elevation.
+3. Optional cleanup: delete `%LOCALAPPDATA%\CyberGuardSME` and `%PROGRAMDATA%\CyberGuardSME` to remove local configuration, history, logs, and the focus token. Delete your chosen backup vault folder separately if you no longer need the snapshots.
+
 ---
 
 ## Demo Attack Script & Operational Toolkit
@@ -639,3 +645,12 @@ Invoke-RestMethod http://127.0.0.1:5000/api/status
 # verify the release installer
 (Get-FileHash .\CyberGuardSME-Setup.exe -Algorithm SHA256).Hash
 ```
+
+---
+
+## License, Terms, Privacy & Security
+
+- [MIT License](./LICENSE)
+- [Terms of Use & Disclaimer](./TERMS.md)
+- [Privacy Policy](./PRIVACY.md)
+- [Security Policy & Threat Model](./SECURITY.md)
