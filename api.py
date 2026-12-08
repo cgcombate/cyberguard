@@ -27,6 +27,7 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -43,6 +44,7 @@ import snapshot_meta  # noqa: E402
 import command_worker as cw  # noqa: E402
 from app_paths import (  # noqa: E402
     FINAL_DIR,
+    clear_focus_token,
     get_backup_destination,
     get_backup_guardrails,
     get_backup_vault_dir,
@@ -50,6 +52,7 @@ from app_paths import (  # noqa: E402
     get_database_path,
     get_default_restore_target,
     get_network_config,
+    get_program_data_dir,
     get_resource_path,
     get_restore_root,
     get_runtime_path,
@@ -57,12 +60,14 @@ from app_paths import (  # noqa: E402
     get_watched_folder,
     get_watched_folders,
     prepare_backup_vault_dir,
+    read_focus_token,
     set_backup_guardrails,
     set_backup_vault_dir,
     set_network_config,
     set_watched_folders,
     validate_restore_target,
     validate_watched_folder,
+    write_focus_token,
 )
 
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
@@ -140,7 +145,19 @@ TRIGGER_SOURCES = (
 
 
 def _read_runtime_token():
-    """Return the current focus token from runtime.json, or '' when absent."""
+    """Return the live per-session focus token.
+
+    The machine-shared token file is authoritative because ``CyberGuardFocus``
+    may run as a different interactive user than the elevated launcher.  The
+    per-user ``runtime.json`` remains a backwards-compatible fallback for older
+    installs that have not yet written the shared file.
+    """
+    try:
+        token = read_focus_token()
+    except Exception:
+        token = ""
+    if token:
+        return token
     try:
         with open(get_runtime_path(), "r", encoding="utf-8") as handle:
             payload = json.load(handle)
@@ -152,11 +169,55 @@ def _read_runtime_token():
     return token if isinstance(token, str) else ""
 
 
-def write_runtime_file(port: int, token: str = None) -> str:
-    """Atomically write the loopback port + focus token beside the API.
+def _harden_token_acl(path: Path) -> None:
+    """Grant interactive users read access to the shared token file.
 
-    The non-elevated protocol helper reads this file so it never has to
-    discover the port or hold a privileged process open.
+    Uses well-known SIDs rather than localized group names so the ACL is
+    correct on every Windows language.  Administrators/SYSTEM keep full
+    control; ``BUILTIN\\Users`` gets read-only.  Best effort: failure leaves
+    the file readable via inherited ProgramData ACLs.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        shared_root = get_program_data_dir().resolve()
+        target = path.resolve()
+        if shared_root not in target.parents and target != shared_root:
+            return
+    except Exception:
+        return
+    creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    for args in (
+        # Final file: strip inheritance, then explicit read/full-control SIDs.
+        [
+            "icacls", str(path), "/inheritance:r",
+            "/grant:r", "*S-1-5-32-544:(F)",
+            "*S-1-5-18:(F)",
+            "*S-1-5-32-545:(R)",
+        ],
+        # Directory: let interactive users traverse and read the token.
+        [
+            "icacls", str(path.parent), "/grant",
+            "*S-1-5-32-545:(OI)(CI)(RX)",
+        ],
+    ):
+        try:
+            subprocess.run(
+                args, check=False, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=creation,
+            )
+        except Exception:
+            pass
+
+
+def write_runtime_file(port: int, token: str = None) -> str:
+    """Persist the per-session token to runtime.json + the shared path.
+
+    The non-elevated protocol helper reads the shared file so it never has to
+    discover the port or hold a privileged process open, even when it runs as
+    a Standard User while the launcher was elevated with different admin
+    credentials.
     """
     token = token or secrets.token_urlsafe(24)
     path = get_runtime_path()
@@ -171,6 +232,12 @@ def write_runtime_file(port: int, token: str = None) -> str:
         os.replace(tmp, path)
     except OSError:
         app.logger.exception("Failed to write runtime hand-off file")
+    if getattr(sys, "frozen", False):
+        try:
+            shared = write_focus_token(token)
+            _harden_token_acl(shared)
+        except Exception:
+            app.logger.exception("Failed to write shared focus token")
     return token
 
 
@@ -1547,11 +1614,15 @@ def _heartbeat_loop(db_path: str, interval: float = 5.0):
 
 
 def _remove_runtime_file() -> None:
-    """Drop the loopback runtime hand-off file on clean API shutdown."""
+    """Drop the loopback runtime hand-off and shared token files on shutdown."""
     try:
         path = get_runtime_path()
         if path.exists():
             path.unlink()
+    except Exception:
+        pass
+    try:
+        clear_focus_token()
     except Exception:
         pass
 
@@ -1576,9 +1647,13 @@ def main(argv=None):
     state_store.init_db(DB_PATH)
     state_store.heartbeat(DB_PATH, "api", "starting")
 
-    # Per-user loopback runtime hand-off (port + focus token) for the
+    # Per-session loopback runtime hand-off (port + focus token) for the
     # non-elevated protocol helper that wakes the dashboard on toast clicks.
-    write_runtime_file(PORT)
+    # Mark the token as initialised here: regenerating it on the first request
+    # used to invalidate the token the helper had just read (HTTP 403 forever).
+    global _RUNTIME_TOKEN, _RUNTIME_INITIALIZED
+    _RUNTIME_TOKEN = write_runtime_file(PORT)
+    _RUNTIME_INITIALIZED = True
     import atexit
     atexit.register(_remove_runtime_file)
 

@@ -11,9 +11,11 @@ and the toast sidecar (``notifier.py``):
     the native pywebview window without opening a browser tab;
   * locate, restore, and foreground the running dashboard window.
 
-Everything here is HKCU-only and therefore needs no administrator rights.
-The module imports cleanly on non-Windows hosts: registry helpers accept an
-injected ``winreg`` module and simply return ``False`` when unavailable.
+Protocol handlers are registered machine-wide under ``HKLM`` when the process
+is elevated, with stale overriding ``HKCU`` keys cleaned up; otherwise they
+fall back to per-user ``HKCU``.  The module imports cleanly on non-Windows
+hosts: registry helpers accept an injected ``winreg`` module and simply return
+``False`` when unavailable.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ PROTOCOL_SCHEME = "cyberguardsme"
 # the same non-elevated helper on every launch so an upgraded install can never
 # retain a stale ``CyberGuardSME.exe --focus`` handler.
 LEGACY_PROTOCOL_SCHEME = "cyberguard"
+PROTOCOL_SCHEMES = (PROTOCOL_SCHEME, LEGACY_PROTOCOL_SCHEME)
 PROTOCOL_URI = f"{PROTOCOL_SCHEME}://open"
 WINDOW_TITLE = "CyberGuard SME"
 # Windows expects the AUMID tile background as 8-digit ARGB (no '#').
@@ -104,6 +107,112 @@ def _winreg():
     return winreg
 
 
+def install_dir() -> Path:
+    """Directory containing the real executables (never pyinstaller ``_internal``).
+
+    PyInstaller 6+ onedir builds place bundled modules under ``_internal`` while
+    ``CyberGuardSME.exe`` / ``CyberGuardFocus.exe`` sit one level up.  Anything
+    registered for the shell must point at the real, executable directory.
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def focus_helper_path(helper_executable=None, executable=None,
+                      frozen: Optional[bool] = None) -> Optional[Path]:
+    """Resolve ``CyberGuardFocus.exe``, normalizing any ``_internal`` path.
+
+    Returns ``None`` for a source checkout (which uses ``--focus`` via
+    ``pythonw.exe`` instead of a packaged helper).
+    """
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if not frozen:
+        return None
+
+    if executable is not None:
+        base = Path(executable).resolve().parent
+    else:
+        base = install_dir()
+    # If an older caller handed us ``...\\_internal\\CyberGuardFocus.exe`` move
+    # it back beside the launcher; never emit a path that cannot be executed.
+    if base.name.lower() == "_internal":
+        base = base.parent
+
+    if helper_executable is not None:
+        helper = Path(helper_executable)
+        if helper.parent.name.lower() == "_internal":
+            helper = base / helper.name
+    else:
+        helper = base / "CyberGuardFocus.exe"
+    return helper
+
+
+def is_admin() -> bool:
+    """True when the current Windows process token is elevated."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def _delete_key_tree(winreg, root, path: str) -> None:
+    """Best-effort recursive delete of one registry key (children first)."""
+    for sub in (
+        r"\shell\open\command", r"\shell\open", r"\shell", "",
+    ):
+        try:
+            winreg.DeleteKey(root, path + sub)
+        except Exception:
+            pass
+
+
+def _user_protocol_keys_to_clean(winreg) -> list[str]:
+    """HKCU scheme keys that shadow a valid machine-wide focus helper."""
+    stale = []
+    for scheme in PROTOCOL_SCHEMES:
+        try:
+            key = winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                rf"Software\Classes\{scheme}\shell\open\command",
+                0, winreg.KEY_READ,
+            )
+            try:
+                command, _kind = winreg.QueryValueEx(key, "")
+            finally:
+                winreg.CloseKey(key)
+        except Exception:
+            continue
+        command = str(command or "")
+        broken_internal = "\\_internal\\" in command.lower()
+        if "CyberGuardFocus.exe" in command and not broken_internal:
+            stale.append(rf"Software\Classes\{scheme}")
+    return stale
+
+
+def cleanup_stale_protocol_handlers(winreg_module=None) -> list[str]:
+    """Remove per-user protocol keys that override the machine-wide handler.
+
+    A Standard User's ``HKCU\\Software\\Classes\\<scheme>`` wins over ``HKLM``.
+    Installers from older builds could leave a broken ``_internal\\`` or
+    ``CyberGuardSME.exe --focus`` command there, so once HKLM holds a valid
+    focus helper we delete the user copy.  Safe on non-Windows / missing keys.
+    """
+    winreg = winreg_module if winreg_module is not None else _winreg()
+    if winreg is None:
+        return []
+    removed = []
+    for path in _user_protocol_keys_to_clean(winreg):
+        _delete_key_tree(winreg, winreg.HKEY_CURRENT_USER, path)
+        removed.append(path)
+    return removed
+
+
 def toast_logo_path(assets_dir=None) -> Path:
     """Absolute path to the crisp PNG used for the AUMID header icon."""
     root = Path(assets_dir).resolve() if assets_dir is not None else ASSETS_DIR
@@ -167,13 +276,12 @@ def protocol_command(
     if frozen is None:
         frozen = bool(getattr(sys, "frozen", False))
 
-    if helper_executable is not None:
-        helper = Path(helper_executable)
-        return f'"{helper}" "%1"'
-
     if frozen:
-        exe = Path(executable) if executable is not None else Path(sys.executable)
-        helper = exe.with_name("CyberGuardFocus.exe")
+        helper = focus_helper_path(
+            helper_executable=helper_executable,
+            executable=executable,
+            frozen=True,
+        )
         return f'"{helper}" "%1"'
 
     script = (
@@ -196,8 +304,16 @@ def register_protocol_handler(
     executable=None,
     script_path=None,
     helper_executable=None,
+    elevated: bool = False,
+    root=None,
+    clean_user_keys: bool = True,
 ) -> bool:
-    """Register ``HKCU\\Software\\Classes\\<scheme>`` as a URL protocol."""
+    """Register ``Software\\Classes\\<scheme>`` as a URL protocol.
+
+    Elevated installs write ``HKLM`` so every local account gets the handler;
+    non-elevated runs write ``HKCU``.  After an HKLM write, a stale per-user
+    key (which would override HKLM) is removed.
+    """
     winreg = winreg_module if winreg_module is not None else _winreg()
     if winreg is None:
         return False
@@ -208,10 +324,14 @@ def register_protocol_handler(
             helper_executable=helper_executable,
         )
 
+    if root is None:
+        root = (
+            winreg.HKEY_LOCAL_MACHINE if elevated
+            else winreg.HKEY_CURRENT_USER
+        )
+
     base = rf"Software\Classes\{scheme}"
-    key = winreg.CreateKeyEx(
-        winreg.HKEY_CURRENT_USER, base, 0, winreg.KEY_SET_VALUE
-    )
+    key = winreg.CreateKeyEx(root, base, 0, winreg.KEY_SET_VALUE)
     try:
         winreg.SetValueEx(
             key, "", 0, winreg.REG_SZ, f"URL:{APP_NAME} Protocol"
@@ -222,25 +342,33 @@ def register_protocol_handler(
 
     command_path = base + r"\shell\open\command"
     command_key = winreg.CreateKeyEx(
-        winreg.HKEY_CURRENT_USER, command_path, 0, winreg.KEY_SET_VALUE
+        root, command_path, 0, winreg.KEY_SET_VALUE
     )
     try:
         winreg.SetValueEx(command_key, "", 0, winreg.REG_SZ, command)
     finally:
         winreg.CloseKey(command_key)
+
+    if elevated and clean_user_keys:
+        cleanup_stale_protocol_handlers(winreg_module=winreg)
     return True
 
 
 def register_all(
-    *, winreg_module=None, assets_dir=None, helper_executable=None, **kwargs
+    *, winreg_module=None, assets_dir=None, helper_executable=None,
+    elevated: bool = False, **kwargs
 ) -> dict:
     """Register the AUMID and every focus protocol alias. Never raises.
 
-    ``helper_executable`` is forwarded verbatim to :func:`protocol_command`, so
-    a frozen launcher always records the bundled non-elevated
-    ``CyberGuardFocus.exe`` instead of falling back to the elevated exe.
+    ``helper_executable`` is forwarded to :func:`protocol_command`, which
+    normalizes any PyInstaller ``_internal`` path to the real install
+    directory.  ``elevated`` selects machine-wide ``HKLM`` registration and
+    triggers cleanup of overriding per-user keys.
     """
-    result = {"aumid": False, "protocol": False}
+    result = {
+        "aumid": False, "protocol": False, "elevated": bool(elevated),
+        "root": "HKLM" if elevated else "HKCU",
+    }
     try:
         result["aumid"] = register_app_user_model_id(
             winreg_module=winreg_module, assets_dir=assets_dir
@@ -256,6 +384,7 @@ def register_all(
                 scheme=scheme,
                 winreg_module=winreg_module,
                 helper_executable=helper_executable,
+                elevated=elevated,
                 **kwargs,
             )
             result["protocol"] = bool(registered) or result["protocol"]

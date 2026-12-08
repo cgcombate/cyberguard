@@ -5,7 +5,8 @@ which must never be the elevated ``CyberGuardSME.exe`` (a UAC manifest cannot be
 launched from a non-elevated context without prompting).  This helper:
 
   1. reads the per-user runtime hand-off file (``runtime.json``) for the live
-     loopback port + focus token,
+     loopback port and the machine-shared ``%PROGRAMDATA%\\CyberGuardSME\\
+     focus_token`` file for the cross-account focus token,
   2. validates the requested tab against the allow-list,
   3. POSTs the focus request to ``POST /api/window/focus`` on the loopback API
      so the elevated launcher restores its own native window and switches tab,
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -65,6 +67,46 @@ def read_runtime() -> dict:
         return {"port": 5000, "token": ""}
 
 
+def read_focus_token() -> str:
+    """Read the per-session token from the machine-wide shared file.
+
+    The helper can run as a Standard User while the elevated launcher (and its
+    ``runtime.json``) belongs to a different administrator account.  The shared
+    ``%PROGRAMDATA%\\CyberGuardSME\\focus_token`` file is therefore the only
+    reliable credential source; the per-user fallback covers ProgramData being
+    read-only.
+    """
+    try:
+        from app_paths import read_focus_token as _read
+    except Exception:
+        return ""
+    try:
+        return str(_read() or "")
+    except Exception:
+        return ""
+
+
+def focus_log_path() -> Path:
+    """Per-user diagnostic log for protocol focus failures."""
+    local_app_data = (
+        os.environ.get("LOCALAPPDATA")
+        or str(Path.home() / "AppData" / "Local")
+    )
+    return Path(local_app_data) / "CyberGuardSME" / "focus.log"
+
+
+def log_focus(message: str) -> None:
+    """Append one timestamped line to ``focus.log``; never raises."""
+    try:
+        path = focus_log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{stamp} {message}\n")
+    except Exception:
+        pass
+
+
 def resolve_tab(argv=None) -> str:
     """Map the deep-link argument (or default) onto an allowed tab."""
     items = [a for a in (list(argv) if argv is not None else sys.argv[1:]) if isinstance(a, str)]
@@ -99,10 +141,31 @@ def _post_json(path: str, port: int, payload: dict,
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            if not (200 <= int(getattr(response, "status", 200)) < 300):
-                return None
+            status = int(getattr(response, "status", 200))
             raw = response.read()
-    except Exception:
+            if not (200 <= status < 300):
+                log_focus(
+                    f"POST http://127.0.0.1:{int(port)}{path} -> "
+                    f"HTTP {status}: {raw[:300]!r}")
+                return None
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = exc.read()[:300]
+        except Exception:
+            detail = b""
+        log_focus(
+            f"POST http://127.0.0.1:{int(port)}{path} -> "
+            f"HTTP {exc.code} {exc.reason}: {detail!r}")
+        return None
+    except urllib.error.URLError as exc:
+        log_focus(
+            f"POST http://127.0.0.1:{int(port)}{path} -> "
+            f"connection error: {exc.reason!r}")
+        return None
+    except Exception as exc:
+        log_focus(
+            f"POST http://127.0.0.1:{int(port)}{path} -> "
+            f"error: {type(exc).__name__}: {exc}")
         return None
     if not raw:
         return {}
@@ -182,14 +245,20 @@ def _api_alive(port: int, timeout: float = 1.0) -> bool:
 
 
 def launch_elevated_app() -> bool:
-    """Launch the (elevated) CyberGuardSME.exe when no instance is running."""
-    here = Path(__file__).resolve().parent
+    """Launch the (elevated) CyberGuardSME.exe when no instance is running.
+
+    In a PyInstaller 6+ onedir build ``__file__`` lives inside ``_internal``;
+    the launcher executable is one level up, beside ``sys.executable``.
+    """
     candidates = []
-    exe = here / "CyberGuardSME.exe"
+    if getattr(sys, "frozen", False):
+        exe = Path(sys.executable).resolve().parent / "CyberGuardSME.exe"
+    else:
+        exe = Path(__file__).resolve().parent / "CyberGuardSME.exe"
     if exe.is_file():
         candidates.append(exe)
     local_app_data = (
-        __import__("os").environ.get("LOCALAPPDATA")
+        os.environ.get("LOCALAPPDATA")
         or str(Path.home() / "AppData" / "Local")
     )
     candidates.append(Path(local_app_data) / "CyberGuardSME" / "CyberGuardSME.exe")
@@ -222,9 +291,25 @@ def main(argv=None) -> int:
 
     tab = args.tab or resolve_tab(sys.argv[1:] if argv is None else list(argv))
 
+    # A Standard User's HKCU protocol key overrides the machine-wide HKLM
+    # registration.  If HKLM already points at the bundled helper, remove the
+    # user's stale copy (including old ``_internal\`` / ``--focus`` handlers).
+    if getattr(sys, "frozen", False):
+        try:
+            import windows_integration
+            windows_integration.cleanup_stale_protocol_handlers()
+        except Exception:
+            pass
+
     runtime = read_runtime()
     port = int(runtime.get("port") or 5000)
-    token = str(runtime.get("token") or "")
+    # A frozen helper runs under the interactive user, which may differ from
+    # the elevated launcher's account: the machine-shared token is then
+    # authoritative.  Source/dev runs keep using runtime.json.
+    if getattr(sys, "frozen", False):
+        token = read_focus_token() or str(runtime.get("token") or "")
+    else:
+        token = str(runtime.get("token") or "") or read_focus_token()
     if _api_alive(port):
         # The helper is the foreground activation source; grant the elevated
         # launcher permission to restore/foreground its own window.
@@ -241,6 +326,7 @@ def main(argv=None) -> int:
     # launcher is a separate elevated executable; this helper itself never
     # requests elevation, so a healthy running install produces zero UAC
     # prompts and no console window.
+    log_focus(f"No API response on 127.0.0.1:{port}; launching CyberGuardSME.exe")
     try:
         launch_elevated_app()
     except Exception:

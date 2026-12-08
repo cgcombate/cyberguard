@@ -25,6 +25,12 @@ _DATA_DIR_NAME = APP_NAME
 # Default name of the runtime hand-off file written beside the live API port.
 RUNTIME_FILENAME = "runtime.json"
 
+# Machine-shared per-session focus token.  The non-elevated protocol helper may
+# run as a different interactive user than the elevated launcher, so this file
+# must live outside any single user's profile and be world-readable.
+FOCUS_TOKEN_FILENAME = "focus_token"
+FOCUS_TOKEN_DIR_ENV = "CG_FOCUS_TOKEN_DIR"
+
 # Probe file used to prove a newly selected backup vault is writable.  It is
 # created only after the directory itself exists and is removed again.
 BACKUP_VAULT_WRITE_TEST = ".cg_write_test"
@@ -819,6 +825,112 @@ def get_backup_destination() -> Path:
 def get_runtime_path() -> Path:
     """Path of the per-user runtime hand-off file (port + focus token)."""
     return get_data_dir() / RUNTIME_FILENAME
+
+
+# ----------------------------------------------------------------------
+# Cross-account focus token (machine-shared)
+# ----------------------------------------------------------------------
+
+def get_program_data_dir() -> Path:
+    """Machine-wide ``%PROGRAMDATA%`` directory (never a user profile)."""
+    raw = (
+        os.environ.get("PROGRAMDATA")
+        or os.environ.get("ALLUSERSPROFILE")
+        or (r"C:\ProgramData" if os.name == "nt" else "/var/lib")
+    )
+    return Path(raw)
+
+
+def get_shared_focus_token_path() -> Path:
+    """Canonical machine-wide token path: ``%PROGRAMDATA%\\CyberGuardSME``."""
+    return get_program_data_dir() / APP_NAME / FOCUS_TOKEN_FILENAME
+
+
+def get_local_focus_token_path() -> Path:
+    """Per-user fallback used only when ``%PROGRAMDATA%`` is not writable."""
+    return get_data_dir() / FOCUS_TOKEN_FILENAME
+
+
+def get_focus_token_read_paths() -> list[Path]:
+    """Every location a helper should probe for the live focus token.
+
+    A frozen helper runs as the interactive user, which may differ from the
+    elevated launcher's account.  It therefore checks the machine-wide file
+    first, then the per-user fallback written when ProgramData was read-only.
+    """
+    paths = []
+    if bool(getattr(sys, "frozen", False)):
+        paths.append(get_shared_focus_token_path())
+    paths.append(get_local_focus_token_path())
+    return paths
+
+
+def _dir_writable(path: Path) -> bool:
+    """True when a probe file can be created in *path* right now."""
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".cg_focus_write_test"
+        probe.write_text("x", encoding="utf-8")
+        probe.unlink()
+        return True
+    except Exception:
+        return False
+
+
+def get_writable_focus_token_path() -> Path:
+    """Token path chosen for writing by the elevated API.
+
+    ``%PROGRAMDATA%`` is preferred whenever it is writable.  The per-user
+    ``%LOCALAPPDATA%`` fallback is used only when it is not.
+    """
+    override = os.environ.get(FOCUS_TOKEN_DIR_ENV)
+    if override:
+        return Path(override) / FOCUS_TOKEN_FILENAME
+    if bool(getattr(sys, "frozen", False)):
+        shared = get_shared_focus_token_path()
+        if _dir_writable(shared.parent):
+            return shared
+    return get_local_focus_token_path()
+
+
+def read_focus_token() -> str:
+    """Return the non-empty per-session focus token from any known path."""
+    for path in get_focus_token_read_paths():
+        try:
+            token = path.read_text(encoding="utf-8").strip()
+        except Exception:
+            continue
+        if token:
+            return token
+    return ""
+
+
+def write_focus_token(token: str) -> Path:
+    """Write *token* atomically to the best available shared location."""
+    token = str(token or "").strip()
+    path = get_writable_focus_token_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(token, encoding="utf-8")
+        os.replace(tmp, path)
+        return path
+    except OSError:
+        fallback = get_local_focus_token_path()
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        tmp = fallback.with_suffix(".tmp")
+        tmp.write_text(token, encoding="utf-8")
+        os.replace(tmp, fallback)
+        return fallback
+
+
+def clear_focus_token() -> None:
+    """Remove the per-session token files on a clean shutdown."""
+    for path in (get_shared_focus_token_path(), get_local_focus_token_path()):
+        try:
+            path.unlink()
+        except OSError:
+            pass
 
 
 def get_database_path() -> Path:

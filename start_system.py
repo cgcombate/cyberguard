@@ -720,6 +720,19 @@ def run_worker(worker_script: str, worker_args: list) -> int:
     return int(result) if isinstance(result, int) else 0
 
 
+def component_output_log_path(name: str) -> Path:
+    """Console/stdout capture file for one component.
+
+    ``notifier.py`` already attaches its own ``FileHandler`` to
+    ``notifier.log``.  Capturing the subprocess stdout/stderr to the same file
+    made every record appear twice (once from logging, once from the console
+    handler).  Route the notifier's stream copy to a distinct file so
+    ``notifier.log`` has a single writer.
+    """
+    filename = "notifier.console.log" if name == "notifier" else f"{name}.log"
+    return get_data_dir() / filename
+
+
 def start_component(comp: dict) -> bool:
     """Start one component, replacing any existing instance of its role."""
     name = comp["name"]
@@ -735,7 +748,7 @@ def start_component(comp: dict) -> bool:
         script = FINAL / comp["script"]
         cmd = [PY, str(script)] + comp["args"]()
 
-    log_path = get_data_dir() / f"{name}.log"
+    log_path = component_output_log_path(name)
     log_fh = open(log_path, "ab")
 
     try:
@@ -1143,8 +1156,16 @@ def main(argv=None):
         try:
             helper_exe = None
             if getattr(sys, "frozen", False):
-                helper_exe = str(FINAL_DIR / "CyberGuardFocus.exe")
-            registered = windows_integration.register_all(helper_executable=helper_exe)
+                # ``FINAL_DIR`` is ``<install>\\_internal`` in PyInstaller 6+;
+                # the real helper lives beside sys.executable in <install>.
+                helper_exe = str(
+                    Path(sys.executable).resolve().parent
+                    / "CyberGuardFocus.exe"
+                )
+            registered = windows_integration.register_all(
+                helper_executable=helper_exe,
+                elevated=windows_integration.is_admin(),
+            )
             if registered.get("aumid") or registered.get("protocol"):
                 print("[launcher] Windows toast branding + cyberguardsme:// "
                       "protocol registered for this user.")

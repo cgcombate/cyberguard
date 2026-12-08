@@ -10,8 +10,10 @@ AppPublisher=CyberGuard SME
 DefaultDirName={autopf}\CyberGuardSME
 DefaultGroupName=CyberGuard SME
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+; Machine-wide protocol registration (HKLM) and Program Files installation
+; require elevation.  Standard Users still run the installed binaries without
+; UAC: Program Files grants read/execute and CyberGuardFocus.exe is asInvoker.
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=dist
@@ -42,17 +44,21 @@ Name: "{autodesktop}\CyberGuard SME"; Filename: "{app}\CyberGuardSME.exe"; Tasks
 Name: "{userstartup}\CyberGuard SME"; Filename: "{app}\CyberGuardSME.exe"; Tasks: startupicon
 
 [Registry]
-; Per-user cyberguardsme:// protocol -> non-elevated focus helper (never the elevated exe)
-Root: HKCU; Subkey: "Software\Classes\cyberguardsme"; ValueType: string; ValueName: ""; ValueData: "URL:CyberGuard SME Protocol"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\cyberguardsme"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\cyberguardsme\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardSME.exe"",0"
-Root: HKCU; Subkey: "Software\Classes\cyberguardsme\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardFocus.exe"" ""%1"""
-; Legacy single-word scheme from older builds: keep it mapped to the helper too,
-; never the elevated launcher.  Upgrades overwrite any stale --focus handler.
-Root: HKCU; Subkey: "Software\Classes\cyberguard"; ValueType: string; ValueName: ""; ValueData: "URL:CyberGuard SME Protocol"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\cyberguard"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\cyberguard\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardSME.exe"",0"
-Root: HKCU; Subkey: "Software\Classes\cyberguard\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardFocus.exe"" ""%1"""
+; Machine-wide URL handlers -> the non-elevated focus helper in {app}.  Never
+; the elevated launcher, and never a PyInstaller _internal\ path.
+Root: HKLM; Subkey: "Software\Classes\cyberguardsme"; ValueType: string; ValueName: ""; ValueData: "URL:CyberGuard SME Protocol"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\cyberguardsme"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKLM; Subkey: "Software\Classes\cyberguardsme\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardSME.exe"",0"
+Root: HKLM; Subkey: "Software\Classes\cyberguardsme\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardFocus.exe"" ""%1"""
+Root: HKLM; Subkey: "Software\Classes\cyberguard"; ValueType: string; ValueName: ""; ValueData: "URL:CyberGuard SME Protocol"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\cyberguard"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKLM; Subkey: "Software\Classes\cyberguard\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardSME.exe"",0"
+Root: HKLM; Subkey: "Software\Classes\cyberguard\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CyberGuardFocus.exe"" ""%1"""
+; HKCU wins over HKLM in the shell lookup.  Delete stale per-user handlers from
+; older builds (including broken _internal\ and --focus commands) so the
+; machine-wide helper above is authoritative for the installing account.
+Root: HKCU; Subkey: "Software\Classes\cyberguardsme"; Flags: deletekey
+Root: HKCU; Subkey: "Software\Classes\cyberguard"; Flags: deletekey
 
 [Run]
 Filename: "{app}\CyberGuardSME.exe"; Flags: nowait postinstall skipifsilent

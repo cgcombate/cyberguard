@@ -302,7 +302,9 @@ def test_installer_has_multifolder_and_vault_and_protocol():
     assert "backup_vault_dir" in iss
     assert "watched_folders" in iss
     assert "CyberGuardFocus.exe" in iss
-    assert "PrivilegesRequired=lowest" in iss
+    # Machine-wide HKLM protocol registration + Program Files install need
+    # elevation; Standard Users run the installed binaries unelevated.
+    assert "PrivilegesRequired=admin" in iss
     assert "MergeInstallConfig" in iss
 
 

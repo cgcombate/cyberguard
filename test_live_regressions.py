@@ -14,10 +14,12 @@ the host's real ``%LOCALAPPDATA%\\CyberGuardSME`` tree is never touched.
 """
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+import api
 import canary
 import command_worker
 import file_monitor as fm
@@ -212,21 +214,45 @@ def test_isolation_is_idempotent_when_adapter_already_disabled(
 
 class _FakeWinreg:
     HKEY_CURRENT_USER = 1
+    HKEY_LOCAL_MACHINE = 2
     KEY_SET_VALUE = 2
+    KEY_READ = 4
     REG_SZ = 1
 
     def __init__(self):
         self.values = {}
 
     def CreateKeyEx(self, root, path, reserved, access):
-        self.values.setdefault(path, {})
-        return path
+        self.values.setdefault((root, path), {})
+        return (root, path)
 
     def SetValueEx(self, key, name, reserved, value_type, value):
         self.values[key][name] = value
 
+    def OpenKey(self, root, path, reserved, access):
+        key = (root, path)
+        if key not in self.values:
+            raise FileNotFoundError(path)
+        return key
+
+    def QueryValueEx(self, key, name):
+        return self.values[key][name], self.REG_SZ
+
+    def DeleteKey(self, root, path):
+        target = (root, path)
+        self.values.pop(target, None)
+        for key in list(self.values):
+            if key[0] == root and key[1].startswith(path + "\\"):
+                self.values.pop(key, None)
+
     def CloseKey(self, key):
         pass
+
+
+def _read_command(fake, root, scheme):
+    return fake.values[
+        (root, rf"Software\Classes\{scheme}\shell\open\command")
+    ][""]
 
 
 def test_frozen_protocol_registration_always_uses_focus_helper(tmp_path):
@@ -241,14 +267,55 @@ def test_frozen_protocol_registration_always_uses_focus_helper(tmp_path):
         helper_executable=str(helper))
 
     assert result["protocol"] is True
-    for scheme in (
-            windows_integration.PROTOCOL_SCHEME,
-            windows_integration.LEGACY_PROTOCOL_SCHEME):
-        command = fake.values[
-            rf"Software\Classes\{scheme}\shell\open\command"][""]
+    for scheme in windows_integration.PROTOCOL_SCHEMES:
+        command = _read_command(fake, fake.HKEY_CURRENT_USER, scheme)
         assert command == f'"{helper}" "%1"'
         assert "CyberGuardSME.exe" not in command
         assert "--focus" not in command
+
+
+def _seed_user_protocol(fake, scheme, command):
+    key = fake.CreateKeyEx(
+        fake.HKEY_CURRENT_USER,
+        rf"Software\Classes\{scheme}\shell\open\command", 0, 2)
+    fake.SetValueEx(key, "", 0, fake.REG_SZ, command)
+
+
+def test_frozen_internal_helper_path_is_normalized_and_hklm_wins(
+        tmp_path):
+    install = tmp_path / "Program Files" / "CyberGuardSME"
+    install.mkdir(parents=True)
+    exe = install / "CyberGuardSME.exe"
+    exe.write_bytes(b"")
+    helper = install / "CyberGuardFocus.exe"
+    helper.write_bytes(b"")
+    internal = install / "_internal" / "CyberGuardFocus.exe"
+    internal.parent.mkdir()
+    internal.write_bytes(b"")
+
+    fake = _FakeWinreg()
+    for scheme in windows_integration.PROTOCOL_SCHEMES:
+        _seed_user_protocol(
+            fake, scheme,
+            f'"{internal}" "%1"')  # stale, unelevated, and inside _internal
+
+    result = windows_integration.register_all(
+        winreg_module=fake, frozen=True, executable=exe,
+        helper_executable=str(internal), elevated=True)
+
+    assert result["protocol"] is True
+    assert result["root"] == "HKLM"
+    for scheme in windows_integration.PROTOCOL_SCHEMES:
+        command = _read_command(
+            fake, fake.HKEY_LOCAL_MACHINE, scheme)
+        assert command == f'"{helper}" "%1"'
+        assert "_internal\\CyberGuardFocus" not in command
+        assert "CyberGuardSME.exe" not in command
+        # Stale HKCU override is gone now that the machine handler is valid.
+        assert (fake.HKEY_CURRENT_USER,
+                rf"Software\Classes\{scheme}") not in fake.values
+        assert (fake.HKEY_CURRENT_USER,
+                rf"Software\Classes\{scheme}\shell\open\command") not in fake.values
 
 
 def test_focus_helper_api_fallback_never_opens_browser(monkeypatch):
@@ -280,6 +347,93 @@ def test_focus_helper_api_fallback_never_opens_browser(monkeypatch):
     assert opened == []
 
 
+def test_focus_routes_accept_shared_token_and_reject_cross_origin(
+        tmp_path, monkeypatch):
+    db_path = tmp_path / "state.db"
+    state_store.init_db(str(db_path))
+    token_path = tmp_path / "focus_token"
+    token = "shared-session-token"
+    token_path.write_text(token, encoding="utf-8")
+
+    monkeypatch.setattr(api, "DB_PATH", str(db_path))
+    monkeypatch.setattr(
+        api, "read_focus_token",
+        lambda: token_path.read_text(encoding="utf-8").strip())
+    monkeypatch.setattr(api, "_RUNTIME_INITIALIZED", True)
+    monkeypatch.setattr(api, "_RUNTIME_TOKEN", token)
+    monkeypatch.setattr(
+        api, "_restore_native_window_from_api", lambda: True)
+
+    client = api.app.test_client()
+    for path in ("/api/window/focus", "/api/focus-tab"):
+        ok = client.post(
+            path, json={"tab": "alerts", "token": token},
+            headers={"Origin": "http://127.0.0.1:5000"})
+        assert ok.status_code == 200, (path, ok.get_json())
+        assert ok.get_json()["ok"] is True
+
+        wrong = client.post(
+            path, json={"tab": "alerts", "token": "wrong"},
+            headers={"Origin": "http://127.0.0.1:5000"})
+        assert wrong.status_code == 403
+
+        missing = client.post(
+            path, json={"tab": "alerts"},
+            headers={"Origin": "http://127.0.0.1:5000"})
+        assert missing.status_code == 403
+
+        # Untrusted cross-origin requests are still blocked even with the
+        # correct token (CSRF / DNS-rebinding guard stays intact).
+        cross = client.post(
+            path, json={"tab": "alerts", "token": token},
+            headers={"Origin": "http://evil.example"})
+        assert cross.status_code == 403
+
+
+def test_focus_helper_reads_machine_shared_token(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    monkeypatch.delenv("CG_FOCUS_TOKEN_DIR", raising=False)
+    shared = tmp_path / "CyberGuardSME" / "focus_token"
+    shared.parent.mkdir(parents=True)
+    shared.write_text("cross-account-token", encoding="utf-8")
+
+    monkeypatch.setattr(
+        focus_protocol, "read_runtime",
+        lambda: {"port": 5000, "token": ""})
+    monkeypatch.setattr(focus_protocol, "_api_alive", lambda _port: True)
+    monkeypatch.setattr(
+        focus_protocol, "allow_set_foreground_window", lambda: True)
+    seen = []
+    monkeypatch.setattr(
+        focus_protocol, "request_focus",
+        lambda port, token, tab, timeout=2.0: (
+            seen.append(token) or {"ok": True}))
+    monkeypatch.setattr(
+        focus_protocol, "launch_elevated_app",
+        lambda: pytest.fail("must not launch the elevated app"))
+
+    assert focus_protocol.main(["cyberguardsme://open?tab=alerts"]) == 0
+    assert seen == ["cross-account-token"]
+
+
+def test_notifier_stdout_capture_does_not_duplicate_notifier_log(
+        tmp_path, monkeypatch):
+    _start_system_sandbox(monkeypatch, tmp_path)
+    components = {comp["name"]: comp for comp in start_system.COMPONENTS}
+
+    assert start_system.start_component(components["notifier"])
+    log_file = start_system.log_files["notifier"]
+    try:
+        assert Path(log_file.name).name == "notifier.console.log"
+        assert (tmp_path / "notifier.console.log").exists()
+        # The launcher must not create/write notifier.log: notifier.py's own
+        # FileHandler is the only writer there.
+        assert not (tmp_path / "notifier.log").exists()
+    finally:
+        log_file.close()
+
+
 def test_notifier_logging_initializes_once(tmp_path, monkeypatch):
     log_path = tmp_path / "notifier.log"
     logger = notifier.logger
@@ -297,14 +451,15 @@ def test_notifier_logging_initializes_once(tmp_path, monkeypatch):
         notifier.configure_logging(str(log_path))
 
         logger.info("Notifier starting (db=test, poll=1s).")
+        logger.info("Protection heartbeat restored.")
         for handler in logger.handlers:
             handler.flush()
 
-        lines = [
-            line for line in log_path.read_text(encoding="utf-8").splitlines()
-            if "Notifier starting" in line
-        ]
-        assert len(lines) == 1
+        text = log_path.read_text(encoding="utf-8").splitlines()
+        starts = [line for line in text if "Notifier starting" in line]
+        events = [line for line in text if "heartbeat restored" in line]
+        assert len(starts) == 1
+        assert len(events) == 1
         assert len(logger.handlers) == 2
     finally:
         for handler in list(logger.handlers):
