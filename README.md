@@ -1,10 +1,10 @@
-# CyberGuard SME
+﻿# CyberGuard SME
 
 **Detection, Containment, and Recovery for Small and Medium Enterprises (Windows)**
 
 CyberGuard SME is a local-first ransomware-resilience desktop companion for small and medium businesses running Windows. It combines early decoy-based detection, storage-efficient versioned backups, alert-driven containment, and clean point-in-time recovery.
 
-**Security scope boundary:** CyberGuard complements — rather than replaces — antivirus/EDR tooling such as Microsoft Defender. Defender handles malware binary remediation; CyberGuard focuses on early behavioral detection (canary decoys, change bursts, entropy), containment (backup lock, admin-gated `netsh` network isolation), and recovery (smart snapshots, pinning, cleanup). It is **not** a process-killing AV/EDR and does not attempt to terminate malicious processes.
+**Security scope boundary:** CyberGuard complements â€” rather than replaces â€” antivirus/EDR tooling such as Microsoft Defender. Defender handles malware binary remediation; CyberGuard focuses on early behavioral detection (canary decoys, change bursts, entropy), containment (backup lock, admin-gated `netsh` network isolation), and recovery (smart snapshots, pinning, cleanup). It is **not** a process-killing AV/EDR and does not attempt to terminate malicious processes.
 
 > **Status: v1.0 demo.** The backend modules (detector, backup, restore, command worker, API, state store) and the signed-off Windows packaging flow are implemented and tested. The dashboard is connected to the live API. Validation is performed with reversible sandbox simulations on Windows 11; treat this as a demonstration build, not a finished enterprise product.
 
@@ -32,14 +32,14 @@ else { "MISMATCH: $actual" }
 ### Install
 
 1. Run `CyberGuardSME-Setup.exe`.
-2. **Windows SmartScreen:** if prompted, choose **More info → Run anyway**. The build is a demo artifact and is not code-signed with a commercial certificate.
+2. **Windows SmartScreen:** if prompted, choose **More info â†’ Run anyway**. The build is a demo artifact and is not code-signed with a commercial certificate.
 3. **UAC:** accept the Administrator prompt. The installer needs elevation to install machine-wide into `C:\Program Files\CyberGuardSME`, register the `cyberguard://` and `cyberguardsme://` protocol handlers under `HKLM`, and allow live `netsh` adapter isolation.
 4. Launch **CyberGuard SME** from the Start Menu or desktop shortcut. The dashboard opens at `http://127.0.0.1:5000/`.
 5. Standard Users can run the installed app without a second UAC prompt. Real network isolation and the uninstaller still require an elevated process.
 
 ### Live-demo tip
 
-While projecting or screen-sharing, turn off Windows **Do Not Disturb** (Settings → System → Notifications → turn off Do Not Disturb / automatic rules, or set Focus to **Off**). Otherwise Windows can suppress the toast alerts that demonstrate detection and deep-link recovery during the presentation.
+While projecting or screen-sharing, turn off Windows **Do Not Disturb** (Settings â†’ System â†’ Notifications â†’ turn off Do Not Disturb / automatic rules, or set Focus to **Off**). Otherwise Windows can suppress the toast alerts that demonstrate detection and deep-link recovery during the presentation.
 
 ### Security Scope (read before a demo)
 
@@ -49,97 +49,236 @@ CyberGuard SME is a **detection, network containment, and backup recovery layer*
 
 ## Demo Attack Script & Operational Toolkit
 
-> **SANDBOX ONLY.** Run the simulator only on a disposable VM or a test account with replaceable data. It intentionally modifies files in `%USERPROFILE%\CG_Test_A` and `%USERPROFILE%\CG_Test_B`. Never point it at business data, a drive root, `C:\Windows`, or `C:\Program Files`. The XOR transform is reversible, but you are responsible for the test machine.
+> **SANDBOX ONLY.** Run these scripts only on a disposable VM or a test account with replaceable data. They intentionally XOR-scramble files in the folders you specify. The XOR transform is reversible, but you are responsible for the test machine.
 
-No `simulate_all.ps1` or `simulate.ps1` is currently checked into this repository. Use the self-contained simulator below.
+Two checked-in scripts make a demo repeatable:
+
+- `demo\setup_demo.ps1` creates a clean `Finance`, `HR`, and empty `Vault` workspace with realistic dummy SME files.
+- `demo\simulate_all.ps1` performs the reversible XOR-`0x5A` attack simulation against the watched folders.
+
+### Choosing Watched Folders & Backup Vault Paths
+
+Watched folders and the backup vault can live anywhere you have write access. Use local paths and keep the demo self-contained. Four guardrails:
+
+1. **Avoid OneDrive-synced folders.** On many Windows 11 machines `Desktop` and `Documents` are redirected into OneDrive. Canary/backup activity there can trigger false alarms and will sync `.locked` test files to the cloud. Use a local path such as `C:\Demo`.
+2. **Keep the backup vault separate and un-nested.** Never place the vault inside a watched folder, and never nest watched folders inside each other.
+3. **Stay out of system directories.** Do not use `C:\`, `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`, or `C:\ProgramData`. Both scripts refuse these paths.
+4. **Recommended layout.** Keep the workspace self-contained:
+
+   ```text
+   C:\Demo\Finance   <- watched folder 1
+   C:\Demo\HR        <- watched folder 2
+   C:\Demo\Vault     <- backup vault (kept empty)
+   ```
+
+The scripts also warn when the chosen path sits inside OneDrive, `Desktop`, or `Documents`.
+
+### Prepare the demo workspace
+
+```powershell
+# Default: creates C:\Demo\Finance, C:\Demo\HR, and C:\Demo\Vault
+.\demo\setup_demo.ps1
+
+# Custom location
+.\demo\setup_demo.ps1 -BasePath D:\MyDemo
+
+# Between back-to-back demos: delete and recreate Finance, HR, and Vault
+.\demo\setup_demo.ps1 -Reset
+```
+
+`setup_demo.ps1` prints the exact watched-folder and vault paths to enter in the CyberGuard SME wizard, plus the simulator command for that workspace.
 
 ### Reversible sandbox attack simulator (XOR `0x5A`)
 
-The script writes a small set of benign documents into two test folders and XOR-obfuscates every file. Running it again with `-Restore` applies the same XOR and restores the original bytes (XOR is symmetric). It refuses protected roots.
+`demo\simulate_all.ps1` includes hidden and system files (`-Force -Recurse`) so canary decoys are reliably tripped, skips files that already end in `.locked`, scrambles bytes with XOR `0x5A`, and appends `.locked`. It refuses protected roots and skips any folder named `Vault` unless you pass `-AllowVault`.
 
 ```powershell
-# =====================================================================
-# CyberGuard SME sandbox attack simulator -- SANDBOX ONLY
-# Writes/XORs files under %USERPROFILE%\CG_Test_A and CG_Test_B.
-# Re-run with -Restore to reverse the XOR. Never targets system paths.
-# =====================================================================
+# Zero-argument default: C:\Demo\Finance and C:\Demo\HR
+.\demo\simulate_all.ps1
+
+# Custom watched folders
+.\demo\simulate_all.ps1 -TargetFolders "D:\MyDemo\FolderA","D:\MyDemo\FolderB"
+
+# Reverse the transform (also works with -TargetFolders)
+.\demo\simulate_all.ps1 -Restore
+```
+
+The checked-in script is reproduced below so the two stay in sync:
+
+```powershell
+<#
+.SYNOPSIS
+    Reversible XOR-0x5A sandbox attack simulator for CyberGuard SME demos.
+
+.DESCRIPTION
+    Scrambles files in the target folders with XOR 0x5A and appends .locked.
+    Hidden and system files are included so canary decoys are reliably tripped.
+    Already-locked files are skipped, and folders named Vault are ignored unless
+    -AllowVault is supplied.
+
+.PARAMETER TargetFolders
+    Folders to scramble. Defaults to C:\Demo\Finance and C:\Demo\HR.
+
+.PARAMETER LockedExtension
+    Suffix appended to scrambled files. Defaults to .locked.
+
+.PARAMETER AllowVault
+    Permit operation on a folder named Vault. Use with care.
+
+.PARAMETER Restore
+    Reverse the transform and remove the .locked suffix.
+
+.EXAMPLE
+    .\demo\simulate_all.ps1
+
+.EXAMPLE
+    .\demo\simulate_all.ps1 -TargetFolders "D:\MyDemo\FolderA","D:\MyDemo\FolderB"
+
+.EXAMPLE
+    .\demo\simulate_all.ps1 -Restore
+#>
 [CmdletBinding()]
 param(
+    [string[]]$TargetFolders = @("C:\Demo\Finance", "C:\Demo\HR"),
+    [string]$LockedExtension = ".locked",
+    [switch]$AllowVault,
     [switch]$Restore
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($LockedExtension)) {
+    throw "LockedExtension must not be empty."
+}
+if (-not $LockedExtension.StartsWith(".")) {
+    $LockedExtension = "." + $LockedExtension
+}
 
 function Test-ProtectedPath {
     param([Parameter(Mandatory)][string]$Path)
+
     $full = [System.IO.Path]::GetFullPath($Path)
-    $roots = @(
-        "$env:SystemDrive\",
-        "$env:SystemRoot\",
-        "${env:ProgramFiles}\",
-        "${env:ProgramFiles(x86)}\"
+    $trimmed = $full.TrimEnd('\')
+
+    $driveRoot = [System.IO.Path]::GetFullPath("$env:SystemDrive\").TrimEnd('\')
+    if ($trimmed -ieq $driveRoot) {
+        return $true
+    }
+
+    $systemRoots = @(
+        [System.IO.Path]::GetFullPath("$env:SystemRoot\"),
+        [System.IO.Path]::GetFullPath("${env:ProgramFiles}\"),
+        [System.IO.Path]::GetFullPath("${env:ProgramFiles(x86)}\"),
+        [System.IO.Path]::GetFullPath("$env:ProgramData\")
     )
-    foreach ($root in $roots) {
-        if ([string]::IsNullOrWhiteSpace($root)) { continue }
-        $normalized = [System.IO.Path]::GetFullPath($root)
-        if ($full -eq $normalized.TrimEnd('\') -or
-            $full.StartsWith($normalized, [System.StringComparison]::OrdinalIgnoreCase)) {
+    foreach ($root in $systemRoots) {
+        $r = [System.IO.Path]::GetFullPath($root).TrimEnd('\')
+        if ($trimmed -ieq $r) { return $true }
+        if ($trimmed.StartsWith($r + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
             return $true
         }
     }
     return $false
 }
 
-$targets = @(
-    (Join-Path $env:USERPROFILE 'CG_Test_A'),
-    (Join-Path $env:USERPROFILE 'CG_Test_B')
-)
+function Invoke-Xor0x5A {
+    param([Parameter(Mandatory)][string]$Path)
 
-foreach ($target in $targets) {
-    if (Test-ProtectedPath -Path $target) {
-        throw "Refusing to operate on protected path: $target"
+    # File.WriteAllBytes uses CREATE_ALWAYS, which Windows denies for hidden
+    # and system files. Temporarily clear those bits (and ReadOnly), then put
+    # the original attributes back so canary decoys keep their hiding.
+    $item = Get-Item -LiteralPath $Path -Force
+    $originalAttributes = $item.Attributes
+    $clearMask = [System.IO.FileAttributes]::ReadOnly -bor
+                 [System.IO.FileAttributes]::Hidden -bor
+                 [System.IO.FileAttributes]::System
+    $writableAttributes = [System.IO.FileAttributes]($originalAttributes -band (-bnot $clearMask))
+    if ($writableAttributes -eq 0) {
+        $writableAttributes = [System.IO.FileAttributes]::Normal
+    }
+    $item.Attributes = $writableAttributes
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($Path)
+        for ($i = 0; $i -lt $bytes.Length; $i++) {
+            $bytes[$i] = $bytes[$i] -bxor 0x5A
+        }
+        [System.IO.File]::WriteAllBytes($Path, $bytes)
+    }
+    finally {
+        (Get-Item -LiteralPath $Path -Force).Attributes = $originalAttributes
     }
 }
 
-$files = 0
-foreach ($target in $targets) {
-    if (-not (Test-Path -LiteralPath $target)) {
-        New-Item -ItemType Directory -Path $target -Force | Out-Null
+$targets = New-Object System.Collections.Generic.List[string]
+foreach ($folder in $TargetFolders) {
+    if ([string]::IsNullOrWhiteSpace($folder)) { continue }
+
+    $full = [System.IO.Path]::GetFullPath($folder)
+    if (Test-ProtectedPath -Path $full) {
+        throw "Refusing to operate on protected path '$full'. Use a dedicated sandbox folder such as C:\Demo\Finance."
     }
-    if (-not $Restore) {
-        for ($i = 1; $i -le 40; $i++) {
-            $path = Join-Path $target ('document_{0:D3}.txt' -f $i)
-            if (-not (Test-Path -LiteralPath $path)) {
-                Set-Content -LiteralPath $path -Encoding UTF8 -Value (
-                    'CyberGuard SME sandbox payload {0:D3}' -f $i)
+
+    $segments = $full -split '[\\/]'
+    if (-not $AllowVault -and ($segments -contains "Vault")) {
+        Write-Warning "Skipping backup vault '$full'. Pass -AllowVault only if you are sure you want to scramble it."
+        continue
+    }
+
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) {
+        Write-Warning "Skipping missing folder '$full'."
+        continue
+    }
+
+    $targets.Add($full)
+}
+
+if ($targets.Count -eq 0) {
+    Write-Warning "No processable target folders. Nothing was changed."
+    return
+}
+
+$changed = 0
+if ($Restore) {
+    foreach ($target in $targets) {
+        foreach ($file in Get-ChildItem -LiteralPath $target -File -Force -Recurse) {
+            if (-not $file.Name.EndsWith($LockedExtension, [System.StringComparison]::OrdinalIgnoreCase)) {
+                continue
             }
+            $restoredName = $file.Name.Substring(0, $file.Name.Length - $LockedExtension.Length)
+            $restoredPath = Join-Path $file.DirectoryName $restoredName
+            if (Test-Path -LiteralPath $restoredPath) {
+                Write-Warning "Skipping '$($file.FullName)': '$restoredPath' already exists."
+                continue
+            }
+            Invoke-Xor0x5A -Path $file.FullName
+            Move-Item -LiteralPath $file.FullName -Destination $restoredPath
+            $changed++
         }
     }
-    Get-ChildItem -LiteralPath $target -File | ForEach-Object {
-        $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
-        for ($j = 0; $j -lt $bytes.Length; $j++) {
-            $bytes[$j] = $bytes[$j] -bxor 0x5A
+    Write-Host ("Restored (XOR reversed) {0} file(s) in {1} folder(s)." -f $changed, $targets.Count)
+}
+else {
+    foreach ($target in $targets) {
+        foreach ($file in Get-ChildItem -LiteralPath $target -File -Force -Recurse) {
+            if ($file.Name.EndsWith($LockedExtension, [System.StringComparison]::OrdinalIgnoreCase)) {
+                continue
+            }
+            $lockedPath = $file.FullName + $LockedExtension
+            if (Test-Path -LiteralPath $lockedPath) {
+                Write-Warning "Skipping '$($file.FullName)': '$lockedPath' already exists."
+                continue
+            }
+            Invoke-Xor0x5A -Path $file.FullName
+            Move-Item -LiteralPath $file.FullName -Destination $lockedPath
+            $changed++
         }
-        [System.IO.File]::WriteAllBytes($_.FullName, $bytes)
-        $files++
+    }
+    Write-Host ("Simulated attack: XOR-0x5A scrambled {0} file(s) in {1} folder(s) and appended '{2}'." -f $changed, $targets.Count, $LockedExtension)
+    if ($changed -gt 0) {
+        Write-Host "Reverse with: .\demo\simulate_all.ps1 -Restore"
     }
 }
 
-$action = if ($Restore) { 'restored (XOR re-applied)' } else { 'simulated' }
-Write-Host "CyberGuard SME: $action $files file(s) under $($targets -join ', ')."
-```
-
-Save the block above as `simulate_attack.ps1` in a sandbox folder, then run it from an elevated PowerShell for a realistic containment demo:
-
-```powershell
-# simulate the attack
-.\simulate_attack.ps1
-
-# reverse it afterwards
-.\simulate_attack.ps1 -Restore
-
-# optional cleanup
-Remove-Item "$env:USERPROFILE\CG_Test_A", "$env:USERPROFILE\CG_Test_B" -Recurse -Force
 ```
 
 ### Post-install health check
@@ -216,7 +355,7 @@ Replace `Ethernet0` with the disabled adapter's `Name` (often `Ethernet` or `Wi-
 
 | Aspect | Summary |
 |---|---|
-| Product | CyberGuard SME — ransomware detection + backup recovery desktop app |
+| Product | CyberGuard SME â€” ransomware detection + backup recovery desktop app |
 | Target OS | Windows 10 / 11 (64-bit), developed and validated on Windows 11 Pro |
 | Runtime | Local Python 3.11 stack (stdlib + `watchdog`, `flask`, `windows-toasts`, `pywebview`) |
 | Deployment | PyInstaller 6 onedir bundle (`dist\CyberGuardSME\CyberGuardSME.exe` + `CyberGuardFocus.exe`) + Inno Setup installer (`dist\CyberGuardSME-Setup.exe`) |
@@ -225,10 +364,10 @@ Replace `Ethernet0` with the disabled adapter's `Name` (often `Ethernet` or `Wi-
 
 ### What the system does
 
-1. **Early detection** — watches business folders for ransomware-like bursts (fast change rate, file-type funneling, high write entropy) and can arm hidden canary decoy files that trip immediately on tampering.
-2. **Versioned backups** — takes incremental, versioned snapshots with storage-efficient smart backups (skip-if-unchanged, hard-link deduplication, low-disk and size guardrails).
-3. **Alert and response** — stores alerts, applies a Backup Lock while an incident is active, supports owner-approved snapshot cleanup/pin, and provides admin-gated network isolation with failsafe auto-reconnect.
-4. **Measurement** — harnesses record detection time, false positives, recovery time, and backup time.
+1. **Early detection** â€” watches business folders for ransomware-like bursts (fast change rate, file-type funneling, high write entropy) and can arm hidden canary decoy files that trip immediately on tampering.
+2. **Versioned backups** â€” takes incremental, versioned snapshots with storage-efficient smart backups (skip-if-unchanged, hard-link deduplication, low-disk and size guardrails).
+3. **Alert and response** â€” stores alerts, applies a Backup Lock while an incident is active, supports owner-approved snapshot cleanup/pin, and provides admin-gated network isolation with failsafe auto-reconnect.
+4. **Measurement** â€” harnesses record detection time, false positives, recovery time, and backup time.
 
 A snapshot taken while an alert is active is marked **suspect** (shown as "Possibly affected").
 
@@ -236,14 +375,14 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
 
 ## 2. Completed Objectives & Implemented Features
 
-### 2.1 Objective 1 — Early detection (implemented)
+### 2.1 Objective 1 â€” Early detection (implemented)
 
 - Filesystem monitoring via `watchdog` (`file_monitor.py`).
 - Behavioral signals: window of change bursts, extension funneling, write entropy.
 - **Grace mode**: `--evidence-mode {all,high_entropy,high_entropy_grace}` and `--grace-seconds` suppress MODIFIED events for paths created inside the grace window (renames always count).
 - **Canary tripwire** (off by default; `--enable-canary` / `CG_ENABLE_CANARY=1`): decoys `!00_cg_canary_payroll.xlsx`, `!00_cg_canary_credentials.txt`, `~00_cg_canary_backup_keys.docx`; immediate trip on tamper; safe re-arm; backup lock on trip; canary auto-isolate wiring (admin-gated).
 
-### 2.2 Objective 2 — Versioned backups / smart backups (implemented)
+### 2.2 Objective 2 â€” Versioned backups / smart backups (implemented)
 
 - Multi-root incremental snapshots (`snapshot_meta.json`, `roots.json`, per-snapshot `hashes.csv`).
 - **Skip-if-unchanged**: normalized `(root_hash, rel, size, mtime_ns)` manifest; unchanged files skipped.
@@ -253,7 +392,7 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
 - **Low-disk abort** via `shutil.disk_usage`; junk skips (`~$*`, `*.tmp`, `*.part`, `*.crdownload`, `.git`/`node_modules`/`__pycache__` dirs); locked-file handling.
 - **Owner-approved cleanup**: pin snapshots, user-approved cleanup modal (HTTP `423` while canary incident active / `409` pinned or final-remaining / `400` invalid id); `POST /api/backup/now` for manual forced snapshots.
 
-### 2.3 Objective 3 — Alert and response / containment (implemented)
+### 2.3 Objective 3 â€” Alert and response / containment (implemented)
 
 - Alerts persisted; owner dismiss/resolve; suspect snapshots during alert; restore to safe/original target.
 - **Backup Lock** while a canary incident is active.
@@ -261,20 +400,20 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
   - Persisted `network_isolation_mode` (`live` by default) and `auto_isolate_network` in `install_config.json`; switchable from the Network tab or `PATCH /api/network/mode`.
   - Adapters are discovered from `netsh interface show interface` and filtered to **Dedicated** interfaces only; loopback/internal/virtual adapters are never touched.
   - Elevation detection via `ctypes.windll.shell32.IsUserAnAdmin()` (fails safe to `False`), exposed as `is_admin` in `GET /api/status` and `GET /api/network/status` and surfaced in the UI ("Admin Ready" vs. admin-required notice).
-  - In live mode, un-elevated manual isolate/restore → `POST /api/commands` returns **HTTP 403** with `requires_admin: true`; the worker also refuses with `Administrator privileges required to modify network adapters`. Simulated mode never needs elevation.
+  - In live mode, un-elevated manual isolate/restore â†’ `POST /api/commands` returns **HTTP 403** with `requires_admin: true`; the worker also refuses with `Administrator privileges required to modify network adapters`. Simulated mode never needs elevation.
   - All `netsh` calls use list args, `shell=False`, `creationflags=subprocess.CREATE_NO_WINDOW`; disabled-adapter state persisted to `network_state.json`; reconnect restores persisted adapters (falling back to currently disabled Dedicated adapters); failsafe auto-reconnect (default via `CYBERGUARD_FAILSAFE_SECONDS` / `config.CONTAINMENT_FAILSAFE_SECONDS`).
 - **Cross-account focus authentication**: the helper reads a machine-shared per-session token from `%PROGRAMDATA%\CyberGuardSME\focus_token` (ACL: `BUILTIN\Users` read, Administrators/SYSTEM full control), so a Standard User's protocol activation can wake the elevated dashboard. Failed focus requests are logged with exact status to `%LOCALAPPDATA%\CyberGuardSME\focus.log`.
 
-### 2.4 Objective 4 — Measurement (implemented / in progress)
+### 2.4 Objective 4 â€” Measurement (implemented / in progress)
 
 - Detection-latency harness (`measure_detection.py`), recovery harness (`measure_recovery.py`), false-positive ground truth (`normal_activity.py`), summaries (`tools/summarize_*.py`, `results/*.md`).
 
 ### 2.5 Standalone Windows packaging & verification (implemented)
 
 - PyInstaller spec (`CyberGuardSME.spec`) bundles UI + hidden imports (incl. `snapshot_meta`, `windows_integration`); helper built from `CyberGuardFocus.spec` with `asInvoker`.
-- Build: `.\build_exe.ps1`; installer: `installer.iss` → `dist\CyberGuardSME-Setup.exe`.
+- Build: `.\build_exe.ps1`; installer: `installer.iss` â†’ `dist\CyberGuardSME-Setup.exe`.
 - Machine-wide registration: `HKLM\Software\Classes\cyberguard` and `cyberguardsme` point at `{app}\CyberGuardFocus.exe`; stale overriding `HKCU` keys are removed. The registered command never contains a PyInstaller `_internal\` path.
-- Verification: `.\.venv\Scripts\python.exe -m pytest -q` → **378 passed**; `python test_proofs.py` → **ALL 5 PROOFS PASSED**; `node --check UI/script.js`.
+- Verification: `.\.venv\Scripts\python.exe -m pytest -q` â†’ **378 passed**; `python test_proofs.py` â†’ **ALL 5 PROOFS PASSED**; `node --check UI/script.js`.
 
 ### Adviser quick-status table
 
@@ -296,7 +435,7 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
 
 See **Download & Install (Windows 10/11 64-bit)** above. After installation, launch from the Start Menu; the dashboard opens at `http://127.0.0.1:5000/`.
 
-**System tray persistence**: clicking `X` on the dashboard window minimizes CyberGuard SME to the Windows system tray so folder monitoring, backups, and alerts remain active in the background. Click the tray icon (or **Open CyberGuard SME**) to restore the window, or right-click the tray icon → **Exit CyberGuard SME** to stop the app completely.
+**System tray persistence**: clicking `X` on the dashboard window minimizes CyberGuard SME to the Windows system tray so folder monitoring, backups, and alerts remain active in the background. Click the tray icon (or **Open CyberGuard SME**) to restore the window, or right-click the tray icon â†’ **Exit CyberGuard SME** to stop the app completely.
 
 ### 3.2 First run and initial watched folder
 
@@ -393,7 +532,7 @@ Produces the PyInstaller 6 onedir bundle under `dist\CyberGuardSME\` (launcher `
 | `DELETE /api/backups/<snapshot_id>` | Delete single snapshot (safety rules) |
 | `POST /api/backup/now` | Force immediate snapshot |
 | `GET /api/commands`, `GET /api/commands/<id>` | Command history / one command |
-| `POST /api/commands` | Create command (`disconnect_computer`/`reconnect_computer` → 403 `requires_admin` when un-elevated) |
+| `POST /api/commands` | Create command (`disconnect_computer`/`reconnect_computer` â†’ 403 `requires_admin` when un-elevated) |
 | `GET /api/adapters` | Detected network adapters |
 | `GET|POST /api/canary/status|rearm|settings` | Canary state, re-arm, auto-isolate setting |
 | `GET|POST /api/protection`, `/api/protection/pause`, `/api/protection/resume` | Protection pause/resume |
@@ -410,7 +549,7 @@ Command types: `dismiss_alert`, `resolve_alert`, `restore_snapshot`, `delete_sna
 
 - Canary is **off by default** (`--enable-canary` on `file_monitor.py` / `start_system.py` or `CG_ENABLE_CANARY=1`).
 - Decoy names: `!00_cg_canary_payroll.xlsx`, `!00_cg_canary_credentials.txt`, `~00_cg_canary_backup_keys.docx`; deployed in the watched folder and immediate subfolders (skipping `.git`, `__pycache__`, `.venv`).
-- Tamper → immediate CRITICAL alert → Backup Lock → (auto-isolate when enabled and elevated).
+- Tamper â†’ immediate CRITICAL alert â†’ Backup Lock â†’ (auto-isolate when enabled and elevated).
 - Decoys protect only the watched folder; backups skip decoy artifacts.
 
 ---
@@ -453,7 +592,7 @@ Command types: `dismiss_alert`, `resolve_alert`, `restore_snapshot`, `delete_sna
 - Full suite: **378 passed, 4 warnings** (`.\.venv\Scripts\python.exe -m pytest -q`); the warnings are pre-existing `PytestReturnNotNoneWarning` entries in `test_artifacts/`.
 - Proof harness: **ALL 5 PROOFS PASSED** (`python test_proofs.py`).
 - UI syntax: `node --check UI/script.js`.
-- Manual end-to-end flow (baseline → attack → suspect snapshot → false alarm → clean snapshot → restore → live disconnect/reconnect → restart) is covered by the demo toolkit above; measurement tables and raw outputs live in `results/`.
+- Manual end-to-end flow (baseline â†’ attack â†’ suspect snapshot â†’ false alarm â†’ clean snapshot â†’ restore â†’ live disconnect/reconnect â†’ restart) is covered by the demo toolkit above; measurement tables and raw outputs live in `results/`.
 - Objective 4 measurement summaries: `results/detection_n10_summary.md`, `results/recovery_summary.md`, `results/grace_mode_summary.md`, `results/evidence_mode_summary.md`, `results/summary_*.md`.
 
 ---
