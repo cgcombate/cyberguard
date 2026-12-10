@@ -55,6 +55,8 @@ CyberGuard SME is a **detection, network containment, and backup recovery layer*
 
 ## Demo Attack Script & Operational Toolkit
 
+> **Presenter runbook:** [VM Demo Setup & Snapshot Runbook](./DEMO_SETUP.md) — clean the VM, verify the installer, snapshot, rehearse, and recover.
+
 > **SANDBOX ONLY.** Run these scripts only on a disposable VM or a test account with replaceable data. They intentionally XOR-scramble files in the folders you specify. The XOR transform is reversible, but you are responsible for the test machine.
 
 Two checked-in scripts make a demo repeatable:
