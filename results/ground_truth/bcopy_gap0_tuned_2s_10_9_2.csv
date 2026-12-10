@@ -1,0 +1,3 @@
+timestamp,action,file,details
+2026-12-11T04:24:47,UPDATE_INVENTORY,watch\inventory\inventory_2026.csv,qty 18->21
+2026-12-11T04:24:59,BULK_RENAME,watch\reports,5 files renamed
