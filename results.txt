@@ -265,12 +265,14 @@ record machine specs (CPU, RAM, disk type, Windows, Python, antivirus).
 Measure                  Method                              Result
 -----------------------  ----------------------------------  --------------
 Detection time           Attack start to alert detected_at,  Measured; see 12.1
-                         with --db, harder attacks
+                         with --db, harder attacks           (Nov build) and
+                                                             12.2 (current)
 False-positive rate      normal_activity.py (including       Measured; see 12.1
-                         --benign-heavy), compared with its
-                         ground-truth CSV
+                         --benign-heavy), compared with its  (Nov build) and
+                         ground-truth CSV                    12.2 (current)
 Recovery time            Restore snapshots of several sizes  Measured; see 19
-Backup time              duration_sec per snapshot           (pending)
+Backup time              duration_sec per snapshot           Measured; see 19
+                                                             and 12.2
 
 12.1 Detection N=10 results (20 Nov 2026)
 
@@ -342,6 +344,68 @@ Old text contradicted or superseded (kept here, not deleted):
     copy_jpg each false-alarmed 10/10 in both configs; copy_mixed
     false-alarmed 0/10. The CSV outcome alone does not establish the
     cause.
+
+12.2 Detection N=10 CURRENT BUILD results (11 Dec 2026)
+
+IMPORTANT: section 12.1 is the November baseline for an older detector.
+The detector changed on 6-8 Dec (commit 2da6474 added the rename-burst
+channel; b7198cd changed canary latching). Any claim about the current
+code must use 12.2, not 12.1.
+
+Provenance: git ac03b17; sha256(file_monitor.py)[:12] = 626658f957f7;
+sha256(measure_detection.py)[:12] = 86fa3ce54906. Machine unchanged
+(AMD Ryzen 5 4600G, 15.37 GB RAM, Windows 10.0.26200, Python 3.11.9).
+Tuned CSV: results/detection_smoke_20261211_040525.csv (200 rows).
+Launcher CSV: results/detection_smoke_20261211_052911.csv (200 rows).
+Both files have 0 HARNESS_ERROR rows. Full tables, provenance and the
+November comparison: results/detection_current_build_summary.md.
+
+Attack scenarios (N=10 per cell)
+  Scenario          Tuned HIT (miss)  Tuned median (range), s  Launcher HIT (miss)  Launcher median (range), s
+  naive             10/10 (0)          1.015 (1.006-1.022)      10/10 (0)            1.021 (1.012-1.028)
+  slow_250ms        10/10 (0)          1.014 (1.005-1.023)      10/10 (0)            2.026 (2.011-2.035)
+  slow_500ms        10/10 (0)          2.017 (2.007-2.020)      10/10 (0)            3.025 (3.010-3.029)
+  slow_1000ms       0/10 (10)          -                        10/10 (0)            5.021 (5.019-5.024)
+  few_files         10/10 (0)          1.015 (1.000-1.026)      0/10 (10)            -
+  no_rename         10/10 (0)          1.019 (1.012-1.034)      10/10 (0)            1.030 (1.015-1.041)
+  mixed_types       10/10 (0)          1.024 (1.002-1.031)      10/10 (0)            1.022 (1.001-1.031)
+  with_noise        10/10 (0)          1.074 (1.015-1.091)      10/10 (0)            1.058 (1.014-1.084)
+  bcopy_gap0        10/10 (0)          0.697 (0.689-0.782)      10/10 (0)            0.705 (0.697-0.779)
+  bcopy_gap2        10/10 (0)          1.023 (0.436-1.028)      10/10 (0)            1.020 (0.427-1.032)
+  bcopy_gap5        10/10 (0)          1.018 (1.004-1.034)      10/10 (0)            1.013 (1.007-1.030)
+  bcopy_gap12       10/10 (0)          1.021 (1.000-1.029)      10/10 (0)            1.026 (1.015-1.036)
+  bcopy_long_gap0   10/10 (0)          0.703 (0.677-0.760)      10/10 (0)            0.704 (0.689-0.768)
+  bcopy_long_gap5   10/10 (0)          1.021 (1.011-1.028)      10/10 (0)            1.022 (1.010-1.029)
+
+  Attack total      tuned 130/140 = 92.9%; launcher 130/140 = 92.9%.
+
+Control scenarios (N=10 per cell)
+  Scenario          Tuned false alarms  Launcher false alarms
+  idle              0/10 (0.0%)         0/10 (0.0%)
+  normal_only       0/10 (0.0%)         0/10 (0.0%)
+  compressed_bulk   10/10 (100.0%)      10/10 (100.0%)
+  benign_heavy_only 0/10 (0.0%)         0/10 (0.0%)
+  copy_jpg          10/10 (100.0%)      10/10 (100.0%)
+  copy_mixed        0/10 (0.0%)         0/10 (0.0%)
+
+  Control total     20/60 = 33.3% in both configs.
+
+Key findings
+  - Attack hit rate rose from 72.9% tuned / 65.0% launcher (Nov) to
+    92.9% / 92.9% (current), with 0 HARNESS_ERROR rows.
+  - The two configs fail on different scenarios: tuned misses only
+    slow_1000ms (10/10); launcher misses only few_files (10/10). Their
+    union is 140/140 (100%), so running both covers every scenario.
+  - Rename-burst (added 6 Dec) is the dominant channel for mixed_types,
+    with_noise and most bcopy_* rows; it also imposes a ~1 s latency
+    floor on fast attacks.
+  - bcopy_gap0 improved from 20% tuned / 0% launcher to 100% / 100%,
+    and latency fell from 3.28 s / 13.67 s to ~0.70 s.
+  - Launcher latency rose ~1-2 s per scenario versus November
+    (naive 0.388 -> 1.021 s; slow_1000ms 3.242 -> 5.021 s).
+  - False positives are unchanged and workload-specific:
+    compressed_bulk and copy_jpg false-alarm 10/10 in both configs;
+    idle, normal_only, benign_heavy_only and copy_mixed remain 0/10.
 
 [TO FILL] Success criteria the team commits to (for example a target
 maximum detection time or false-positive rate), once the first

@@ -412,9 +412,12 @@ A snapshot taken while an alert is active is marked **suspect** (shown as "Possi
   - All `netsh` calls use list args, `shell=False`, `creationflags=subprocess.CREATE_NO_WINDOW`; disabled-adapter state persisted to `network_state.json`; reconnect restores persisted adapters (falling back to currently disabled Dedicated adapters); failsafe auto-reconnect (default via `CYBERGUARD_FAILSAFE_SECONDS` / `config.CONTAINMENT_FAILSAFE_SECONDS`).
 - **Cross-account focus authentication**: the helper reads a machine-shared per-session token from `%PROGRAMDATA%\CyberGuardSME\focus_token` (ACL: `BUILTIN\Users` read, Administrators/SYSTEM full control), so a Standard User's protocol activation can wake the elevated dashboard. Failed focus requests are logged with exact status to `%LOCALAPPDATA%\CyberGuardSME\focus.log`.
 
-### 2.4 Objective 4 â€” Measurement (implemented / in progress)
+### 2.4 Objective 4 â€” Measurement (implemented; current-build results below)
 
 - Detection-latency harness (`measure_detection.py`), recovery harness (`measure_recovery.py`), false-positive ground truth (`normal_activity.py`), summaries (`tools/summarize_*.py`, `results/*.md`).
+- **Current-build detection (N=10, git `ac03b17`, 11 Dec 2026):** tuned **92.9 %** (130/140) and launcher defaults **92.9 %** (130/140) attack detection with **0 harness errors**; control false alarms **33.3 %** (20/60), concentrated entirely in `compressed_bulk` and `copy_jpg`. The two configs miss different scenarios (tuned: `slow_1000ms`; launcher: `few_files`), so their union is **140/140 (100 %)**. Median latency **0.70â€“5.02 s**. See `results/detection_current_build_summary.md`.
+- **Recovery (N=3 fresh spot-check):** 100 % SHA-256 match and 0 copy warnings for 10â€“1,000 files; backup **0.03â€“3.11 s**, restore **0.07â€“8.60 s**; RPO 5 min by default. See `results/recovery_20261211_011334.md`.
+- **Important:** the November baseline in `results/detection_n10_summary.md` predates the 6 Dec rename-burst detector; use the current-build summary for claims about the current code.
 
 ### 2.5 Standalone Windows packaging & verification (implemented)
 
@@ -601,7 +604,8 @@ Command types: `dismiss_alert`, `resolve_alert`, `restore_snapshot`, `delete_sna
 - Proof harness: **ALL 5 PROOFS PASSED** (`python test_proofs.py`).
 - UI syntax: `node --check UI/script.js`.
 - Manual end-to-end flow (baseline â†’ attack â†’ suspect snapshot â†’ false alarm â†’ clean snapshot â†’ restore â†’ live disconnect/reconnect â†’ restart) is covered by the demo toolkit above; measurement tables and raw outputs live in `results/`.
-- Objective 4 measurement summaries: `results/detection_n10_summary.md`, `results/recovery_summary.md`, `results/grace_mode_summary.md`, `results/evidence_mode_summary.md`, `results/summary_*.md`.
+- Objective 4 measurement summaries: `results/detection_current_build_summary.md` (current build, 11 Dec 2026), `results/detection_n10_summary.md` (November baseline, older detector), `results/recovery_summary.md`, `results/recovery_20261211_011334.md` (fresh spot-check), `results/advanced_io_summary.md` and `results/advanced_io_summary_20261211.md`, `results/grace_mode_summary.md`, `results/evidence_mode_summary.md`, `results/summary_*.md`.
+- Raw current-build detection CSVs: `results/detection_smoke_20261211_040525.csv` (tuned) and `results/detection_smoke_20261211_052911.csv` (launcher defaults), 200 rows each.
 
 ---
 
