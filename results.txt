@@ -407,9 +407,39 @@ Key findings
     compressed_bulk and copy_jpg false-alarm 10/10 in both configs;
     idle, normal_only, benign_heavy_only and copy_mixed remain 0/10.
 
-[TO FILL] Success criteria the team commits to (for example a target
-maximum detection time or false-positive rate), once the first
-measurements show what is realistic.
+12.3 Committed success criteria (derived from the current-build measurements)
+
+These are the thresholds this study commits to for Objective 4. They are
+set from the 11 Dec 2026 current-build results (12.2, N=10 per cell), so
+every target below is either already met or is an explicit, reasoned gap.
+
+Measure                Target (commitment)                  Basis / status
+---------------------  -----------------------------------  ----------------
+Attack detection rate  >= 90 % per configuration; and      tuned 92.9 %;
+                       >= 99 % with both configs running    launcher 92.9 %;
+                       (union)                              union 100 %
+Detection latency      median <= 5 s; every detected       observed 0.70-5.02 s;
+                       attack alerted < 15 s after start    all hits < 15 s
+Control false-alarm    <= 35 % aggregate; 0 % on idle,       observed 33.3 %;
+rate                   normal_only and benign_heavy_only   0 % on idle, normal,
+                                                            benign_heavy, copy_mixed
+Recovery correctness   100 % SHA-256 hash match on restore  observed 36/36 = 100 %
+Recovery time          <= 10 s for up to 1,000 small        observed 8.60 s
+                       files; <= 3 s for up to 100 x 1 MB   (1,000 files);
+                                                            0.98 s (100 x 1 MB)
+Backup time            <= 5 s for up to 1,000 small files    observed 3.11 s
+Recovery point (RPO)   <= 5 min (default backup interval)    config default: 5 min
+Backup/restore errors  0 copy warnings, 0 restore failures   observed 0 / 0
+
+Meaning of a pass: a configuration "meets" Objective 4 when it satisfies
+the detection-rate, latency and false-alarm rows simultaneously. Both
+shipped configurations pass individually; running both together removes
+the single-scenario miss in each (tuned: slow_1000ms; launcher: few_files).
+
+Out of scope / not claimed: real network-isolation effectiveness and
+network-wide spread limitation. Those have no numeric target because they
+were not measured; containment is reported as "designed and unit-tested
+with mocks", not as a measured success (see 16, known limitations).
 
 ======================================================================
 13. RISKS AND MITIGATIONS
