@@ -9,6 +9,7 @@ Related docs: [README](./README.md) · [Security Policy & Threat Model](./SECURI
 ## Overview & Network Safety Rule
 
 - **Target platform:** Windows 10/11 (64-bit) VM with its own virtual network adapter (for example, `Ethernet0`).
+- **Offline by design.** The demo VM has no internet connection. Download the installer and demo scripts on the host, then drag-and-drop them into the VM (Phase 2). Nothing inside the guest requires network access.
 - **Containment is real.** The demo intentionally disables the VM's network adapter with `netsh`. Keep the demo inside the VM so the host stays online.
 - **Never run live `netsh` adapter isolation on a host machine that is actively running Zoom, Teams, or Google Meet.** It will drop the call. Present from the VM console window instead, or use a second machine for the call.
 - Complete **Phase 4** (the `Baseline-Ready` snapshot) before you run any simulation. It is your one-click recovery path on demo day.
@@ -63,47 +64,67 @@ Windows can suppress notifications automatically when it thinks you are presenti
 
 ---
 
-## Phase 2: Download Release, Verify SHA-256 & Generate `C:\Demo` Workspace
+## Phase 2: Transfer Release, Verify SHA-256 & Generate `C:\Demo` Workspace
 
-### 2.1 Download the installer
+> **This VM is offline.** Download everything on the host, then drag-and-drop it into the VM. Do not run `git clone`, `Invoke-WebRequest`, or any other network command inside the guest.
 
-Release page: **https://github.com/cgcombate/cyberguard/releases/tag/v1.0-demo**
+### 2.1 On the host: download the installer and demo scripts
+
+Open the release page on the **host**: **https://github.com/cgcombate/cyberguard/releases/tag/v1.0-demo**
 
 ```powershell
-$setup = 'C:\CyberGuardSME-Setup.exe'
-Invoke-WebRequest -Uri 'https://github.com/cgcombate/cyberguard/releases/download/v1.0-demo/CyberGuardSME-Setup.exe' -OutFile $setup
+# Run on the HOST, which has internet access.
+New-Item -ItemType Directory -Force -Path 'C:\cg_transfer\demo' | Out-Null
+
+Invoke-WebRequest `
+    -Uri 'https://github.com/cgcombate/cyberguard/releases/download/v1.0-demo/CyberGuardSME-Setup.exe' `
+    -OutFile 'C:\cg_transfer\CyberGuardSME-Setup.exe'
+
+Invoke-WebRequest `
+    -Uri 'https://github.com/cgcombate/cyberguard/releases/download/v1.0-demo/setup_demo.ps1' `
+    -OutFile 'C:\cg_transfer\demo\setup_demo.ps1'
+
+Invoke-WebRequest `
+    -Uri 'https://github.com/cgcombate/cyberguard/releases/download/v1.0-demo/simulate_all.ps1' `
+    -OutFile 'C:\cg_transfer\demo\simulate_all.ps1'
 ```
 
-### 2.2 Verify the exact SHA-256
+If you already have a clone of the repository on the host, copy `demo\setup_demo.ps1` and `demo\simulate_all.ps1` from it instead. The two scripts are self-contained and run fully offline.
+
+### 2.2 Drag-and-drop into the VM
+
+1. Enable bidirectional drag-and-drop for the guest:
+   - **VirtualBox:** install Guest Additions, then set **Devices > Drag and Drop > Bidirectional**.
+   - **VMware Workstation/Player:** **VM > Settings > Options > Guest Isolation**, enable **Drag and Drop**.
+   - **Hyper-V:** enable **Enhanced Session Mode** for the VM.
+2. In the VM, create `C:\cyberguard`, then drag the contents of `C:\cg_transfer` into it (or drag the folder itself and rename it to `cyberguard`). The VM should end up with:
+
+   ```text
+   C:\cyberguard\CyberGuardSME-Setup.exe
+   C:\cyberguard\demo\setup_demo.ps1
+   C:\cyberguard\demo\simulate_all.ps1
+   ```
+
+   If drag-and-drop is unavailable, attach a host folder as a shared folder or mount an ISO and copy the same three files.
+
+### 2.3 Verify the exact SHA-256 inside the VM
+
+Run in the VM:
 
 ```powershell
+Set-Location C:\cyberguard
 $expected = '40C252ACCE1115098FBE2B0F9C1B547CC49AD6978A48A092BCD21830E20557F9'
-$actual   = (Get-FileHash $setup -Algorithm SHA256).Hash
+$actual   = (Get-FileHash '.\CyberGuardSME-Setup.exe' -Algorithm SHA256).Hash
 if ($actual -eq $expected) { "OK: installer hash matches" } else { throw "MISMATCH: $actual" }
 ```
 
-Do not continue if the check fails.
+Do not continue if the check fails; delete the transferred installer and copy it again. Verifying after the transfer also confirms the drag-and-drop copy is intact.
 
-### 2.3 Clone `master` to `C:\cyberguard`
+### 2.4 Enable script execution and generate the demo workspace
 
 ```powershell
-git clone https://github.com/cgcombate/cyberguard.git C:\cyberguard
 Set-Location C:\cyberguard
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-If Git is not installed, use the ZIP archive instead:
-
-```powershell
-Invoke-WebRequest -Uri 'https://github.com/cgcombate/cyberguard/archive/refs/heads/master.zip' -OutFile 'C:\cyberguard.zip'
-Expand-Archive -LiteralPath 'C:\cyberguard.zip' -DestinationPath 'C:\cyberguard_extract' -Force
-Set-Location (Get-ChildItem 'C:\cyberguard_extract' -Directory | Select-Object -First 1).FullName
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-### 2.4 Generate the demo workspace
-
-```powershell
 .\demo\setup_demo.ps1
 ```
 
@@ -127,7 +148,7 @@ Get-ChildItem 'C:\Demo\Finance', 'C:\Demo\HR' -File | Select-Object Directory, N
 ### 3.1 Install CyberGuard SME
 
 ```powershell
-Start-Process -FilePath 'C:\CyberGuardSME-Setup.exe' -Verb RunAs
+Start-Process -FilePath 'C:\cyberguard\CyberGuardSME-Setup.exe' -Verb RunAs
 ```
 
 - **SmartScreen:** choose **More info > Run anyway**. The demo build is not code-signed with a commercial certificate.
